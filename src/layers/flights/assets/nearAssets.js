@@ -1,0 +1,447 @@
+import FSLTL_TEXTURES from './fsltlTextures.json' with { type: 'json' };
+import FSLTL_BAKED from './fsltlBakedLiveries.json' with { type: 'json' };
+import OFFICIAL_BASE_TYPES from './fsltlOfficialBases.json' with { type: 'json' };
+import {
+  EXTRA_ALIASES,
+  EXTRA_OFFICIAL_TYPES,
+  B78X_TYPE,
+  E170_TYPE,
+  registrationLookup,
+} from './fsltlNearExtra.js';
+
+export const NEAR_ROOT = '/models/fsltl/';
+/** 已烘好的整机涂装 GLB：UV 与贴图来自同一份 FSLTL 源，直接使用不会错位。 */
+export const BAKED_ROOT = '/models/fsltl/baked/';
+/**
+ * 官方 FSLTL 底模（out/fsltl-baked/FSLTL_<TYPE>.glb）：UV 未被二次转换破坏，
+ * 且动画驱动节点名与近景姿态表一致；shader 路线统一改用它，外部贴图按 V 翻转采样。
+ */
+export const OFFICIAL_BASE_ROOT = '/models/fsltl/official/';
+
+/**
+ * 构建期贴图清单（`public/models/fsltl/tex/*.png` 的实际文件名）。
+ * 运行时先查表再发 URL：缺图不再 404，也不会把 1×1 默认黑图挂到机身上。
+ */
+const FSLTL_TEXTURE_SET = new Set(FSLTL_TEXTURES);
+
+/**
+ * FSLTL 近景总闸（2026-12-08 起接入工程，默认开启）。
+ *
+ * 背景：FSLTL 机模/涂装已完成 41 族灯位、姿态与涂装链路验收；本次把总闸
+ * 打开，让跟随态命中 FSLTL 近景资产。`?fsltl=0` 或 localStorage
+ * `fsltl.near=0` 仍可临时回退到旧机模，实机演示出问题不用改代码重发版。
+ */
+export const FSLTL_NEAR_ENABLED = true;
+
+import { B789_LIVERIES } from './liveryManifest.js';
+import { A388_LIVERIES } from './a388LiveryManifest.js';
+import { SU95_LIVERIES } from './su95LiveryManifest.js';
+
+const B789 = Object.freeze({
+  family: 'b789',
+  /**
+   * 无涂装底模（去贴图 + 双面材质；双面是必须的，MSFS 机身大量反绕面）
+   *
+   * 2026-12-06：原先指向 b789-clean.glb，但该文件只有 8 个 mesh / 49 节点，
+   * 42 个 gear 姿态节点里只有 11 个存在且全部无 mesh，起落架永远不出现。
+   * 改为 tools/make-b789-wide.mjs 从 b789-anim.glb 重烘的 b789-wide.glb：
+   * 同一去贴图 + 双面规则，保留全部 73 个 mesh、26 个带几何的 gear 节点，
+   * 42/42 姿态节点精确命中，收放已在 Cesium 验证台复测。
+   */
+  base: `${NEAR_ROOT}b789/b789-wide.glb`,
+  /** 带基础涂装 + 108 个可驱动姿态节点的版本（灯光/热浪探针用） */
+  anim: `${NEAR_ROOT}b789/b789-anim.glb`,
+  /** 实测锚点（GLB bbox）：腹部离原点 4.43 m，包围球半径 47.4 m */
+  anchors: Object.freeze({ bellyM: 4.43, radiusM: 47.4 }),
+  /** 涂装：源 glTF UV 已损坏不可靠，改走顶点色几何喷绘（见 涂装接入与UV问题.md），已可用 */
+  liveryReady: true,
+  /** 姿态烘焙表：nodeNN_anim_* → simvar 映射 */
+  poses: `${NEAR_ROOT}b789/b789.poses.json`,
+  /** 已接入的 FSLTL-Liveries 涂装（航司 ICAO → GLB），清单见 liveryManifest.js */
+  liveries: B789_LIVERIES,
+});
+
+function shaderType(family, bellyM, radiusM) {
+  return Object.freeze({
+    family,
+    liveryMode: 'shader',
+    base: `${NEAR_ROOT}${family}/${family}-wide.glb`,
+    variants: Object.freeze({
+      wide: `${NEAR_ROOT}${family}/${family}-wide.glb`,
+      line: `${NEAR_ROOT}${family}/${family}-line.glb`,
+    }),
+    anchors: Object.freeze({ bellyM, radiusM }),
+    liveryReady: true,
+    /**
+     * 姿态烘焙表（tools/fsltl-poses-batch.ps1 从源 glTF 动画烘焙）。
+     * 运行时由 aircraftPose.js 采样后写 ModelNode.matrix，不播 glTF 内置动画。
+     * 缺失时该机型无姿态动画（静止），不影响渲染。
+     */
+    poses: `${NEAR_ROOT}${family}/${family}.poses.json`,
+  });
+}
+
+/**
+ * 真贴图机型：每套涂装一份 GLB，材质里挂对应航司 PNG。
+ * A388 的机身/机翼是 A/B 两张 2K 底图，SU95 是 FUSE/ENGINE 两张；
+ * 不能用单张 sampler2D 的 shader 路线，必须走 glTF 原生多材质贴图。
+ */
+function texturedType(family, bellyM, radiusM, liveries) {
+  return Object.freeze({
+    family,
+    liveryMode: 'baked',
+    base: `${NEAR_ROOT}${family}/${family}-wide.glb`,
+    variants: Object.freeze({
+      wide: `${NEAR_ROOT}${family}/${family}-wide.glb`,
+      line: `${NEAR_ROOT}${family}/${family}-line.glb`,
+    }),
+    anchors: Object.freeze({ bellyM, radiusM }),
+    liveryReady: true,
+    textured: true,
+    liveries,
+    poses: `${NEAR_ROOT}${family}/${family}.poses.json`,
+  });
+}
+
+const TEXTURED_TYPES = Object.freeze({
+  a388: texturedType('a388', 3.88, 54.1, A388_LIVERIES),
+  su95: texturedType('su95', 0.26, 20.6, SU95_LIVERIES),
+});
+
+const SHADER_TYPES = Object.freeze({
+  a320: shaderType('a320', 2.77, 25.5),
+  b738: shaderType('b738', 1.82, 26.9),
+  a20n: shaderType('a20n', 2.92, 25.9),
+  a321: shaderType('a321', 2.77, 28),
+  a319: shaderType('a319', 2.77, 24.1),
+  a333: shaderType('a333', 4.24, 43.8),
+  a359: shaderType('a359', 3.17, 46.4),
+  at76: shaderType('at76', 1.48, 19.1),
+  b737: shaderType('b737', 1.82, 24.7),
+  a332: shaderType('a332', 4.24, 42.1),
+  // e190 与 e170 同批底模问题，暂移除（理由见 md11f 下方注释）。
+  // e190: shaderType('e190', 1.86, 23.2),
+  dh8d: shaderType('dh8d', 3.29, 21.8),
+  b763: shaderType('b763', 3.54, 36.4),
+  b788: shaderType('b788', 4.43, 41.4),
+  at75: shaderType('at75', 1.48, 19.1),
+  b772: shaderType('b772', 4.1, 44.8),
+  b739: shaderType('b739', 1.82, 27.7),
+  a343: shaderType('a343', 3.67, 43.8),
+  bcs3: shaderType('bcs3', 1.49, 25.9),
+  md11f: shaderType('md11f', 3.43, 40.3),
+  // e170/e190 暂移除：wide 底模的 "WHEELS FRONT/REAR" 是 7–11 m 的立方体占位
+  // （LOD0 转换产物，见 2026-12-06 起落架审计），一显示就是机身旁边一个大方盒，
+  // 起落架收放再正确也无法满足"不穿模"，等重新烘焙底模后再接回。
+  // e170: shaderType('e170', 3.5, 20.7),
+  a346: shaderType('a346', 4.7, 49.3),
+  b748: shaderType('b748', 3.51, 51.1),
+  crj7: shaderType('crj7', 1.25, 19.9),
+  at45: shaderType('at45', 1.4, 16.6),
+  dh8c: shaderType('dh8c', 3.27, 18.8),
+  e170: E170_TYPE,
+  b733: shaderType('b733', 1.77, 22.1),
+  b744: shaderType('b744', 3.3, 47.9),
+  b78x: shaderType('b78x', 3.67, 45.8),
+  at46: shaderType('at46', 1.4, 16.6),
+  sf34: shaderType('sf34', 1.97, 15.7),
+  bcs1: shaderType('bcs1', 1.49, 24.7),
+  e290: shaderType('e290', 0.1, 25.1),
+  e75l: shaderType('e75l', 1.88, 21.8),
+  b734: shaderType('b734', 1.77, 23.3),
+  a306: shaderType('a306', 4.19, 35.2),
+  crjx: shaderType('crjx', 1.05, 23.5),
+  a30b: shaderType('a30b', 4.19, 34.9),
+});
+
+/**
+ * 派生型别（同一机体底模、不同 FSLTL 目录/贴图前缀）。
+ *
+ * 国内/港澳台 183 个涂装包里，A21N、B77W、B77LF、B748F、B744F、B733F、
+ * B738F、A332F、A333F、E190 共 40 个包原先因为 NEAR_TYPES 没有对应
+ * family 而完全进不了近景。这里把它们挂到最接近的同族底模上：
+ *   - 底模/姿态/锚点复用 baseFamily；
+ *   - 贴图仍按自己的 family 前缀查找（如 b77w_AAL.png）。
+ * 这是“先接进来”的近似，不改变原底模几何；后续有源模型再逐族替换。
+ */
+/**
+ * 官方底模与 wide 底模节点序号不一致的派生型别，必须使用按官方 GLB 源
+ * LOD0 重新烘焙的 poses；复用同族 poses 会出现 0 命中、起落架不绑。
+ */
+const ALIAS_POSES = Object.freeze({
+  a306f: `${NEAR_ROOT}a306f.poses.json`,
+  at75f: `${NEAR_ROOT}at75f.poses.json`,
+  b763f: `${NEAR_ROOT}b763f.poses.json`,
+  b77l: `${NEAR_ROOT}b77l.poses.json`,
+  b77wf: `${NEAR_ROOT}b77wf.poses.json`,
+});
+
+function aliasType(
+  family,
+  baseFamily,
+  textureFamily = family,
+  poseOverride = null,
+) {
+  const base = SHADER_TYPES[baseFamily];
+  if (!base) throw new Error(`aliasType: unknown base ${baseFamily}`);
+  return Object.freeze({
+    ...base,
+    family,
+    textureFamily,
+    poses: poseOverride || base.poses,
+    aliasOf: baseFamily,
+  });
+}
+
+const ALIAS_TYPES = Object.freeze({
+  ...Object.fromEntries(
+    Object.entries(EXTRA_ALIASES).map(([family, base]) => [
+      family,
+      aliasType(family, base, family, ALIAS_POSES[family] || null),
+    ]),
+  ),
+  a21n: aliasType('a21n', 'a321'),
+  b77w: aliasType('b77w', 'b772'),
+  b77lf: aliasType('b77lf', 'b772'),
+  b748f: aliasType('b748f', 'b748'),
+  b744f: aliasType('b744f', 'b744'),
+  b733f: aliasType('b733f', 'b733'),
+  b738f: aliasType('b738f', 'b738'),
+  a332f: aliasType('a332f', 'a332'),
+  a333f: aliasType('a333f', 'a333'),
+  e190: aliasType('e190', 'e290', 'e190'),
+});
+
+export const NEAR_MODULE = Object.freeze({
+  id: 'near',
+  scope: 'follow',
+  root: NEAR_ROOT,
+  allowPrefixes: Object.freeze([NEAR_ROOT]),
+  types: Object.freeze({
+    b789: B789,
+    ...TEXTURED_TYPES,
+    ...SHADER_TYPES,
+    ...EXTRA_OFFICIAL_TYPES,
+    b78x: B78X_TYPE,
+    ...ALIAS_TYPES,
+  }),
+});
+
+/** 机型底模；`variant: 'anim'` 取可驱动姿态版本，'wide'/'line' 取着色器版式。 */
+export function nearModelUrl(family, variant = 'base') {
+  if (!FSLTL_NEAR_ENABLED) return null;
+  const type = NEAR_MODULE.types[family];
+  if (!type) return null;
+  if (variant === 'base') return type.base || null;
+  if (variant === 'anim') return type.anim || null;
+  return type.variants?.[variant] || type.base || null;
+}
+
+/**
+ * 涂装码归一：FSLTL 有大量变体后缀（_VA 虚拟航司 / _VTSM 特殊涂装 / _NC 新涂装 /
+ * _100 / _2 / _BL / _FREDDIE / _INDEPENDENCE），真实航班只会带基础 ICAO 码，
+ * 因此先精确匹配，再按「去后缀 → 取首段」两级回退。
+ */
+function liveryCandidates(airline) {
+  const code = String(airline || '').toUpperCase();
+  if (!code) return [];
+  const base = code.split('_')[0];
+  return [code, base];
+}
+
+/** 注册号精确特殊涂装：返回 { type, code }，索引未命中返回 null。 */
+function specialLivery(registration) {
+  const special = registrationLookup(registration)?.special;
+  if (!special) return null;
+  const [type, code] = String(special).split(':');
+  return type && code ? { type: type.toUpperCase(), code } : null;
+}
+
+/** 机型 + 航司涂装；注册号特殊涂装优先，该航司没做就返回 null。 */
+export function nearLiveryUrl(family, airline, registration) {
+  if (!FSLTL_NEAR_ENABLED) return null;
+  const type = NEAR_MODULE.types[family];
+  if (!type) return null;
+  const table = type.liveries || {};
+  const special = specialLivery(registration);
+  if (
+    special &&
+    special.type === String(type.family || family).toUpperCase() &&
+    table[special.code]
+  ) {
+    return table[special.code];
+  }
+  for (const key of liveryCandidates(airline)) {
+    if (table[key]) return table[key];
+  }
+  // 变体后缀：QFA_100 这类，用 前缀 精确到变体表
+  const code = String(airline || '').toUpperCase();
+  if (code) {
+    const hit = Object.keys(table).find(
+      (k) => k.split('_')[0] === code || k === `${code}_NC`,
+    );
+    if (hit) return table[hit];
+  }
+  return null;
+}
+
+/** 该机型的涂装实现方式：'baked'（每航司一份 GLB）/ 'shader'（运行时按配色换色）。 */
+export function nearLiveryMode(family) {
+  return NEAR_MODULE.types[family]?.liveryMode || 'baked';
+}
+
+/**
+ * 真涂装贴图地址：`/models/fsltl/tex/<family>_<CODE>.png`。
+ *
+ * 由 tools/build-livery-textures.mjs 从 FSLTL-Liveries 的 DDS 批量转出（512²）。
+ * 文件名里的机型段用 family（都是小写），与 FSLTL 目录名 `FSLTL_<TYPE>_<CODE>` 对齐。
+ * 找不到时返回 null，渲染层回退白模，不跨模块借远景贴图。
+ */
+export function nearLiveryTexUrl(family, airline, registration) {
+  if (!FSLTL_NEAR_ENABLED) return null;
+  const type = NEAR_MODULE.types[family];
+  if (!type) return null;
+  const textureFamily = type.textureFamily || family;
+  const special = specialLivery(registration);
+  if (special && special.type === String(type.family || family).toUpperCase()) {
+    const specialFile = `${textureFamily}_${special.code}.png`;
+    if (FSLTL_TEXTURE_SET.has(specialFile))
+      return `${NEAR_ROOT}tex/${specialFile}`;
+  }
+  const code = String(airline || '').toUpperCase();
+  if (!code) return null;
+  const base = code.split('_')[0];
+  // 精确 → 去后缀，两级回退（与 liveryCandidates 同口径）。
+  // 构建期清单先行判定：只有真实存在的 PNG 才发 URL，避免 404 后挂到
+  // Cesium 的 1×1 默认贴图（表现为整机灰黑，而不是白模）。
+  const file = `${textureFamily}_${base}.png`;
+  if (!FSLTL_TEXTURE_SET.has(file)) return null;
+  return `${NEAR_ROOT}tex/${file}`;
+}
+
+/**
+ * 已烘好的整机涂装 GLB：`/models/fsltl/baked/<TYPE>_<CODE>.glb`。
+ *
+ * 这些文件是 `out/fsltl-baked` 里按 FSLTL 源模型 + 同源图集烘出的整机，
+ * UV 与贴图天然对齐，起落架/襟翼节点名也保留；只要命中就优先走它们，
+ * 不再用「底模 + 外部 PNG」的 shader 路线去猜 UV。
+ *
+ * 清单 `fsltlBakedLiveries.json` 是构建期扫描实际文件生成的，没列出的
+ * 航司不会发 URL，避免 404 后整机回退。
+ */
+export function nearOfficialBaseUrl(family) {
+  if (!FSLTL_NEAR_ENABLED) return null;
+  const type = NEAR_MODULE.types[family];
+  if (!type) return null;
+  const code = String(type.family || family).toUpperCase();
+  return OFFICIAL_BASE_TYPES.includes(code)
+    ? `${OFFICIAL_BASE_ROOT}${code}.glb`
+    : null;
+}
+
+export function nearBakedLiveryUrl(family, airline, registration) {
+  if (!FSLTL_NEAR_ENABLED) return null;
+  const type = NEAR_MODULE.types[family];
+  const code = String(airline || '').toUpperCase();
+  if (!type || !code) return null;
+  const typeCode = String(type.family || family).toUpperCase();
+  const list = FSLTL_BAKED[typeCode];
+  if (!Array.isArray(list) || !list.length) return null;
+  // 注册号级特殊涂装优先：只认同机型且 baked 清单里真实存在的包。
+  const special = registrationLookup(registration)?.special;
+  if (special) {
+    const [specialType, specialCode] = special.split(':');
+    if (specialType === typeCode && list.includes(specialCode)) {
+      return `${BAKED_ROOT}${typeCode}_${specialCode}.glb`;
+    }
+  }
+  const base = code.split('_')[0];
+  const hit =
+    list.find((item) => item === code) ||
+    list.find((item) => item.split('_')[0] === base);
+  if (!hit) return null;
+  return `${BAKED_ROOT}${typeCode}_${hit}.glb`;
+}
+
+/** 该机型是否已具备近景资产（决定跟随态能否升级）。 */
+export function hasNearAssets(family) {
+  return Boolean(NEAR_MODULE.types[family]);
+}
+
+/** 姿态烘焙表地址（无则返回 null，调用方按"无动画"处理）。 */
+export function nearPosesUrl(family) {
+  if (!FSLTL_NEAR_ENABLED) return null;
+  return NEAR_MODULE.types[family]?.poses || null;
+}
+
+/**
+ * 真涂装 GLB 自带的姿态表：与 GLB 同目录同名，仅扩展名换成 .poses.json。
+ * A388 的 32 套 baked 涂装节点名是 libxplanemp/controls/*，与底模
+ * custom_anim_* 命名不同，必须按涂装自己的动画通道生成姿态表；否则
+ * 起落架/襟翼永远不动。
+ */
+export function liveryPosesUrl(liveryUrl) {
+  if (!FSLTL_NEAR_ENABLED || !liveryUrl) return null;
+  return /\.glb$/i.test(liveryUrl)
+    ? liveryUrl.replace(/\.glb$/i, '.poses.json')
+    : null;
+}
+
+/** 近景机型锚点（腹部/半径），供渲染层按真实尺寸摆位。 */
+export function nearAnchors(family) {
+  return NEAR_MODULE.types[family]?.anchors || null;
+}
+
+/** 近景涂装是否已可用（底模 + 该航司有喷绘文件）。 */
+export function nearLiveryReady(family, airline, registration) {
+  const type = NEAR_MODULE.types[family];
+  if (!type || type.liveryReady !== true) return false;
+  // 着色器路线：颜色在运行时按航司配色表调，任何航司（含未知）都能出图，恒可用。
+  if (type.liveryMode === 'shader') return true;
+  return Boolean(nearLiveryUrl(family, airline, registration));
+}
+
+/** 已接入的涂装数量（验收/自检用）。 */
+export function nearLiveryCount(family) {
+  const type = NEAR_MODULE.types[family];
+  return type ? Object.keys(type.liveries || {}).length : 0;
+}
+
+/**
+ * 跟随态近景总开关。`FSLTL_NEAR_ENABLED=false` 时恒关；总闸打开后仍支持
+ * `?fsltl=0` 或 localStorage `fsltl.near=0` 临时回退，实机演示出问题时
+ * 不用改代码重发版。
+ */
+export function isNearTierEnabled() {
+  if (!FSLTL_NEAR_ENABLED) return false;
+  try {
+    if (typeof location !== 'undefined') {
+      const q = new URLSearchParams(location.search).get('fsltl');
+      if (q === '0' || q === 'off') return false;
+    }
+    if (
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem('fsltl.near') === '0'
+    )
+      return false;
+  } catch {
+    /* 隐私模式等：按默认开处理 */
+  }
+  return true;
+}
+
+const blockedFamilies = new Set();
+
+/** 运行期熔断：某家族近景加载失败一次，本次会话不再尝试（直接远景）。 */
+export function blockNearTier(family) {
+  if (family) blockedFamilies.add(family);
+}
+
+export function isNearTierBlocked(family) {
+  return blockedFamilies.has(family);
+}
+
+/** 会话内熔断状态（调试/演示前自检用）。 */
+export function nearTierState() {
+  return { enabled: isNearTierEnabled(), blocked: [...blockedFamilies] };
+}

@@ -1,0 +1,215 @@
+/**
+ * Source-chain / failover tests:
+ *  - ordered fallback, cooldown skip, recovery;
+ *  - track local-archive fallback trims to the last continuous segment;
+ *  - OpenSky whole-UTC-day windows stay within two partitions;
+ *  - flight-row normalization drops malformed hex.
+ *
+ * Run:
+ * node --test-concurrency=1 --import ./test/helpers/register-json-hooks.mjs --test test/unit-source-failover.test.js
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  resetSourceHealth,
+  runSourceChain,
+  sourceCooldownRemaining,
+} from '../server/providers/common/source-chain.js';
+import {
+  lastContinuousTrack,
+  trackBackfillProxies,
+} from '../server/providers/aircraft/tracks.js';
+import {
+  normalizeOpenSkyFlight,
+  utcDayWindow,
+} from '../server/providers/aircraft/flightHistory.js';
+
+function fakeRes() {
+  return {
+    status: 0,
+    headers: {},
+    body: null,
+    get statusCode() {
+      return this.status;
+    },
+    set statusCode(value) {
+      this.status = value;
+    },
+    writeHead(status, headers = {}) {
+      this.status = status;
+      for (const [k, v] of Object.entries(headers)) {
+        this.headers[String(k).toLowerCase()] = String(v);
+      }
+    },
+    setHeader(name, value) {
+      this.headers[String(name).toLowerCase()] = String(value);
+    },
+    end(body) {
+      this.body = body ?? null;
+    },
+  };
+}
+
+const loopbackReq = (url) => ({
+  method: 'GET',
+  url,
+  headers: { host: '127.0.0.1:4300' },
+  socket: { remoteAddress: '127.0.0.1' },
+  resume() {},
+});
+
+function captureHandler(plugin, route) {
+  let handler = null;
+  plugin.configureServer({
+    middlewares: {
+      use(path, fn) {
+        if (path === route) handler = fn;
+      },
+    },
+  });
+  assert.ok(handler, `应挂载 ${route}`);
+  return handler;
+}
+
+test('source chain: primary failure falls through to backup and enters cooldown', async () => {
+  resetSourceHealth();
+  let primaryCalls = 0;
+  const result = await runSourceChain({
+    capability: 'route',
+    sources: [
+      {
+        id: 'primary',
+        cooldownMs: 60_000,
+        run: async () => {
+          primaryCalls += 1;
+          throw new Error('HTTP 502');
+        },
+      },
+      { id: 'backup', run: async () => ({ origin: 'ZSSS' }) },
+    ],
+  });
+  assert.equal(result.source, 'backup');
+  assert.deepEqual(result.value, { origin: 'ZSSS' });
+  assert.equal(result.degraded, true);
+  assert.equal(primaryCalls, 1);
+  assert.ok(sourceCooldownRemaining('route', 'primary') > 0);
+
+  const second = await runSourceChain({
+    capability: 'route',
+    sources: [
+      { id: 'primary', run: async () => ({ origin: 'never' }) },
+      { id: 'backup', run: async () => ({ origin: 'ZGSZ' }) },
+    ],
+  });
+  assert.equal(second.source, 'backup');
+  assert.equal(second.attempts[0].skipped, 'cooldown');
+  assert.equal(primaryCalls, 1);
+  resetSourceHealth();
+});
+
+test('source chain: null from primary is treated as empty, not success', async () => {
+  resetSourceHealth();
+  const result = await runSourceChain({
+    capability: 'aircraft',
+    sources: [
+      { id: 'primary', run: async () => null },
+      { id: 'backup', run: async () => ({ typeCode: 'A320' }) },
+    ],
+  });
+  assert.equal(result.source, 'backup');
+  assert.equal(result.value.typeCode, 'A320');
+  assert.equal(result.attempts[0].error, 'empty result');
+  resetSourceHealth();
+});
+
+test('track fallback: local archive keeps only the last continuous segment', async () => {
+  const t0 = 1_796_200_000;
+  const path = [
+    [t0, 31.1, 121.1, 1000, 90, 0],
+    [t0 + 600, 31.2, 121.2, 1100, 90, 0],
+    [t0 + 5000, 22.5, 113.9, 900, 180, 0],
+    [t0 + 5600, 22.6, 114.0, 800, 180, 0],
+  ];
+  const local = lastContinuousTrack(path);
+  assert.equal(local.length, 2);
+  assert.equal(local[0][0], t0 + 5000);
+
+  const fetchImpl = async () =>
+    new globalThis.Response(JSON.stringify({ error: 'upstream' }), {
+      status: 502,
+    });
+  const handler = captureHandler(
+    trackBackfillProxies({
+      fetchImpl,
+      tokenProvider: async () => 'token',
+      localTrackProvider: async () => ({ path }),
+    }),
+    '/api/flights/track',
+  );
+  const res = fakeRes();
+  await handler(loopbackReq('/?icao24=780b57'), res);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['x-track-source'], 'local-sqlite');
+  const body = JSON.parse(String(res.body));
+  assert.equal(body.path.length, 2);
+  assert.equal(body.startTime, t0 + 5000);
+});
+
+test('track fallback: OAuth failure uses the local archive instead of 502', async () => {
+  const t0 = 1_796_200_000;
+  const path = [
+    [t0, 22.5, 113.9, 900, 180, 0],
+    [t0 + 600, 22.6, 114.0, 800, 180, 0],
+  ];
+  const handler = captureHandler(
+    trackBackfillProxies({
+      fetchImpl: async () => {
+        throw new Error('fetch should not run without a token');
+      },
+      tokenProvider: async () => {
+        throw new Error('auth endpoint down');
+      },
+      localTrackProvider: async () => ({ path }),
+    }),
+    '/api/flights/track',
+  );
+  const res = fakeRes();
+  await handler(loopbackReq('/?icao24=780b57'), res);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['x-track-source'], 'local-sqlite');
+  assert.equal(res.headers['x-track-fallback'], 'token_error');
+  assert.equal(JSON.parse(String(res.body)).path.length, 2);
+});
+
+test('OpenSky history window: whole UTC days, max two partitions', () => {
+  const now = Date.UTC(2026, 11, 3, 15, 0, 0);
+  const one = utcDayWindow(1, now);
+  assert.equal(one.end, Date.UTC(2026, 11, 3, 0, 0, 0) / 1000);
+  assert.equal(one.begin, Date.UTC(2026, 11, 2, 0, 0, 0) / 1000);
+  const two = utcDayWindow(2, now);
+  assert.equal(two.begin, Date.UTC(2026, 11, 1, 0, 0, 0) / 1000);
+  assert.equal(utcDayWindow(99, now).days, 2);
+});
+
+test('OpenSky flight row: lowercases hex and trims callsign, drops malformed hex', () => {
+  assert.deepEqual(
+    normalizeOpenSkyFlight({
+      icao24: '780B57',
+      callsign: ' CQH6923 ',
+      firstSeen: 1,
+      lastSeen: 2,
+      estDepartureAirport: null,
+      estArrivalAirport: 'ZGSZ',
+    }),
+    {
+      icao24: '780b57',
+      callsign: 'CQH6923',
+      firstSeen: 1,
+      lastSeen: 2,
+      estDepartureAirport: null,
+      estArrivalAirport: 'ZGSZ',
+    },
+  );
+  assert.equal(normalizeOpenSkyFlight({ icao24: 'xyz' }), null);
+  assert.equal(normalizeOpenSkyFlight(null), null);
+});

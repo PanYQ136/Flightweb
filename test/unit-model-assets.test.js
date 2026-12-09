@@ -1,0 +1,266 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  readFileSync,
+  readdirSync,
+  existsSync,
+  openSync,
+  readSync,
+  closeSync,
+  statSync,
+} from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { MODEL_ASSETS, AIRCRAFT_TYPES } from '../src/domain/aircraftType.js';
+import { AIRLINES } from '../src/domain/airlineRegistry.js';
+import { isNoUvFamily } from '../src/data/liveryRegistry.js';
+import {
+  FSLTL_NEAR_ENABLED,
+  hasNearAssets,
+  isNearTierEnabled,
+  nearLiveryTexUrl,
+  nearLiveryUrl,
+  nearModelUrl,
+  nearPosesUrl,
+} from '../src/layers/flights/assets/nearAssets.js';
+import OFFICIAL_BASE_TYPES from '../src/layers/flights/assets/fsltlOfficialBases.json';
+import { setRegistrationIndex } from '../src/layers/flights/assets/fsltlNearExtra.js';
+import { nearModelSpec } from '../src/layers/flights/modelSpec.js';
+import { waitForCesiumRuntime } from '../src/adapter/cesium/runtime.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const REGISTRY = path.join(ROOT, 'data', 'model-assets.json');
+const UV_AUDIT = path.join(ROOT, 'data', 'glb-uv-audit.json');
+const LOGO_DIR = path.join(ROOT, 'public', 'assets', 'logos');
+
+test('model registry JSON and generated table stay identical', () => {
+  const doc = JSON.parse(readFileSync(REGISTRY, 'utf8'));
+  assert.equal(doc.schemaVersion, 1);
+  assert.deepEqual(MODEL_ASSETS, doc.models);
+  assert.equal(Object.keys(MODEL_ASSETS).length, 94);
+  assert.ok(Object.isFrozen(MODEL_ASSETS));
+  assert.ok(Object.isFrozen(MODEL_ASSETS.a320));
+});
+
+test('every registry model resolves to a real GLB with a valid header', () => {
+  const doc = JSON.parse(readFileSync(REGISTRY, 'utf8'));
+  for (const [key, model] of Object.entries(doc.models)) {
+    const file = path.join(ROOT, 'public', model.url.replace(/^\//, ''));
+    assert.ok(existsSync(file), `${key} missing ${model.url}`);
+    const size = statSync(file).size;
+    assert.ok(size > 1024, `${key} file too small (${size}B)`);
+    const fd = openSync(file, 'r');
+    try {
+      const head = Buffer.alloc(12);
+      readSync(fd, head, 0, 12, 0);
+      assert.equal(head.toString('ascii', 0, 4), 'glTF', `${key} bad magic`);
+      assert.equal(head.readUInt32LE(4), 2, `${key} bad glTF version`);
+      assert.equal(head.readUInt32LE(8), size, `${key} header length mismatch`);
+    } finally {
+      closeSync(fd);
+    }
+  }
+});
+
+test('exact type flags never point at an inherited family base', () => {
+  const types = Object.entries(AIRCRAFT_TYPES);
+  assert.equal(types.length, 252);
+  for (const [code, type] of types) {
+    if (!type.exact) continue;
+    assert.equal(
+      type.geometrySource,
+      'dedicated',
+      `${code} is exact without a dedicated geometry source`,
+    );
+    assert.ok(
+      type.model && MODEL_ASSETS[type.model],
+      `${code} is exact but its model asset is missing`,
+    );
+  }
+  for (const code of ['A21N', 'B735', 'B38M', 'B78X', 'E175', 'DH8A', 'B778']) {
+    assert.equal(
+      AIRCRAFT_TYPES[code].exact,
+      false,
+      `${code} must be approximate`,
+    );
+  }
+  assert.equal(AIRCRAFT_TYPES.B736.exact, true);
+  assert.equal(AIRCRAFT_TYPES.B736.geometrySource, 'dedicated');
+  for (const code of ['B741', 'B742', 'B743']) {
+    assert.equal(AIRCRAFT_TYPES[code].model, 'b744');
+    assert.equal(AIRCRAFT_TYPES[code].exact, false);
+  }
+  for (const code of ['AT72', 'AT75', 'AT76'])
+    assert.equal(AIRCRAFT_TYPES[code].model, 'at72');
+});
+
+test('every textured primitive without UV is still blocked by its family', () => {
+  const audit = JSON.parse(readFileSync(UV_AUDIT, 'utf8'));
+  assert.equal(audit.errors.length, 0);
+  for (const [family, row] of Object.entries(audit.families)) {
+    if (row.unsafeFiles > 0) {
+      assert.equal(
+        isNoUvFamily(family),
+        true,
+        `${family} has ${row.unsafeFiles} unsafe livery GLBs but is not blocked`,
+      );
+    }
+  }
+});
+
+test('every declared airline logo is published under the Vite public dir', () => {
+  const files = readdirSync(LOGO_DIR).filter((name) => name.endsWith('.png'));
+  assert.equal(files.length, Object.keys(AIRLINES).length);
+  for (const icao of Object.keys(AIRLINES)) {
+    assert.ok(
+      existsSync(path.join(LOGO_DIR, `${icao}.png`)),
+      `missing public logo for ${icao}`,
+    );
+  }
+});
+
+test('Cesium runtime gate resolves an existing global without waiting', async () => {
+  const win = { Cesium: { Scene: {} } };
+  assert.equal(await waitForCesiumRuntime({ win }), win.Cesium);
+});
+
+test('Cesium runtime gate rejects a missing script tag', async () => {
+  await assert.rejects(
+    waitForCesiumRuntime({
+      win: { Cesium: null, document: { querySelector: () => null } },
+    }),
+    /script tag not found/,
+  );
+});
+
+test('Cesium runtime gate times out without a global', async () => {
+  const script = new globalThis.EventTarget();
+  await assert.rejects(
+    waitForCesiumRuntime({
+      win: { Cesium: null, document: { querySelector: () => script } },
+      timeoutMs: 40,
+      intervalMs: 5,
+    }),
+    /did not load within/,
+  );
+});
+
+test('FSLTL near assets are enabled after acceptance', () => {
+  assert.equal(FSLTL_NEAR_ENABLED, true);
+  assert.equal(isNearTierEnabled(), true);
+  assert.equal(nearModelUrl('b789'), '/models/fsltl/b789/b789-wide.glb');
+  assert.equal(
+    nearLiveryUrl('b789', 'CCA'),
+    '/models/fsltl/b789/liveries/CCA.glb',
+  );
+  assert.equal(
+    nearLiveryTexUrl('b789', 'CCA'),
+    '/models/fsltl/tex/b789_CCA.png',
+  );
+  assert.equal(nearPosesUrl('b789'), '/models/fsltl/b789/b789.poses.json');
+});
+
+test('all 63 official FSLTL base types are registered near families', () => {
+  assert.equal(OFFICIAL_BASE_TYPES.length, 63);
+  for (const code of OFFICIAL_BASE_TYPES) {
+    assert.equal(
+      hasNearAssets(code.toLowerCase()),
+      true,
+      `${code} has no near family`,
+    );
+  }
+  // 14 个原先未接的 family 必须有底模和姿态表；DHC6/P28A/LJ25 走官方 GLB。
+  for (const family of [
+    'a306f',
+    'a30bf',
+    'a321f',
+    'at75f',
+    'b734f',
+    'b737f',
+    'b763f',
+    'b77l',
+    'b77wf',
+    'sf34f',
+    'dhc6',
+    'p28a',
+    'lj25',
+    'e170',
+  ]) {
+    assert.equal(hasNearAssets(family), true, `${family} missing`);
+    assert.ok(nearModelUrl(family, 'base'), `${family} missing base`);
+    assert.ok(nearPosesUrl(family), `${family} missing poses`);
+  }
+  assert.equal(nearModelUrl('dhc6', 'base'), '/models/fsltl/official/DHC6.glb');
+  assert.equal(nearPosesUrl('lj25'), '/models/fsltl/lj25.poses.json');
+});
+
+test('registration participates in livery selection before airline fallback', () => {
+  const index = JSON.parse(
+    readFileSync(
+      path.join(ROOT, 'public', 'models', 'fsltl', 'reg-index.json'),
+      'utf8',
+    ),
+  );
+  setRegistrationIndex(index);
+  assert.equal(Object.keys(index.regs).length, 40832);
+  assert.equal(index.special['B-306N'], 'A359:CSC_PANDA');
+  assert.equal(index.special['B-5159'], 'B738F:CXA');
+  const a359 = nearModelSpec(
+    { geometryKey: 'a359', modelKey: 'a359' },
+    { registration: 'B-306N', typeCode: '', callsign: '' },
+  );
+  assert.equal(a359.nearFamily, 'a359');
+  assert.equal(a359.url, '/models/fsltl/baked/A359_CSC_PANDA.glb');
+  assert.equal(a359.livery, true);
+  // 即使 meta 里已有呼号推导的航司码，注册号仍要能命中特殊涂装。
+  const a359Explicit = nearModelSpec(
+    { geometryKey: 'a359', modelKey: 'a359' },
+    {
+      registration: 'B-306N',
+      typeCode: 'A359',
+      airlineIcao: 'CCA',
+      callsign: 'CCA123',
+    },
+  );
+  assert.equal(a359Explicit.url, '/models/fsltl/baked/A359_CSC_PANDA.glb');
+  const b738f = nearModelSpec(
+    { geometryKey: 'b738f', modelKey: 'b738f' },
+    { registration: 'B-5159', typeCode: '', callsign: '' },
+  );
+  assert.equal(b738f.nearFamily, 'b738f');
+  assert.equal(b738f.url, '/models/fsltl/baked/B738F_CXA.glb');
+  // 显式 meta.typeCode 与 UI 标签同源：注册号索引冲突时必须优先 meta，
+  // 否则会出现“标签 B77W、机体 B789”的错配。用注入索引构造真实冲突。
+  const fullIndex = JSON.parse(
+    readFileSync(
+      path.join(ROOT, 'public', 'models', 'fsltl', 'reg-index.json'),
+      'utf8',
+    ),
+  );
+  setRegistrationIndex({ regs: { 'B-TEST': ['CCA', 'B789'] }, special: {} });
+  const explicitTypeWins = nearModelSpec(
+    { geometryKey: 'b77w', modelKey: 'b77w' },
+    {
+      registration: 'B-TEST',
+      typeCode: 'B77W',
+      callsign: 'CCA123',
+      airlineIcao: 'CCA',
+    },
+  );
+  assert.equal(explicitTypeWins.nearFamily, 'b77w');
+  assert.equal(explicitTypeWins.url, '/models/fsltl/baked/B77W_CCA.glb');
+  setRegistrationIndex(fullIndex);
+  // 注册号反查只在 meta 没有可用机型时兜底，仍能把 737F 认出来。
+  const typeFromReg = nearModelSpec(
+    { geometryKey: 'a320', modelKey: 'a320' },
+    { registration: 'B-5159', typeCode: '', callsign: 'CCA123' },
+  );
+  assert.equal(typeFromReg.nearFamily, 'b738f');
+  // 索引未命中的注册号仍走航司级回退，不误伤旧路径。
+  const fallback = nearModelSpec(
+    { geometryKey: 'a320', modelKey: 'a320' },
+    { registration: 'B-0000', typeCode: 'A320', callsign: 'CCA123' },
+  );
+  assert.equal(fallback.nearFamily, 'a320');
+  assert.ok(fallback.liveryMode);
+});

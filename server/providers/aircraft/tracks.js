@@ -1,0 +1,473 @@
+import { getOpenSkyToken } from './opensky.js';
+import { queryLocalTrack } from './history.js';
+import { readCappedResponseText } from '../common/http.js';
+import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
+import { reportSourceResult } from '../common/source-chain.js';
+import { OPENSKY_TRACK_TIMEOUT_MS } from '../common/timeouts.js';
+
+/**
+ * Vite plugin: aircraft track-history backfill proxies (PRD WS-F F1/F2).
+ *
+ * /api/flights/track?icao24=<hex6> — primary OpenSky GET /tracks/all
+ *   (experimental; own credit bucket, 4 credits per call on the free tier).
+ *   OAuth via the shared coalesced token. 60s per-icao cache.
+ *
+ *   Fallback chain when the primary is unavailable or returns no path:
+ *     1. last good OpenSky body kept in memory (up to 2h, 200 aircraft);
+ *     2. local 30-day SQLite archive via history.queryLocalTrack().
+ *   This keeps follow-mode backfill usable during an OpenSky 429/502 while the
+ *   client contract stays identical: a 200 response with `path` rows.
+ *
+ * /api/military/track?hex=<hex> — compatibility refusal for the retired,
+ *   undocumented ADSB.lol trace route. The standalone military source uses
+ *   locally accumulated trails; provider-supplied history remains optional.
+ */
+
+/**
+ * Keep only the last continuous flight segment. The local archive can contain
+ * several flights by the same airframe within the queried window; stitching
+ * them together would draw a straight line through the ground stop.
+ *
+ * @param {any[]} path
+ * @param {number} [maxGapSec]
+ * @returns {any[]}
+ */
+export function lastContinuousTrack(path, maxGapSec = 1800) {
+  if (!Array.isArray(path) || path.length < 2) return [];
+  let start = 0;
+  for (let i = 1; i < path.length; i++) {
+    const previous = Number(path[i - 1]?.[0]);
+    const current = Number(path[i]?.[0]);
+    if (
+      Number.isFinite(previous) &&
+      Number.isFinite(current) &&
+      current - previous > maxGapSec
+    ) {
+      start = i;
+    }
+  }
+  return path.slice(start);
+}
+
+/**
+ * @param {string} icao24
+ * @param {{path?:any[]}} local
+ * @returns {object|null}
+ */
+function localTrackBody(icao24, local) {
+  const path = lastContinuousTrack(local?.path);
+  if (path.length < 2) return null;
+  return {
+    icao24,
+    startTime: path[0][0],
+    endTime: path[path.length - 1][0],
+    callsign: null,
+    path,
+    source: 'local-sqlite',
+  };
+}
+
+export function trackBackfillProxies({
+  fetchImpl = globalThis.fetch,
+  tokenProvider = getOpenSkyToken,
+  trackTimeoutMs = OPENSKY_TRACK_TIMEOUT_MS,
+  localTrackProvider = queryLocalTrack,
+  localTrackHours = 720,
+  localTrackTimeoutMs = 4_000,
+} = {}) {
+  const TRACK_CACHE_MS = 60000;
+  const TRACK_CACHE_MAX = 200;
+  const RESPONSE_CAP_BYTES = 5 * 1024 * 1024;
+  const LAST_GOOD_TTL_MS = 2 * 3600_000;
+  const LAST_GOOD_MAX = 200;
+  /**
+   * Requests/min/client for /api/flights/track. Every cache miss spends 4 of
+   * OpenSky's ~4,000 daily credits and the cache key is the aircraft, so a
+   * caller walking the 24-bit hex space costs 4 credits per call and nothing
+   * else in the app throttles it. Sized from use: selecting aircraft back to
+   * back peaks below 10/min, and the 60 s per-icao cache absorbs repeats.
+   */
+  const TRACK_RATE_PER_MIN = 30;
+  const allow = makeRateLimiter({
+    windowMs: 60_000,
+    max: TRACK_RATE_PER_MIN,
+    globalMax: TRACK_RATE_PER_MIN * 4,
+  });
+  /**
+   * Cooldown after an upstream 429, shared by the whole process. A rate limit
+   * applies to the credential, not to the one icao24 that tripped it, so without
+   * a global pause a client enumerating hexes keeps paying 4 credits per
+   * rejection and keeps the limit in force for everyone (the credit-governor
+   * failure documented in opensky.js). Bounded so a far-off Retry-After cannot
+   * disable backfill until a restart.
+   */
+  const COOLDOWN_DEFAULT_MS = 60_000;
+  const COOLDOWN_MAX_MS = 15 * 60_000;
+  let cooldownUntil = 0;
+  /** @type {Map<string, {at:number,status:number,body:string,source?:string,fallback?:string}>} */
+  const cache = new Map();
+  /** @type {Map<string, {at:number,body:string}>} */
+  const lastGoodTracks = new Map();
+
+  /**
+   * Cooldown length requested by an upstream 429, clamped to the bounds above.
+   * @param {Response} upstream
+   * @returns {number}
+   */
+  function upstreamCooldownMs(upstream) {
+    const header = upstream.headers.get('x-rate-limit-retry-after-seconds');
+    const seconds = Number(header ?? upstream.headers.get('retry-after'));
+    const requested =
+      Number.isFinite(seconds) && seconds > 0
+        ? seconds * 1000
+        : COOLDOWN_DEFAULT_MS;
+    return Math.min(Math.max(requested, 30_000), COOLDOWN_MAX_MS);
+  }
+
+  function cachePut(key, entry) {
+    cache.set(key, entry);
+    if (cache.size > TRACK_CACHE_MAX) {
+      const oldest = [...cache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (oldest) cache.delete(oldest[0]);
+    }
+  }
+
+  function rememberLastGood(icao24, body) {
+    lastGoodTracks.set(icao24, { at: Date.now(), body });
+    if (lastGoodTracks.size > LAST_GOOD_MAX) {
+      const oldest = [...lastGoodTracks.entries()].sort(
+        (a, b) => a[1].at - b[1].at,
+      )[0];
+      if (oldest) lastGoodTracks.delete(oldest[0]);
+    }
+  }
+
+  function sendJson(res, status, body, headers = {}) {
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    for (const [name, value] of Object.entries(headers)) {
+      if (value != null) res.setHeader(name, String(value));
+    }
+    res.end(body);
+  }
+
+  function sendCached(res, cached) {
+    sendJson(res, cached.status, cached.body, {
+      'X-Track-Source': cached.source,
+      'X-Track-Fallback': cached.fallback,
+    });
+  }
+
+  /** Serve the most recent successful OpenSky body for this aircraft. */
+  function serveLastGoodTrack(res, icao24, reason) {
+    const good = lastGoodTracks.get(icao24);
+    if (!good || Date.now() - good.at > LAST_GOOD_TTL_MS) return false;
+    sendJson(res, 200, good.body, {
+      'X-Track-Source': 'opensky-cache',
+      'X-Track-Fallback': reason,
+      'X-Track-Cache-Age': Math.round((Date.now() - good.at) / 1000),
+    });
+    return true;
+  }
+
+  /** Serve the local SQLite archive, trimmed to its last continuous segment. */
+  async function serveLocalTrack(res, icao24, reason, cacheKey) {
+    const started = Date.now();
+    try {
+      const local = await localTrackProvider(icao24, {
+        hours: localTrackHours,
+        timeoutMs: localTrackTimeoutMs,
+      });
+      const body = localTrackBody(icao24, local);
+      if (!body) {
+        // Reachable but no row for this airframe in the archive window.
+        reportSourceResult('track', 'local-sqlite', {
+          ok: true,
+          ms: Date.now() - started,
+        });
+        return false;
+      }
+      const serialized = JSON.stringify(body);
+      reportSourceResult('track', 'local-sqlite', {
+        ok: true,
+        ms: Date.now() - started,
+      });
+      cachePut(cacheKey, {
+        at: Date.now(),
+        status: 200,
+        body: serialized,
+        source: 'local-sqlite',
+        fallback: reason,
+      });
+      sendJson(res, 200, serialized, {
+        'X-Track-Source': 'local-sqlite',
+        'X-Track-Fallback': reason,
+      });
+      return true;
+    } catch (error) {
+      reportSourceResult('track', 'local-sqlite', {
+        ok: false,
+        error: error?.message || error,
+        ms: Date.now() - started,
+      });
+      return false;
+    }
+  }
+
+  async function serveTrackFallback(res, icao24, reason, cacheKey) {
+    if (serveLastGoodTrack(res, icao24, reason)) return true;
+    return serveLocalTrack(res, icao24, reason, cacheKey);
+  }
+
+  async function proxyJson(
+    res,
+    key,
+    icao24,
+    upstreamUrl,
+    headers = {},
+    budgetSignal,
+  ) {
+    const cached = cache.get(key);
+    if (cached && Date.now() - cached.at < TRACK_CACHE_MS) {
+      sendCached(res, cached);
+      return;
+    }
+    const cooling = cooldownUntil - Date.now();
+    if (cooling > 0) {
+      // Answer locally instead of spending another 4 credits on a call the
+      // upstream is already refusing; fall back to the local archive if the
+      // process has not seen a good OpenSky body yet.
+      if (await serveTrackFallback(res, icao24, 'cooldown', key)) return;
+      sendJson(
+        res,
+        429,
+        JSON.stringify({
+          error: 'OpenSky rate limited; track backfill cooling down',
+          code: 'upstream_cooldown',
+        }),
+        { 'Retry-After': Math.ceil(cooling / 1000) },
+      );
+      return;
+    }
+
+    const started = Date.now();
+    let upstream;
+    try {
+      upstream = await fetchImpl(upstreamUrl, {
+        headers,
+        // Match the client's 8s abandonment contract (C12): holding the upstream
+        // connection to 12s after the client gave up only burns OpenSky credits.
+        // P1-5：与 token 往返共享同一 8s 预算（budgetSignal），不再各自计时。
+        signal: budgetSignal ?? AbortSignal.timeout(trackTimeoutMs),
+      });
+    } catch (error) {
+      reportSourceResult('track', 'opensky', {
+        ok: false,
+        error:
+          error?.name === 'TimeoutError' ? 'timeout' : error?.message || error,
+        ms: Date.now() - started,
+      });
+      if (await serveTrackFallback(res, icao24, 'network_error', key)) return;
+      sendJson(
+        res,
+        502,
+        JSON.stringify({ error: 'OpenSky track fetch failed' }),
+      );
+      return;
+    }
+
+    if (upstream.status === 429) {
+      cooldownUntil = Date.now() + upstreamCooldownMs(upstream);
+    }
+    const { tooLarge, text } = await readCappedResponseText(
+      upstream,
+      RESPONSE_CAP_BYTES,
+    );
+    const elapsed = Date.now() - started;
+
+    if (tooLarge) {
+      reportSourceResult('track', 'opensky', {
+        ok: false,
+        error: 'response too large',
+        ms: elapsed,
+      });
+      if (await serveTrackFallback(res, icao24, 'response_too_large', key))
+        return;
+      sendJson(
+        res,
+        502,
+        JSON.stringify({ error: 'Upstream track response too large' }),
+      );
+      return;
+    }
+
+    if (!upstream.ok) {
+      // 404 is a normal “no current track”, not an outage; 4xx client errors
+      // are also not worth cooling the source down. 429/5xx are.
+      const reachable =
+        upstream.status === 404 ||
+        (upstream.status >= 400 &&
+          upstream.status < 500 &&
+          upstream.status !== 429);
+      reportSourceResult('track', 'opensky', {
+        ok: reachable,
+        error: reachable ? null : `HTTP ${upstream.status}`,
+        ms: elapsed,
+        cooldownMs:
+          upstream.status === 429 ? upstreamCooldownMs(upstream) : undefined,
+      });
+      if (await serveTrackFallback(res, icao24, `http_${upstream.status}`, key))
+        return;
+      sendJson(
+        res,
+        upstream.status === 429
+          ? 429
+          : upstream.status >= 500
+            ? 502
+            : upstream.status,
+        JSON.stringify({ error: `Track source HTTP ${upstream.status}` }),
+        upstream.status === 429
+          ? {
+              'Retry-After': Math.max(
+                1,
+                Math.ceil((cooldownUntil - Date.now()) / 1000),
+              ),
+            }
+          : {},
+      );
+      return;
+    }
+
+    let payload = null;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = null;
+    }
+    const path = Array.isArray(payload?.path) ? payload.path : [];
+    if (path.length < 2) {
+      // OpenSky answered successfully but has not accumulated a usable track
+      // yet (or reports an empty current flight). Prefer a remembered body or
+      // the local archive rather than forcing the client to restart its trail.
+      reportSourceResult('track', 'opensky', { ok: true, ms: elapsed });
+      if (await serveTrackFallback(res, icao24, 'empty_path', key)) return;
+      sendJson(res, 200, text, { 'X-Track-Source': 'opensky' });
+      return;
+    }
+
+    reportSourceResult('track', 'opensky', { ok: true, ms: elapsed });
+    rememberLastGood(icao24, text);
+    cachePut(key, {
+      at: Date.now(),
+      status: 200,
+      body: text,
+      source: 'opensky',
+    });
+    sendJson(res, 200, text, { 'X-Track-Source': 'opensky' });
+  }
+
+  function install(middlewares) {
+    middlewares.use('/api/flights/track', async (req, res) => {
+      try {
+        const incoming = new URL(req.url || '', 'http://localhost');
+        const icao24 = String(incoming.searchParams.get('icao24') || '')
+          .trim()
+          .toLowerCase();
+        if (!/^[0-9a-f]{6}$/.test(icao24)) {
+          sendJson(
+            res,
+            400,
+            JSON.stringify({ error: 'icao24 must be a 6-char hex string' }),
+          );
+          return;
+        }
+        // Throttle before the token round-trip and the 4-credit upstream call;
+        // the icao24 check above stays first because it is free and rejects the
+        // malformed traffic that dominates a scan.
+        if (!allow(clientNetworkKey(req))) {
+          sendJson(res, 429, JSON.stringify({ error: 'Rate limit exceeded' }), {
+            'Retry-After': 10,
+          });
+          return;
+        }
+        // P1-5：token + 上游共用一个 8s 预算，客户端放弃后服务端不再烧信用。
+        const budget = AbortSignal.timeout(trackTimeoutMs);
+        let token = null;
+        try {
+          token = await tokenProvider({ signal: budget });
+        } catch (error) {
+          // OAuth 端点失败也属于主源不可用：先用 last-good / 本地库兜底，
+          // 不要因为拿不到 token 就把整条航迹链断掉。
+          reportSourceResult('track', 'opensky', {
+            ok: false,
+            error: `token ${error?.name === 'TimeoutError' ? 'timeout' : error?.message || error}`,
+            ms: 0,
+          });
+          if (
+            await serveTrackFallback(res, icao24, 'token_error', `osky:${icao24}`)
+          )
+            return;
+          throw error;
+        }
+        await proxyJson(
+          res,
+          `osky:${icao24}`,
+          icao24,
+          `https://opensky-network.org/api/tracks/all?icao24=${icao24}&time=0`,
+          token ? { Authorization: `Bearer ${token}` } : {},
+          budget,
+        );
+      } catch (error) {
+        sendJson(
+          res,
+          502,
+          JSON.stringify({ error: 'OpenSky track fetch failed' }),
+        );
+      }
+    });
+
+    middlewares.use('/api/military/track', async (req, res) => {
+      try {
+        const incoming = new URL(req.url || '', 'http://localhost');
+        const hex = String(incoming.searchParams.get('hex') || '')
+          .trim()
+          .toLowerCase();
+        if (!/^[0-9a-f~]{6,7}$/.test(hex)) {
+          sendJson(
+            res,
+            400,
+            JSON.stringify({ error: 'hex must be a 6-7 char hex string' }),
+          );
+          return;
+        }
+        sendJson(
+          res,
+          503,
+          JSON.stringify({
+            error:
+              'Military history unavailable; locally accumulated trails remain available',
+            code: 'history_unavailable',
+          }),
+          { 'Retry-After': 1800 },
+        );
+      } catch (error) {
+        sendJson(
+          res,
+          502,
+          JSON.stringify({ error: 'adsb.lol trace fetch failed' }),
+        );
+      }
+    });
+  }
+
+  return {
+    name: 'track-backfill-proxies',
+    configureServer(server) {
+      install(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      install(server.middlewares);
+    },
+  };
+}

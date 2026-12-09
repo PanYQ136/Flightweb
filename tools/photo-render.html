@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>离线证件照渲染（R8）</title>
+    <script src="/cesium/Cesium.js"></script>
+    <style>
+      html, body { margin: 0; background: #e8eef4; }
+      #c { width: 512px; height: 320px; }
+    </style>
+  </head>
+  <body>
+    <div id="c"></div>
+    <script>
+      // R8 离线渲染页：512×320、侧前 3/4 视角、不透明浅底，供 puppeteer 逐组合截图。
+      const viewer = new Cesium.Viewer('c', {
+        baseLayer: false,
+        animation: false,
+        timeline: false,
+        geocoder: false,
+        homeButton: false,
+        sceneModePicker: false,
+        baseLayerPicker: false,
+        navigationHelpButton: false,
+        fullscreenButton: false,
+        infoBox: false,
+        selectionIndicator: false,
+        requestRenderMode: true,
+        useBrowserRecommendedResolution: false,
+        contextOptions: { webgl: { preserveDrawingBuffer: true } },
+      });
+      // 证件照固定 512×320：显式设定后备缓冲，避免默认 300×150。
+      viewer.canvas.width = 512;
+      viewer.canvas.height = 320;
+      viewer.camera.aspectRatio = 512 / 320;
+      viewer.scene.globe.show = false;
+      viewer.scene.skyBox.show = false;
+      viewer.scene.sun.show = false;
+      viewer.scene.moon.show = false;
+      viewer.scene.backgroundColor = Cesium.Color.fromCssColorString('#e8eef4');
+      window.__m = null;
+      window.__shot = async (url) => {
+        if (window.__m) {
+          viewer.scene.primitives.remove(window.__m);
+          window.__m = null;
+        }
+        const matrix = Cesium.Transforms.eastNorthUpToFixedFrame(
+          Cesium.Cartesian3.fromDegrees(0, 0, 0),
+        );
+        const m = await Cesium.Model.fromGltfAsync({ url, modelMatrix: matrix });
+        window.__m = m;
+        viewer.scene.primitives.add(m);
+        await new Promise((res, rej) => {
+          const to = setTimeout(() => rej(new Error('model-timeout')), 30000);
+          if (m.ready) { clearTimeout(to); return res(); }
+          m.readyEvent.addEventListener(() => { clearTimeout(to); res(); });
+          m.errorEvent.addEventListener((e) => { clearTimeout(to); rej(e); });
+        });
+        const radius = m.boundingSphere?.radius || 20;
+        viewer.camera.lookAt(
+          m.boundingSphere.center,
+          new Cesium.HeadingPitchRange(
+            Cesium.Math.toRadians(35),
+            Cesium.Math.toRadians(-12),
+            radius * 3.2,
+          ),
+        );
+        for (let i = 0; i < 6; i++) viewer.render();
+        await new Promise((r) => setTimeout(r, 150));
+        for (let i = 0; i < 3; i++) viewer.render();
+        return viewer.canvas.toDataURL('image/png');
+      };
+      window.__ready = true;
+    </script>
+  </body>
+</html>

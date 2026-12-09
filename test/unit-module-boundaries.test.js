@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
+
+test('tracking delegates the trail lifecycle to one module', () => {
+  const tracking = read('src/layers/flights/tracking.js');
+  assert.match(tracking, /from '\.\/trackingTrail\.js'/);
+  assert.match(tracking, /createTrackingTrail\(/);
+  assert.doesNotMatch(tracking, /function _backfillTrail/);
+  assert.doesNotMatch(tracking, /function _appendTrailFix/);
+  const trail = read('src/layers/flights/trackingTrail.js');
+  assert.match(trail, /export function createTrackingTrail/);
+  assert.match(trail, /backfillTrail/);
+});
+
+test('rendering delegates the tracked-model driver without a cycle', () => {
+  const rendering = read('src/layers/flights/rendering.js');
+  assert.match(rendering, /from '\.\/trackedModelDriver\.js'/);
+  assert.match(rendering, /createTrackedModelDriver\(/);
+  assert.doesNotMatch(rendering, /function _updateTrackedModel/);
+  const driver = read('src/layers/flights/trackedModelDriver.js');
+  assert.match(driver, /export function createTrackedModelDriver/);
+  assert.doesNotMatch(driver, /from '\.\/rendering\.js'/);
+});
+
+test('detail-card markup and copy live outside the DOM controller', () => {
+  const card = read('src/ui/flightDetailCard.js');
+  assert.match(card, /from '\.\/flightDetailCardContent\.js'/);
+  assert.match(card, /DETAIL_CARD_HTML/);
+  assert.doesNotMatch(card, /const LABELS = \{/);
+  const content = read('src/ui/flightDetailCardContent.js');
+  assert.match(content, /export const DETAIL_CARD_HTML/);
+  assert.match(content, /export const LIGHTBOX_HTML/);
+  assert.match(content, /export const LABELS/);
+  assert.doesNotMatch(content, /from '\.\/flightDetailCard\.js'/);
+});
+
+test('detail-card local history is a side-effect-free module', () => {
+  const card = read('src/ui/flightDetailCard.js');
+  assert.match(card, /from '\.\/flightDetailHistory\.js'/);
+  assert.doesNotMatch(card, /const HISTORY_KEY =/);
+  const history = read('src/ui/flightDetailHistory.js');
+  assert.match(history, /export function createFlightHistory/);
+  assert.doesNotMatch(history, /from '\.\/flightDetailCard\.js'/);
+  assert.doesNotMatch(history, /document\./);
+});
+
+test('detail-card formatters stay pure and outside the controller', () => {
+  const card = read('src/ui/flightDetailCard.js');
+  assert.match(card, /from '\.\/flightDetailFormatters\.js'/);
+  assert.doesNotMatch(card, /const historyLabel =/);
+  const formatters = read('src/ui/flightDetailFormatters.js');
+  assert.match(formatters, /export function formatClock/);
+  assert.match(formatters, /export function formatAgo/);
+  assert.doesNotMatch(formatters, /document\./);
+  assert.doesNotMatch(formatters, /from '\.\/flightDetailCard\.js'/);
+});
+
+test('queries delegates read-only inventory surfaces', () => {
+  const queries = read('src/layers/flights/queries.js');
+  assert.match(queries, /from '\.\/queriesInventory\.js'/);
+  assert.match(queries, /createInventoryQueries\(\{ flightState, parts \}\)/);
+  assert.doesNotMatch(queries, /getAllContacts\(\) \{/);
+  const inventory = read('src/layers/flights/queriesInventory.js');
+  assert.match(inventory, /export function createInventoryQueries/);
+  assert.doesNotMatch(inventory, /from '\.\/queries\.js'/);
+});
+
+test('detail-card weather requests live in their own module', () => {
+  const card = read('src/ui/flightDetailCard.js');
+  assert.match(card, /from '\.\/flightDetailWeather\.js'/);
+  assert.match(card, /createWeatherFetchers\(/);
+  assert.doesNotMatch(card, /const fetchMetar =/);
+  const weather = read('src/ui/flightDetailWeather.js');
+  assert.match(weather, /export function createWeatherFetchers/);
+  assert.doesNotMatch(weather, /document\./);
+  assert.doesNotMatch(weather, /from '\.\/flightDetailCard\.js'/);
+});

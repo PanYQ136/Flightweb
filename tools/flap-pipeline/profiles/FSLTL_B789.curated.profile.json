@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "approved": false,
+  "source": "D:/FlightWeb/02-成品资产/out/fsltl-baked/FSLTL_B789.glb",
+  "output": "D:/FlightWeb/02-成品资产/out/fsltl-baked/FSLTL_B789_hinged_curated.glb",
+  "meta": "D:/FlightWeb/02-成品资产/out/fsltl-baked/b789.flap-hinges.curated.json",
+  "options": {
+    "hingeForward": 0.16,
+    "solidify": 0.07,
+    "bevel": 0.008,
+    "cutLowerOnly": true,
+    "buildCove": true,
+    "preserveUv": true
+  },
+  "panels": [
+    { "node": "node67_anim_custom_anim_TRAILING_EDGE_FLAPS_LEFT_PERCENT_12", "group": "inner", "side": "R", "maxDeg": 30.0, "maxTranslate": 0.10, "sign": -1 },
+    { "node": "node68_anim_custom_anim_TRAILING_EDGE_FLAPS_LEFT_PERCENT_12", "group": "inner", "side": "L", "maxDeg": 30.0, "maxTranslate": 0.10, "sign": -1 },
+    { "node": "node119_anim_custom_anim_TRAILING_EDGE_FLAPS_LEFT_PERCENT_12", "group": "outer", "side": "R", "maxDeg": 25.0, "maxTranslate": 0.12, "sign": -1 },
+    { "node": "node140_anim_custom_anim_TRAILING_EDGE_FLAPS_LEFT_PERCENT_12", "group": "outer", "side": "L", "maxDeg": 25.0, "maxTranslate": 0.12, "sign": -1 },
+    { "node": "node131_anim_custom_anim_TRAILING_EDGE_FLAPS_LEFT_PERCENT_12", "group": "flaperon", "side": "R", "maxDeg": 15.0, "maxTranslate": 0.05, "sign": -1 },
+    { "node": "node149_anim_custom_anim_TRAILING_EDGE_FLAPS_LEFT_PERCENT_12", "group": "flaperon", "side": "L", "maxDeg": 15.0, "maxTranslate": 0.05, "sign": -1 }
+  ],
+  "wingMeshes": ["node7", "node8", "node16", "node18", "node17", "node19"],
+  "fairings": ["node125_anim_custom_anim_TRAILING_EDGE_FLAPS_LEFT_PERCENT_12", "node142_anim_custom_anim_TRAILING_EDGE_FLAPS_LEFT_PERCENT_12"],
+  "sourceTier": "curated_reference"
+}

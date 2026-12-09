@@ -1,0 +1,207 @@
+[
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\a320.glb",
+  "sources": [
+   "D:\\FlightWeb\\work\\models-src\\aircraft-models\\models\\A320_nologo.glb",
+   "D:\\FlightWeb\\work\\models-src\\aircraft-models\\models\\A320.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\a350.glb",
+  "sources": [
+   "D:\\FlightWeb\\work\\models-src\\aircraft-models\\models\\A350_nologo.glb",
+   "D:\\FlightWeb\\work\\models-src\\aircraft-models\\models\\A350.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\a380.glb",
+  "sources": [
+   "D:\\FlightWeb\\work\\models-src\\aircraft-models\\models\\A380_nologo.glb",
+   "D:\\FlightWeb\\work\\models-src\\aircraft-models\\models\\A380.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\b737.glb",
+  "sources": [
+   "D:\\FlightWeb\\work\\models-src\\aircraft-models\\models\\B737_nologo.glb",
+   "D:\\FlightWeb\\work\\models-src\\aircraft-models\\models\\B737.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\ask21.glb",
+  "sources": [
+   "D:\\FlightWeb\\work\\models-src\\sdrangel-3d-models\\glider.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\f15.glb",
+  "sources": [
+   "D:\\FlightWeb\\work\\models-src\\sdrangel-3d-models\\f15.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\a332.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\a332-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\a332.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\a343.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\a343-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\a343.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\a359.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\a359-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\a359.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\an225.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\an225-v2.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\b736.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b736-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b736.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\b748.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b748-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b748.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\b752.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b752-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b752.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\b753.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b753-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b753.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\b762.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b762-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b762.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\b763.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b763-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b763.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\b764.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b764-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b764.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\b772.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b772-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b772.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\b789.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b789-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\b789.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\beluga.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\beluga-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\beluga.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\crj9.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\crj9-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\crj900.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\cs100.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\cs100-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\cs100.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\cs300.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\cs300-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\cs300.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\e190.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\e190-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\e190.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\ec135.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\ec135-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\heli.glb"
+  ],
+  "apply": true
+ },
+ {
+  "target": "D:\\FlightWeb\\flight-web\\public\\models\\fr24\\pa28.glb",
+  "sources": [
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\pa28-v2.glb",
+   "D:\\FlightWeb\\档案\\Doubao\\实时航班-模型流程\\fr24-source\\pa28.glb"
+  ],
+  "apply": true
+ }
+]

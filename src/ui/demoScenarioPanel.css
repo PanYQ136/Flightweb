@@ -1,0 +1,172 @@
+/* 极端场景 / 动态航线模拟面板：只随 demoScenarioPanel.js 动态加载。 */
+#demo-scenario-panel {
+  position: absolute;
+  left: 12px;
+  bottom: 96px;
+  z-index: 20;
+  width: min(350px, calc(100vw - 24px));
+  border: 1px solid var(--hud-border, var(--line));
+  border-radius: var(--hud-radius-lg, 16px);
+  background: color-mix(
+    in srgb,
+    var(--hud-surface, var(--surface-raised)) 94%,
+    transparent
+  );
+  box-shadow: var(--hud-shadow, 0 12px 34px rgb(0 0 0 / 35%));
+  color: var(--text);
+  backdrop-filter: blur(14px);
+  overflow: hidden;
+}
+#demo-scenario-panel .dsp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  background: linear-gradient(90deg, rgb(85 183 255 / 12%), transparent 70%);
+}
+#demo-scenario-panel .dsp-title {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #dff3ff;
+}
+#demo-scenario-panel .dsp-toggle,
+#demo-scenario-panel .dsp-btn,
+#demo-scenario-panel .dsp-speed {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 4%);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+#demo-scenario-panel .dsp-toggle {
+  color: var(--text-dim);
+  padding: 3px 8px;
+}
+#demo-scenario-panel .dsp-toggle:hover,
+#demo-scenario-panel .dsp-btn:hover,
+#demo-scenario-panel .dsp-speed:hover {
+  color: var(--text);
+  border-color: #55b7ff;
+}
+#demo-scenario-panel .dsp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px 12px;
+  max-height: min(380px, calc(100vh - 190px));
+  overflow-y: auto;
+}
+#demo-scenario-panel .dsp-body[hidden] {
+  display: none !important;
+}
+#demo-scenario-panel .dsp-select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #0d141c;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 7px;
+}
+#demo-scenario-panel .dsp-summary,
+#demo-scenario-panel .dsp-metrics {
+  color: var(--text-dim);
+  line-height: 1.45;
+}
+#demo-scenario-panel .dsp-summary {
+  font-size: 11px;
+}
+#demo-scenario-panel .dsp-legend {
+  display: flex;
+  gap: 12px;
+  font-size: 10px;
+  color: var(--text-dim);
+}
+#demo-scenario-panel .dsp-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+#demo-scenario-panel .dsp-legend-swatch {
+  width: 13px;
+  height: 3px;
+  border-radius: 2px;
+}
+#demo-scenario-panel .dsp-legend-swatch.is-planned {
+  background: #55b7ff;
+}
+#demo-scenario-panel .dsp-legend-swatch.is-flown {
+  background: #4df0a3;
+}
+#demo-scenario-panel .dsp-phase {
+  color: #8fe5ff;
+  font-size: 11px;
+  font-weight: 600;
+  min-height: 16px;
+}
+#demo-scenario-panel .dsp-metrics {
+  font-size: 10px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+#demo-scenario-panel .dsp-progress {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 17px;
+  font-size: 10px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+#demo-scenario-panel .dsp-progress-bar {
+  position: relative;
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 8%);
+  overflow: hidden;
+}
+#demo-scenario-panel .dsp-progress-fill {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #55b7ff, #4df0a3);
+  transition: width 80ms linear;
+}
+#demo-scenario-panel .dsp-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+#demo-scenario-panel .dsp-btn.is-active,
+#demo-scenario-panel .dsp-speed.is-active {
+  border-color: #4df0a3;
+  color: #c9ffe9;
+  background: rgb(77 240 163 / 12%);
+}
+#demo-scenario-panel .dsp-speeds {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+@media (max-width: 640px) {
+  #demo-scenario-panel {
+    left: 16px;
+    /* 抬到状态摘要上方：状态卡 bottom 88、高 58，面板底边留 8px 间距。
+       宽度与机场抽屉一致，抽屉打开时可完全遮住，不露右侧残边。 */
+    bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 80px);
+    max-height: 44vh;
+  }
+  #demo-scenario-panel .dsp-body {
+    max-height: calc(44vh - 44px);
+  }
+}

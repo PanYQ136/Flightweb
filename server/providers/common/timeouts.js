@@ -1,0 +1,69 @@
+/**
+ * server/providers/common/timeouts.js — 上游超时/预算常量的单一事实来源（E-6）。
+ *
+ * 纯集中化：数值与原先散落在各 provider 里的硬编码完全一致，只是改为从这里
+ * 引用，避免同一上游的预算在多处漂移。各常量的实测依据注释随常量迁移。
+ */
+
+/**
+ * Lifetime budget for one OpenSky global-snapshot attempt (head + ~0.7 MB body).
+ * undici ties the response body to the request signal, so head and body must
+ * share one budget. A throttled link trickles that payload at ~35 KB/s (>20 s)
+ * while the head answers in ~1.5 s, so the previous 10 s budget aborted every
+ * attempt and the proxy answered 502 "OpenSky proxy error" on an upstream 200.
+ *
+ * 2026-11-25 local measurement: the global /states/all?extended=1 head returns
+ * 200, but the ~0.8 MB body was still incomplete after 65 s (654 KB received).
+ * Waiting 60 s then retrying made the first cold request exceed 120 s, so the
+ * app could not fall back at all. A bounded 15 s attempt now fails fast into the
+ * regional snapshot; a timeout starts a cooldown instead of a second 15 s try.
+ */
+export const OPENSKY_SNAPSHOT_TIMEOUT_MS = process.env.VERCEL ? 10_000 : 15_000;
+/** After a snapshot timeout, keep the next requests on the regional fallback. */
+export const OPENSKY_TIMEOUT_COOLDOWN_MS = 5 * 60_000;
+/** OAuth token endpoint budget; it answers in well under a second. */
+export const OPENSKY_TOKEN_TIMEOUT_MS = 15_000;
+/**
+ * /api/flights/track backfill budget: matches the client's 8 s abandonment
+ * contract (C12); token round-trip and upstream share this one signal (P1-5).
+ */
+export const OPENSKY_TRACK_TIMEOUT_MS = 8_000;
+/** /v2/mil upstream deadline; the fetch previously had none and could hang a poll. */
+export const ADSBLOL_MIL_TIMEOUT_MS = 12_000;
+/**
+ * adsb.lol regional point query. Fast on Vercel (fails at 13 ms) but measured
+ * ~7.3 s from the self-hosted link on 2026-11-25. Three seconds made a manually
+ * selected adsb.lol source silently fall through to adsb.fi even though the
+ * source itself answered HTTP 200.
+ */
+export const ADSBLOL_POINT_TIMEOUT_MS = 8_000;
+/** adsb.fi is reachable from Vercel egress (200/~2.5 s); adsb.lol fails in 13 ms. */
+export const ADSBFI_TIMEOUT_MS = 6_000;
+/** adsbdb.com route/aircraft lookup budget. */
+export const ADSBDB_TIMEOUT_MS = 8_000;
+/** HexDB route/aircraft fallback budget (reached through the local proxy). */
+export const HEXDB_TIMEOUT_MS = 8_000;
+/** OpenSky authenticated historical-flights/airport-flights budget. */
+export const OPENSKY_HISTORY_TIMEOUT_MS = 10_000;
+/** Local history SQLite query via python3 subprocess (count + track). */
+export const HISTORY_QUERY_TIMEOUT_MS = 8_000;
+/** planespotters photo-meta JSON round-trip (createPhoto fetchJson). */
+export const PHOTO_JSON_TIMEOUT_MS = 10_000;
+/** Photo image download from the allow-listed image hosts. */
+export const PHOTO_IMAGE_TIMEOUT_MS = 12_000;
+/** /api/photo-meta upstream JSON forward. */
+export const PHOTO_META_TIMEOUT_MS = 10_000;
+/** NOAA AWC METAR lookup budget. */
+export const METAR_TIMEOUT_MS = 8_000;
+/** Open-Meteo current-weather lookup budget. */
+export const OPEN_METEO_TIMEOUT_MS = 8_000;
+/**
+ * QWeather current-weather lookup budget. The dedicated API Host answers
+ * quickly in domestic network tests; the shorter budget leaves room for the
+ * Seniverse/Open-Meteo fallback chain.
+ */
+export const QWEATHER_TIMEOUT_MS = 6_000;
+/** Seniverse current-weather fallback budget (free account, city/coordinates). */
+export const SENIVERSE_TIMEOUT_MS = 5_000;
+/** NASA GIBS / 天地图 tile fetch budget (both imagery proxies). */
+export const IMAGERY_TILE_TIMEOUT_MS = 15_000;

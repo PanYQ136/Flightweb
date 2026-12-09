@@ -1,0 +1,39 @@
+# 可再生产物：由 npm install / npm run build 生成，不入库
+node_modules/
+dist/
+
+# 上游抓取缓存：运行时按需重建，不入库
+.gev-cache/
+.livery-cache/
+
+# 验收脚本的运行产物（每次跑 verify:* 都会重写，入库会让工作区恒脏）
+_logs/
+*.log
+
+# 临时探针脚本目录（一次性排查用，不入库）
+temp/
+data/open/
+
+# SQLite 运行时文件（tracks.db 的 WAL / 共享内存，随进程产生）
+data/*.db-wal
+data/*.db-shm
+
+# AI 助手的会话记忆，不属于工程源码
+.workbuddy/
+
+# OpenSky OAuth 凭证（本地自用，用户 2026-11-21 提供；绝不入库/上传）
+data/opensky-credentials.json
+
+# 本地地图密钥（自用；VITE_ 变量会进入前端包，但 token 本身是公开标识）
+.env.local
+.env.*.local
+
+# FSLTL 生成的涂装图集：本地运行资产（约 2.4GB），由烘焙流程重建，不入库。
+public/models/fsltl/tex/
+
+# Bluebell 受限涂装贴图：只允许本地存在，不得入库/推送（.git/hooks/pre-push 拦截）。
+# 只忽略这个子目录，不忽略 public/models/ 本身 —— 该目录下已有 3,406 个文件
+# 是被跟踪的普通素材，整目录忽略会把将来正常新增的模型一并藏掉。
+# 已跟踪的 3,376 个涂装不受本行影响（.gitignore 只作用于未跟踪文件）；
+# 若确需新增涂装，用 git add -f 显式加。
+public/models/liveries/

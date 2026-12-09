@@ -1,0 +1,10 @@
+# Python dependencies for tools/*.py (livery baking, CSL import, logo fetch).
+# Install: python -m pip install -r tools/requirements.txt
+#
+# Pins are floors, not exact: these tools only use stable, long-lived APIs.
+numpy>=1.26
+trimesh>=4.0
+Pillow>=10.0
+DracoPy>=2.2
+matplotlib>=3.8
+svg.path>=6.3

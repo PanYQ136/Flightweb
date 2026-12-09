@@ -1,0 +1,21 @@
+# 行尾策略：源码在仓库内一律 LF。
+# 为什么必须显式写死：Windows 默认 core.autocrlf=true，干净 clone 会检出 CRLF，
+# 而 prettier 的 endOfLine 是 lf，`npm run format:check` 会在无关代码质量的
+# 行尾差异上全量报错（实测 151 files），把交付门禁堵死。
+* text=auto eol=lf
+
+# Windows 批处理脚本用 CRLF 更稳妥（cmd 解析 CRLF 是原生行为）。
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# 二进制资产不做行尾转换与 diff。
+*.glb binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.zip binary

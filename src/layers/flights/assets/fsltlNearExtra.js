@@ -1,0 +1,129 @@
+/**
+ * FSLTL 近景补充登记：14 个未接机型 + 注册号索引。
+ *
+ * 由主模块 nearAssets.js 合并；单独成文件是为了不把 63 族清单和注册号
+ * 解析逻辑塞进 already-large 的运行时资产模块。所有路径仍受 NEAR_ROOT
+ * 白名单约束，不跨模块借资产。
+ */
+const ROOT = '/models/fsltl/';
+const OFFICIAL = `${ROOT}official/`;
+
+/** 与已登记 family 共用底模/姿态/锚点的派生型别。 */
+export const EXTRA_ALIASES = Object.freeze({
+  a306f: 'a306',
+  a30bf: 'a30b',
+  a321f: 'a321',
+  at75f: 'at75',
+  b734f: 'b734',
+  b737f: 'b737',
+  b763f: 'b763',
+  b77l: 'b772',
+  b77wf: 'b772',
+  sf34f: 'sf34',
+});
+
+/**
+ * 无独立 wide/line 底模、直接用官方 FSLTL_<TYPE>.glb 的族。
+ * 姿态表来自 FSLTL 1.7.0 LOD0 源，节点名与官方 GLB 一致。
+ */
+export const EXTRA_OFFICIAL_TYPES = Object.freeze({
+  dhc6: Object.freeze({
+    family: 'dhc6',
+    liveryMode: 'baked',
+    base: `${OFFICIAL}DHC6.glb`,
+    anchors: Object.freeze({ bellyM: 1.54, radiusM: 13.3 }),
+    liveryReady: false,
+    poses: `${ROOT}dhc6.poses.json`,
+  }),
+  p28a: Object.freeze({
+    family: 'p28a',
+    liveryMode: 'baked',
+    base: `${OFFICIAL}P28A.glb`,
+    anchors: Object.freeze({ bellyM: 1.19, radiusM: 6.0 }),
+    liveryReady: false,
+    poses: `${ROOT}p28a.poses.json`,
+  }),
+  lj25: Object.freeze({
+    family: 'lj25',
+    liveryMode: 'baked',
+    base: `${OFFICIAL}LJ25.glb`,
+    anchors: Object.freeze({ bellyM: 0.83, radiusM: 9.4 }),
+    liveryReady: false,
+    poses: `${ROOT}lj25.poses.json`,
+  }),
+});
+
+/** B78X 与 B789 同壳；官方底模是 B78X，近景沿用 787-9 的几何与姿态。 */
+export const B78X_TYPE = Object.freeze({
+  family: 'b78x',
+  liveryMode: 'shader',
+  base: `${ROOT}b789/b789-wide.glb`,
+  variants: Object.freeze({
+    wide: `${ROOT}b789/b789-wide.glb`,
+    line: `${ROOT}b789/b789-wide.glb`,
+  }),
+  anchors: Object.freeze({ bellyM: 4.43, radiusM: 41.4 }),
+  liveryReady: true,
+  poses: `${ROOT}b789/b789.poses.json`,
+});
+
+/** E170 旧 wide 底模的 WHEELS 是 7–11m 占位；官方 FSLTL_E170.glb 是正常尺寸。 */
+export const E170_TYPE = Object.freeze({
+  family: 'e170',
+  liveryMode: 'shader',
+  base: `${OFFICIAL}E170.glb`,
+  variants: Object.freeze({
+    wide: `${OFFICIAL}E170.glb`,
+    line: `${OFFICIAL}E170.glb`,
+  }),
+  anchors: Object.freeze({ bellyM: 2.67, radiusM: 21.3 }),
+  liveryReady: true,
+  poses: `${ROOT}e170/e170.poses.json`,
+});
+
+let REG_INDEX = null;
+let regPromise = null;
+
+const normalizeReg = (value) =>
+  String(value || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '');
+
+/** 单测/离线构建注入注册号索引（与 /models/fsltl/reg-index.json 同构）。 */
+export function setRegistrationIndex(index) {
+  REG_INDEX = index && index.regs ? index : null;
+}
+
+/** 注册号 → 航司/机型/特殊涂装；索引未加载时返回 null，调用方回退航司。 */
+export function registrationLookup(registration) {
+  const reg = normalizeReg(registration);
+  if (!reg || !REG_INDEX) return null;
+  const hit = REG_INDEX.regs?.[reg];
+  if (!Array.isArray(hit)) return null;
+  return {
+    airline: hit[0] || null,
+    type: hit[1] || null,
+    special: REG_INDEX.special?.[reg] || null,
+  };
+}
+
+/**
+ * 启动时拉取注册号反向索引（40,832 个注册号，约 0.96 MB）。
+ * 失败不阻塞渲染：selection 仍走 meta.airlineIcao / callsign 回退。
+ */
+export function loadRegistrationIndex() {
+  if (REG_INDEX) return Promise.resolve(REG_INDEX);
+  if (regPromise) return regPromise;
+  if (typeof fetch !== 'function') return Promise.resolve(null);
+  regPromise = fetch(`${ROOT}reg-index.json`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((json) => {
+      if (json?.regs) REG_INDEX = json;
+      return REG_INDEX;
+    })
+    .catch(() => null);
+  return regPromise;
+}
+
+if (typeof window !== 'undefined') loadRegistrationIndex();

@@ -1,0 +1,85 @@
+{
+  "generatedAt": "2026-12-08T17:07:11.149Z",
+  "base": "http://127.0.0.1:4320",
+  "runs": 7,
+  "gateMs": 3000,
+  "cpuRate": 1,
+  "network": "local",
+  "samples": [
+    {
+      "run": 1,
+      "firstFrameMs": 1138,
+      "count": 342,
+      "chip": "DEMO",
+      "mode": "demo",
+      "freshness": "离线演示",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "run": 2,
+      "firstFrameMs": 1173,
+      "count": 342,
+      "chip": "DEMO",
+      "mode": "demo",
+      "freshness": "离线演示",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "run": 3,
+      "firstFrameMs": 1302,
+      "count": 342,
+      "chip": "DEMO",
+      "mode": "demo",
+      "freshness": "离线演示",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "run": 4,
+      "firstFrameMs": 1414,
+      "count": 342,
+      "chip": "DEMO",
+      "mode": "demo",
+      "freshness": "离线演示",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "run": 5,
+      "firstFrameMs": 1160,
+      "count": 342,
+      "chip": "DEMO",
+      "mode": "demo",
+      "freshness": "离线演示",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "run": 6,
+      "firstFrameMs": 1429,
+      "count": 342,
+      "chip": "DEMO",
+      "mode": "demo",
+      "freshness": "离线演示",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "run": 7,
+      "firstFrameMs": 1237,
+      "count": 342,
+      "chip": "DEMO",
+      "mode": "demo",
+      "freshness": "离线演示",
+      "ok": true,
+      "errors": []
+    }
+  ],
+  "ok": true,
+  "p50Ms": 1237,
+  "p95Ms": 1429,
+  "maxMs": 1429,
+  "minMs": 1138
+}

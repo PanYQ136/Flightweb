@@ -1,0 +1,138 @@
+/**
+ * 极端场景航路端点使用的机场参考点。
+ *
+ * 数据来源：OurAirports 公共领域数据集 `airports.csv`
+ * https://ourairports.com/data/（2026-11-29 下载，按 IATA 代码抽取）。
+ * 只保留演示用到的 16 个机场；坐标为 WGS-84 十进制度，够演示用，
+ * 不做跑道级精度。来源归属写在 `docs/demo-extreme-scenarios.md`。
+ */
+export const EXTREME_AIRPORTS = Object.freeze({
+  SIN: {
+    iata: 'SIN',
+    ident: 'WSSS',
+    name: 'Singapore Changi Airport',
+    lat: 1.35019,
+    lon: 103.994003,
+    country: 'SG',
+  },
+  HKG: {
+    iata: 'HKG',
+    ident: 'VHHH',
+    name: 'Hong Kong International Airport',
+    lat: 22.31184,
+    lon: 113.914862,
+    country: 'HK',
+  },
+  LHR: {
+    iata: 'LHR',
+    ident: 'EGLL',
+    name: 'London Heathrow Airport',
+    lat: 51.470748,
+    lon: -0.459909,
+    country: 'GB',
+  },
+  CGK: {
+    iata: 'CGK',
+    ident: 'WIII',
+    name: 'Soekarno-Hatta International Airport',
+    lat: -6.12557,
+    lon: 106.655998,
+    country: 'ID',
+  },
+  SFO: {
+    iata: 'SFO',
+    ident: 'KSFO',
+    name: 'San Francisco International Airport',
+    lat: 37.619806,
+    lon: -122.374821,
+    country: 'US',
+  },
+  HNL: {
+    iata: 'HNL',
+    ident: 'PHNL',
+    name: 'Daniel K. Inouye International Airport',
+    lat: 21.318387,
+    lon: -157.92567,
+    country: 'US',
+  },
+  ITO: {
+    iata: 'ITO',
+    ident: 'PHTO',
+    name: 'Hilo International Airport',
+    lat: 19.72135,
+    lon: -155.045428,
+    country: 'US',
+  },
+  OGG: {
+    iata: 'OGG',
+    ident: 'PHOG',
+    name: 'Kahului International Airport',
+    lat: 20.896263,
+    lon: -156.431837,
+    country: 'US',
+  },
+  PEK: {
+    iata: 'PEK',
+    ident: 'ZBAA',
+    name: 'Beijing Capital International Airport',
+    lat: 40.077349,
+    lon: 116.596702,
+    country: 'CN',
+  },
+  ANC: {
+    iata: 'ANC',
+    ident: 'PANC',
+    name: 'Ted Stevens Anchorage International Airport',
+    lat: 61.179004,
+    lon: -149.992561,
+    country: 'US',
+  },
+  LGA: {
+    iata: 'LGA',
+    ident: 'KLGA',
+    name: 'LaGuardia Airport',
+    lat: 40.777199,
+    lon: -73.872597,
+    country: 'US',
+  },
+  CLT: {
+    iata: 'CLT',
+    ident: 'KCLT',
+    name: 'Charlotte Douglas International Airport',
+    lat: 35.2140007019043,
+    lon: -80.94309997558594,
+    country: 'US',
+  },
+  CTU: {
+    iata: 'CTU',
+    ident: 'ZUUU',
+    name: 'Chengdu Shuangliu International Airport',
+    lat: 30.558257,
+    lon: 103.945966,
+    country: 'CN',
+  },
+  LXA: {
+    iata: 'LXA',
+    ident: 'ZULS',
+    name: 'Lhasa Gonggar International Airport',
+    lat: 29.298001,
+    lon: 90.911951,
+    country: 'CN',
+  },
+  KTM: {
+    iata: 'KTM',
+    ident: 'VNKT',
+    name: 'Tribhuvan International Airport',
+    lat: 27.6966,
+    lon: 85.3591,
+    country: 'NP',
+  },
+  MAD: {
+    iata: 'MAD',
+    ident: 'LEMD',
+    name: 'Adolfo Suárez Madrid–Barajas Airport',
+    lat: 40.493407,
+    lon: -3.572249,
+    country: 'ES',
+  },
+});

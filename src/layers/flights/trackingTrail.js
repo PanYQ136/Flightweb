@@ -1,0 +1,404 @@
+/**
+ * Tracked-aircraft trail lifecycle.
+ *
+ * Extracted from tracking.js: accumulation of real fixes, the delayed body
+ * clock, the live head polyline, OpenSky backfill, and teardown. The factory
+ * owns no module-level state; every latch stays on flightState.tracking so a
+ * deselect/re-track sees the same boundary the rest of the layer does.
+ */
+import * as Cesium from 'cesium';
+import { displayLatLon } from '../../geo/coordFrame.js';
+import { trailHeadStart } from '../../render/modelVisualAnchor.js';
+import {
+  buildTrailBody,
+  buildTrailHead,
+  normalizeTrailFix,
+  normalizeTrailFixes,
+  trailFixAtOrBefore,
+  TRAIL_BODY_MAX_POINTS,
+  TRAIL_HEAD_MAX_POINTS,
+} from '../../render/trailPath.js';
+import { RENDER_DELAY_SEC, TRAIL_COLOR, TRAIL_MAX_POINTS } from './policy.js';
+
+export function createTrackingTrail({ flightState, parts, services }) {
+  const { create: createTrail } = services.trail;
+  const { ensureGeoidReady, geoidHeight } = services.terrain.geoid;
+  const { resolveGroundFloorCellsBounded, floorAltitudeM, cachedGroundFloor } =
+    services.terrain.groundFloor;
+
+  /**
+   * Append one real fix to the tracked aircraft's trail accumulation. The
+   * body is NOT rebuilt here when the fix is still ahead of the delayed
+   * display clock — the preRender clock check promotes it when the aircraft
+   * actually reaches it, so a new poll never redraws the visible tail.
+   * @param {object} fix - { position, timeSec, trackDeg, speedMps, verticalRateMps }
+   */
+  function appendFix(fix) {
+    const normalized = normalizeTrailFix(fix);
+    if (!normalized) return;
+    const fixes = flightState.tracking.trailFixes;
+    const last = fixes[fixes.length - 1];
+    if (last && normalized.timeSec <= last.timeSec) {
+      if (normalized.timeSec === last.timeSec)
+        fixes[fixes.length - 1] = normalized;
+      return;
+    }
+    fixes.push(normalized);
+    if (fixes.length > TRAIL_MAX_POINTS) fixes.shift();
+    // A late fix (at/behind the display clock) belongs in the body right away.
+    // A future fix waits for trailFrame to cross it; marking the body dirty
+    // here would rebuild identical geometry on the next frame.
+    if (normalized.timeSec <= displayTimeSec()) {
+      flightState.tracking.trailBodyDirty = true;
+      refreshDisplay();
+    }
+  }
+
+  /** Current delayed display clock, epoch seconds. */
+  function displayTimeSec() {
+    return (Date.now() - RENDER_DELAY_SEC * 1000) / 1000;
+  }
+
+  /**
+   * Rebuild the static trail body through the last fix at/before the delayed
+   * display clock. The body is one continuous Hermite path; the dynamic head
+   * continues the same curve to the aircraft.
+   * @param {number} [timeSec]
+   */
+  function refreshDisplay(timeSec = displayTimeSec()) {
+    if (!flightState.tracking.trail) return;
+    const built = buildTrailBody(flightState.tracking.trailFixes, timeSec, {
+      maxPoints: TRAIL_BODY_MAX_POINTS,
+    });
+    flightState.tracking.trailBodyEndFix = built.endFix;
+    flightState.tracking.trailBodyEndTimeSec = built.endFix
+      ? built.endFix.timeSec
+      : null;
+    flightState.tracking.trailBodyDirty = false;
+    flightState.tracking.trail.setPositions(built.positions);
+  }
+
+  /**
+   * The body used to redraw on every poll, even for fixes that were still
+   * ahead of the 30 s delayed icon. This 10 Hz clock check promotes a fix only
+   * when the displayed aircraft reaches it; between crossings the body array
+   * stays untouched, which is what removes the visible "segment refresh".
+   */
+  function trailFrame() {
+    if (!flightState.tracking.icao || !flightState.tracking.trail) return;
+    const now = Date.now();
+    if (now - flightState.tracking.trailFrameLastMs < 80) return;
+    flightState.tracking.trailFrameLastMs = now;
+    const timeSec = displayTimeSec();
+    const endFix = trailFixAtOrBefore(flightState.tracking.trailFixes, timeSec);
+    const endTimeSec = endFix ? endFix.timeSec : null;
+    if (
+      flightState.tracking.trailBodyDirty ||
+      endTimeSec !== flightState.tracking.trailBodyEndTimeSec
+    )
+      refreshDisplay(timeSec);
+  }
+
+  /** Install the body-clock listener once per tracking session. */
+  function startFrameLoop() {
+    if (
+      flightState.tracking.trailPreRenderRemove ||
+      !flightState._viewer?.scene?.preRender
+    )
+      return;
+    flightState.tracking.trailFrameLastMs = 0;
+    flightState.tracking.trailPreRenderRemove =
+      flightState._viewer.scene.preRender.addEventListener(trailFrame);
+  }
+
+  /**
+   * Start the trail for a newly tracked aircraft: seed it with the short
+   * dead-reckoning history (chronological), render immediately, then
+   * fire-and-forget an OpenSky track backfill.
+   * @param {string} icao24 - ICAO 24-bit transponder address being tracked.
+   */
+  function startTrail(icao24) {
+    flightState.tracking.trailBackfillToken += 1;
+    flightState.tracking.trailFixes = [];
+    flightState.tracking.trailBodyEndFix = null;
+    flightState.tracking.trailBodyEndTimeSec = null;
+    flightState.tracking.trailBodyDirty = false;
+    const history = flightState.fleetView.positionHistory.get(icao24) || [];
+    // Seed only fixes at/behind the DELAYED display time (now − RENDER_DELAY_SEC). The
+    // newest ~RENDER_DELAY_SEC of fixes are AHEAD of the displayed icon; including them
+    // would draw the trail in front of the plane. They join the trail via appendFix
+    // as they age past the delay.
+    Cesium.JulianDate.now(flightState._scratchWarmupNow);
+    const seedRenderTime = Cesium.JulianDate.addSeconds(
+      flightState._scratchWarmupNow,
+      -RENDER_DELAY_SEC,
+      flightState._scratchWarmupTime,
+    );
+    for (const fix of history) {
+      if (Cesium.JulianDate.lessThanOrEquals(fix.time, seedRenderTime)) {
+        const normalized = normalizeTrailFix({
+          timeSec: Cesium.JulianDate.toDate(fix.time).getTime() / 1000,
+          position: fix.position,
+          trackDeg: fix.track,
+          speedMps: fix.velocity,
+          verticalRateMps: null,
+        });
+        if (normalized) flightState.tracking.trailFixes.push(normalized);
+      }
+    }
+    if (!flightState.tracking.trail && flightState._viewer) {
+      flightState.tracking.trail = createTrail(flightState._viewer, {
+        color: TRAIL_COLOR,
+        width: 2.5,
+      });
+    }
+    flightState.tracking.trail?.setVisible(!flightState._cockpitContactMode);
+    // Live head: the last body fix -> current delayed trail anchor, sampled as a
+    // short curve from the SAME Hermite family as the body. Updated every frame via
+    // a CallbackProperty; only the body owns the expensive full-array rebuild.
+    if (!flightState.tracking.trailHeadEntity && flightState._viewer) {
+      flightState.tracking.trailHeadEntity = flightState._viewer.entities.add({
+        // 'gev-trail' namespace (round 6): claimed by trailRenderer's pick
+        // owner so a click on the head segment never reads as empty space.
+        id: `gev-trail:fl-head-${++flightState.tracking.trailHeadSeq}`,
+        show: !flightState._cockpitContactMode,
+        polyline: {
+          positions: new Cesium.CallbackProperty(() => {
+            const endFix = flightState.tracking.trailBodyEndFix;
+            if (
+              !flightState.tracking.icao ||
+              !endFix ||
+              parts.motion._isTrackWarmingUp()
+            )
+              return [];
+            const head =
+              parts.motion._trackedTrailCached() ||
+              parts.motion._trackedDisplayPosition(flightState.tracking.icao);
+            if (!head) return [];
+            // On a contact that has not moved this segment runs from inside the
+            // model out to its own anchor — a line through the fuselage. The END
+            // never gives, so a moving trail still terminates on the tail; the
+            // START is what slides, from nothing on a parked contact out to the
+            // whole segment once it has cleared its own envelope.
+            // See trailHeadStart. Read `head` in place and clone only on the draw
+            // path — a suppressed parked contact runs this every frame.
+            const from = trailHeadStart(
+              endFix.position,
+              head,
+              parts.motion._trackedModelCenterWorld(),
+              parts.motion._trackedModelEnvelopeM(),
+              flightState._scratchTrailHead,
+            );
+            if (!from) return [];
+            const courseDeg =
+              parts.motion._trackedDisplayCourse?.() ?? endFix.trackDeg;
+            return buildTrailHead(from, head, {
+              startTrackDeg: endFix.trackDeg,
+              endTrackDeg: courseDeg,
+              verticalRateMps: endFix.verticalRateMps,
+              maxPoints: TRAIL_HEAD_MAX_POINTS,
+            });
+          }, false),
+          width: 2.5,
+          material: Cesium.Color.fromCssColorString(TRAIL_COLOR).withAlpha(0.9),
+          // Round 4: the head must never vanish into the mesh either (dimmed
+          // when occluded so depth still reads).
+          depthFailMaterial:
+            Cesium.Color.fromCssColorString(TRAIL_COLOR).withAlpha(0.45),
+          arcType: Cesium.ArcType.GEODESIC, // round 8: consistent with the trail body (no chords)
+        },
+      });
+    }
+    startFrameLoop();
+    refreshDisplay();
+
+    const oldestFixEpochSec = history.length
+      ? Cesium.JulianDate.toDate(history[0].time).getTime() / 1000
+      : Infinity;
+    // Fire-and-forget, but never unhandled: any rejection (geoid chunk, terrain
+    // resolve, Cesium primitive) must not surface as a global unhandledrejection.
+    backfillTrail(
+      icao24,
+      flightState.tracking.trailBackfillToken,
+      oldestFixEpochSec,
+    ).catch((error) => {
+      console.warn('[Data:Flights] Trail backfill failed:', error);
+    });
+  }
+
+  /**
+   * Fire-and-forget OpenSky /tracks backfill (PRD F1). On success, splices
+   * waypoints strictly older than the oldest seeded fix AHEAD of the locally
+   * accumulated fine segment, capped at TRAIL_MAX_POINTS (newest kept). Any
+   * failure (404/429/timeout/malformed) silently keeps the local-only trail.
+   */
+  async function backfillTrail(icao24, token, oldestFixEpochSec) {
+    let path = null;
+    let replace = false;
+    try {
+      const track = await flightState.store.feed._source.getTrack?.(
+        flightState.store.records.data.get(icao24)?.sourceReference ?? icao24,
+        {
+          signal: AbortSignal.any([
+            flightState.lifetime.signal,
+            AbortSignal.timeout(8000),
+          ]),
+        },
+      );
+      path = track?.records ?? null;
+      // 源声明“这是一整段完整历史”（离线演示）时，替换本地按 30 s 快照
+      // 累积的种子，避免旧的最近点把回填挡在 `oldestFixEpochSec` 之外。
+      replace = track?.replace === true;
+    } catch {
+      return; // silent fallback to the accumulated trail
+    }
+    if (
+      !path ||
+      token !== flightState.tracking.trailBackfillToken ||
+      icao24 !== flightState.tracking.icao
+    )
+      return;
+
+    // OpenSky track waypoints: [time, latitude, longitude, baro_altitude, true_track, on_ground]
+    // Height-datum fix (Task 6): /tracks only ever reports barometric/MSL altitude
+    // (no per-waypoint geo_altitude in this endpoint), so waypoint render height is
+    // the documented visual FALLBACK baroM + geoidHeight(waypointLat, waypointLon)
+    // — geometrically approximate, not exact, same honesty caveat as the live
+    // baro-fallback branch of pickRenderAltitudeM.
+    try {
+      await ensureGeoidReady();
+    } catch (error) {
+      // geoid.js drops its rejected promise so a later pass can retry; this pass
+      // simply keeps the un-corrected trail instead of rejecting the backfill.
+      console.warn(
+        '[Data:Flights] Trail backfill skipped: geoid grid unavailable',
+        error,
+      );
+      return;
+    }
+    const parsed = [];
+    for (const waypoint of path) {
+      const {
+        observedAtMs,
+        latitude: lat,
+        longitude: lon,
+        baroAltitudeM: baroAlt,
+      } = waypoint;
+      const time = observedAtMs / 1000;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      if (!Number.isFinite(time) || (!replace && time >= oldestFixEpochSec))
+        continue;
+      parsed.push({ lat, lon, baroAlt, timeSec: time });
+    }
+    if (!parsed.length) return;
+
+    // Field-test fix (WAKE01 trail-underground, 2026-07-06): resolve the coarse
+    // ellipsoidal ground along the track and floor every waypoint at it so low
+    // baro segments never dive below the mesh; a no-baro waypoint (predominantly
+    // taxi/ground segments in /tracks) sits ON the surface when the floor is known.
+    // Round-2 fix (owner: "trails suddenly much shorter / not loading"): the
+    // resolve is BOUNDED (≤1.2 s), not a blocking await — a cold Re:Earth
+    // lookup across a long path could stall the paint for seconds-to-timeout.
+    // Paint with whatever cells are warm; the resolve keeps filling the cache
+    // in the background for the next paint/select.
+    try {
+      await resolveGroundFloorCellsBounded(parsed);
+    } catch (error) {
+      // Terrain lookup is advisory: the floor cache stays cold for these cells,
+      // floorAltitudeM() then keeps the baro altitude. Never abort the prefill.
+      console.warn(
+        '[Data:Flights] Trail ground-floor resolve failed; painting unfloored',
+        error,
+      );
+    }
+    // Re-check the backfill token after the await (same guard as post-fetch):
+    // tracking may have moved on while the terrain race was in flight.
+    if (
+      token !== flightState.tracking.trailBackfillToken ||
+      icao24 !== flightState.tracking.icao
+    )
+      return;
+
+    const older = [];
+    let lastAltM = null; // carry-forward for no-baro points whose cell isn't warm yet
+    for (const { lat, lon, baroAlt, timeSec } of parsed) {
+      const baroM = Number.isFinite(baroAlt)
+        ? baroAlt + geoidHeight(lat, lon)
+        : null;
+      let altM = floorAltitudeM(baroM, cachedGroundFloor(lat, lon));
+      // No baro + unresolved floor: hold the previous waypoint's altitude
+      // (continuity — never a dive/spike to a made-up height). Leading points
+      // with nothing to carry keep the old 10 km airborne default.
+      if (altM == null) altM = lastAltM != null ? lastAltM : 10000;
+      lastAltM = altM;
+      const [dispLat, dispLon] = displayLatLon(lat, lon);
+      older.push({
+        timeSec,
+        position: Cesium.Cartesian3.fromDegrees(dispLon, dispLat, altM),
+        // /tracks has no per-waypoint heading; the curve falls back to the
+        // chord course for these historical points.
+        trackDeg: null,
+        speedMps: null,
+        verticalRateMps: null,
+      });
+    }
+
+    flightState.tracking.trailFixes = normalizeTrailFixes(
+      replace ? older : older.concat(flightState.tracking.trailFixes),
+    ).slice(-TRAIL_MAX_POINTS);
+    flightState.tracking.trailBodyDirty = true;
+    refreshDisplay();
+  }
+
+  /** Clear the rendered trail and accumulation; invalidate pending backfills. */
+  function clearTrail() {
+    flightState.tracking.trailBackfillToken += 1;
+    flightState.tracking.trailFixes = [];
+    flightState.tracking.trailBodyEndFix = null;
+    flightState.tracking.trailBodyEndTimeSec = null;
+    flightState.tracking.trailBodyDirty = false;
+    if (flightState.tracking.trailPreRenderRemove) {
+      try {
+        flightState.tracking.trailPreRenderRemove();
+      } catch {
+        /* scene already torn down */
+      }
+      flightState.tracking.trailPreRenderRemove = null;
+    }
+    if (flightState.tracking.trail) flightState.tracking.trail.clear();
+    if (
+      flightState.tracking.trailHeadEntity &&
+      flightState._viewer &&
+      !flightState._viewer.isDestroyed()
+    ) {
+      try {
+        flightState._viewer.entities.remove(
+          flightState.tracking.trailHeadEntity,
+        );
+      } catch {
+        /* already gone */
+      }
+    }
+    flightState.tracking.trailHeadEntity = null;
+  }
+
+  /** Destroy the trail primitive entirely (layer disable/teardown). */
+  function destroyTrail() {
+    clearTrail();
+    if (flightState.tracking.trail) {
+      flightState.tracking.trail.destroy();
+      flightState.tracking.trail = null;
+    }
+  }
+
+  return {
+    appendFix,
+    displayTimeSec,
+    refreshDisplay,
+    trailFrame,
+    startFrameLoop,
+    startTrail,
+    clearTrail,
+    destroyTrail,
+  };
+}

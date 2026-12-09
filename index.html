@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title data-i18n>Live Flights</title>
+    <!-- P3-5：首屏元信息与移动端主题色；无预连接——瓦片域名随底图源切换，写死会误导。 -->
+    <meta
+      name="description"
+      content="Live flights on a 3D globe: real-time positions, aircraft models, airport weather and search."
+    />
+    <meta name="theme-color" content="#0b1016" />
+    <meta name="color-scheme" content="dark" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b1520'/%3E%3Cpath d='M2 9l12-5-5 12-2-5-5-2z' fill='%2347c2ff'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div
+      id="cesiumContainer"
+      role="application"
+      aria-label="Live flights 3D globe"
+      data-i18n-aria-label
+    ></div>
+    <button
+      id="fallback-banner"
+      type="button"
+      role="alert"
+      aria-atomic="true"
+      hidden
+    ></button>
+    <div id="view3d-badge" data-i18n hidden>View 3D</div>
+    <aside id="flight-status" aria-live="off" data-collapsed="false">
+      <header class="status-head">
+        <button
+          type="button"
+          class="status-toggle"
+          aria-expanded="true"
+          aria-controls="status-fold"
+        >
+          <span class="status-title" data-i18n>Live Flights</span>
+        </button>
+        <select
+          id="locale-select"
+          aria-label="Switch interface language"
+          title="Switch interface language"
+          data-i18n-aria-label
+          data-i18n-title
+        ></select>
+        <button
+          id="source-chip"
+          type="button"
+          data-mode="live"
+          aria-label="Switch source, currently live"
+          title="Live upstream data · click to switch to offline demo"
+        >
+          LIVE
+        </button>
+      </header>
+      <div class="status-fold" id="status-fold">
+        <div class="status-fold-inner">
+          <div class="status-body">
+            <div class="row">
+              <span class="k" data-i18n>Source</span>
+              <span class="v" data-field="source">Connecting…</span>
+            </div>
+            <!-- P0-3：移动端只保留本行为摘要（顶端面板折叠为一行），显式标记避免按序号猜。 -->
+            <div class="row" data-row="count">
+              <span class="k" data-i18n>Aircraft</span
+              ><span class="v" data-field="count">0</span>
+            </div>
+            <div class="row">
+              <span class="k" data-i18n>Freshness</span>
+              <span class="v" data-field="freshness">—</span>
+            </div>
+            <div class="row">
+              <span class="k" data-i18n>Tracked</span
+              ><span class="v" data-field="tracked">Not tracked</span>
+            </div>
+            <div class="row">
+              <span class="k" data-i18n>Updated</span
+              ><span class="v" data-field="updated">—</span>
+            </div>
+          </div>
+          <p class="hint" data-i18n>
+            Click an aircraft to select · click again to clear · Esc stops
+            following
+          </p>
+        </div>
+      </div>
+    </aside>
+    <p id="imagery-credit" aria-live="polite"></p>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

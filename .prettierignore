@@ -1,0 +1,6 @@
+﻿dist
+node_modules
+.gev-cache
+.livery-cache
+_logs
+*.log

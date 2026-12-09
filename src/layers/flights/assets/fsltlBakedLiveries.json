@@ -1,0 +1,248 @@
+{
+  "A20N": [
+    "AMU",
+    "CBJ",
+    "CCA",
+    "CDC",
+    "CES",
+    "CGZ",
+    "CHH",
+    "CQH",
+    "CQN",
+    "CSC",
+    "CSN",
+    "CSZ",
+    "DKH",
+    "GCR",
+    "HKE",
+    "HXA",
+    "LKE",
+    "QDA",
+    "TTW"
+  ],
+  "A21N": [
+    "AMU",
+    "CAL",
+    "CBJ",
+    "CCA",
+    "CDC",
+    "CES",
+    "CHH",
+    "CPA",
+    "CQH",
+    "CQN",
+    "CSC",
+    "CSN",
+    "CSZ",
+    "CXA",
+    "DKH",
+    "HKE",
+    "SJX"
+  ],
+  "A319": [
+    "CBJ",
+    "CCA",
+    "CES",
+    "CQN",
+    "CSC",
+    "CSN",
+    "CSZ",
+    "TBA",
+    "UEA"
+  ],
+  "A320": [
+    "AMU",
+    "CBJ",
+    "CCA",
+    "CDC",
+    "CES",
+    "CGH",
+    "CQH",
+    "CQN",
+    "CRK",
+    "CSC",
+    "CSN",
+    "CSZ",
+    "DKH",
+    "GCR",
+    "HKE",
+    "HXA",
+    "LKE",
+    "QDA",
+    "TBA",
+    "TTW",
+    "UEA"
+  ],
+  "A321": [
+    "AMU",
+    "CBJ",
+    "CCA",
+    "CES",
+    "CRK",
+    "CSC",
+    "CSN",
+    "DKH",
+    "EVA",
+    "GCR",
+    "HKE"
+  ],
+  "A332F": [
+    "AHK"
+  ],
+  "A332": [
+    "CBJ",
+    "CCA",
+    "CES",
+    "CHH",
+    "CSC",
+    "CSN",
+    "GCR"
+  ],
+  "A333F": [
+    "AHK"
+  ],
+  "A333": [
+    "CAL",
+    "CBJ",
+    "CCA",
+    "CES",
+    "CHH",
+    "CPA",
+    "CRK",
+    "CSC",
+    "CSN",
+    "CSZ",
+    "EVA",
+    "GCR",
+    "LKE"
+  ],
+  "A343": [
+    "CAL",
+    "CCA",
+    "CPA"
+  ],
+  "A346": [
+    "CPA"
+  ],
+  "A359": [
+    "CAL",
+    "CCA",
+    "CES",
+    "CHH",
+    "CPA",
+    "CRK",
+    "CSC",
+    "CSC_PANDA",
+    "CSN",
+    "CSZ",
+    "SJX"
+  ],
+  "AT76": [
+    "MDA"
+  ],
+  "B733F": [
+    "CSS",
+    "CYZ",
+    "LHA"
+  ],
+  "B737": [
+    "CCA",
+    "CDG",
+    "CES",
+    "CSH",
+    "CSN",
+    "CUA",
+    "CXA",
+    "LKE",
+    "RLH"
+  ],
+  "B738F": [
+    "CSS",
+    "CXA",
+    "CYZ",
+    "LHA"
+  ],
+  "B738": [
+    "CAL",
+    "CCA",
+    "CDG",
+    "CES",
+    "CGN",
+    "CHH",
+    "CJX",
+    "CSH",
+    "CSN",
+    "CSZ",
+    "CUA",
+    "CUH",
+    "CXA",
+    "EPA_NC",
+    "EPA_OC",
+    "FZA",
+    "HBH",
+    "HGB",
+    "JYH_DARKBLUE",
+    "JYH_DARKGREEN",
+    "JYH_LIGHTBLUE",
+    "JYH_LIGHTGREEN",
+    "JYH_ORANGE",
+    "JYH_PINK",
+    "JYH_YELLOW",
+    "KNA",
+    "LKE",
+    "OKA",
+    "RLH"
+  ],
+  "B739": [
+    "CSZ",
+    "OKA"
+  ],
+  "B744F": [
+    "CAL",
+    "CPA"
+  ],
+  "B748F": [
+    "CPA"
+  ],
+  "B748": [
+    "CCA"
+  ],
+  "B77LF": [
+    "CAL",
+    "CSN",
+    "EVA"
+  ],
+  "B77W": [
+    "CAL",
+    "CCA",
+    "CES",
+    "CPA",
+    "CSN",
+    "EVA"
+  ],
+  "B788": [
+    "CHH",
+    "CSN",
+    "CXA"
+  ],
+  "B789": [
+    "CAL",
+    "CCA",
+    "CES",
+    "CHH",
+    "CSH",
+    "CSN",
+    "CXA",
+    "DKH",
+    "EVA"
+  ],
+  "B78X": [
+    "EVA"
+  ],
+  "E190": [
+    "CBG",
+    "CGZ",
+    "GCR",
+    "HBH"
+  ]
+}

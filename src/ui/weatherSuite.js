@@ -1,0 +1,850 @@
+/**
+ * R14 / 2026-11-28：天气台（机场实况 + 航路 + 图层）。
+ *
+ * 数据口径：
+ *  - 机场 METAR / TAF：本地 /api/metar、/api/taf（NOAA AWC 公共域，服务端代理）；
+ *  - 地表风：Open-Meteo 经 /api/open-meteo（同源代理，5 点采样，明确标注单点近似）；
+ *  - 台风：NHC CurrentStorms.json；西太没有条目时明确提示以 CMA/JTWC 为准，不伪造；
+ *  - 雷达：底部“天气”面板内的同一 RainViewer 图层，帧/透明度也在此控制；
+ *  - 闪电 / 云图：无免费稳定源，按钮禁用并写明原因，不造假数据。
+ *
+ * 面板默认隐藏；机场索引动态 import（不进入首屏），所有上游请求只在用户
+ * 打开面板或点击图层后发生。dispose 移除全部实体、监听和图层。
+ */
+import * as Cesium from 'cesium';
+import { notifyMapControlsToast } from './toast.js';
+
+const NHC_URL = 'https://www.nhc.noaa.gov/CurrentStorms.json';
+const OPEN_METEO_PROXY = '/api/open-meteo?lat={lat}&lon={lon}';
+const CACHE_TTL = 5 * 60 * 1000;
+const DEFAULT_METAR_ICAO = 'ZBAA';
+
+/** 解析 NHC 风暴列表为 {name, lat, lon, category}[]；纯函数便于单测。 */
+export function parseStorms(raw) {
+  if (!raw || typeof raw !== 'object') return [];
+  const list = Array.isArray(raw.activeStorms)
+    ? raw.activeStorms
+    : Array.isArray(raw.storms)
+      ? raw.storms
+      : [];
+  return list
+    .map((s) => {
+      const lat = Number(s.latitude ?? s.lat);
+      const lon = Number(s.longitude ?? s.lon);
+      const name = String(s.name || '').trim();
+      if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+      return {
+        name,
+        lat,
+        lon,
+        category: String(s.classification || s.category || ''),
+      };
+    })
+    .filter(Boolean);
+}
+
+/** 从 Open-Meteo 风响应抽风速/风向；兼容代理投影与原始 current 两种形状。纯函数。 */
+export function projectWind(raw) {
+  const c = raw?.weather || raw?.current || {};
+  const speed = Number.isFinite(c.windSpeedKmh)
+    ? c.windSpeedKmh
+    : Number.isFinite(c.wind_speed_10m)
+      ? c.wind_speed_10m
+      : null;
+  const dir = Number.isFinite(c.windDirectionDeg)
+    ? c.windDirectionDeg
+    : Number.isFinite(c.wind_direction_10m)
+      ? c.wind_direction_10m
+      : null;
+  return { speed, dir };
+}
+
+const CATEGORY_COLOR = {
+  VFR: Cesium.Color.LIME,
+  MVFR: Cesium.Color.DODGERBLUE,
+  IFR: Cesium.Color.ORANGERED,
+  LIFR: Cesium.Color.MAGENTA,
+};
+
+const CATEGORY_ORDER = ['VFR', 'MVFR', 'IFR', 'LIFR'];
+
+function categoryOf(metar) {
+  const raw = String(metar?.category || '').toUpperCase();
+  return CATEGORY_ORDER.includes(raw) ? raw : null;
+}
+
+function text(value) {
+  if (value == null) return '—';
+  const s = String(value).trim();
+  return s || '—';
+}
+
+function round(value, digits = 0) {
+  return Number.isFinite(value) ? Number(value).toFixed(digits) : '—';
+}
+
+function weatherRow(label, value) {
+  const row = document.createElement('div');
+  row.className = 'ws-brief-row';
+  const k = document.createElement('span');
+  k.textContent = label;
+  const v = document.createElement('b');
+  v.textContent = value;
+  row.append(k, v);
+  return row;
+}
+
+/** 观测时间按本机时区显示，原始 UTC 留在 title，避免面板里出现 ISO 长串。 */
+function formatObserved(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const pick = (type) => parts.find((p) => p.type === type)?.value || '';
+  return `${pick('month')}-${pick('day')} ${pick('hour')}:${pick('minute')}`;
+}
+
+export function createWeatherSuite({
+  viewer,
+  host,
+  t,
+  flights,
+  radar,
+  doc = globalThis.document,
+}) {
+  if (!viewer || !host?.appendChild) return { element: null, dispose() {} };
+  const panel = doc.createElement('div');
+  panel.id = 'weather-suite';
+  panel.hidden = true;
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'false');
+  panel.setAttribute('aria-label', t('Weather station'));
+  panel.setAttribute('aria-labelledby', 'ws-title');
+
+  const notify = (msg) => notifyMapControlsToast(msg, doc);
+
+  const mk = (tag, className, content) => {
+    const el = doc.createElement(tag);
+    if (className) el.className = className;
+    if (content != null) el.textContent = content;
+    return el;
+  };
+
+  const header = mk('div', 'ws-head');
+  const title = mk('b', 'ws-title', t('Weather station'));
+  title.id = 'ws-title';
+  const close = mk('button', 'ws-close', '×');
+  close.type = 'button';
+  close.setAttribute('aria-label', t('Close'));
+  close.addEventListener('click', () => {
+    doc.dispatchEvent(new CustomEvent('weather-suite-dismiss'));
+  });
+  header.append(title, close);
+
+  const airportRow = mk('div', 'ws-airport-row');
+  const select = doc.createElement('select');
+  select.id = 'ws-airport';
+  select.className = 'ws-select';
+  select.setAttribute('aria-label', t('Airport'));
+  const defaultOption = doc.createElement('option');
+  defaultOption.value = DEFAULT_METAR_ICAO;
+  defaultOption.textContent = `${DEFAULT_METAR_ICAO} · ${t('Beijing Capital')}`;
+  select.appendChild(defaultOption);
+  const nearest = mk('button', 'ws-btn ws-airport-near', t('Nearest'));
+  nearest.type = 'button';
+  nearest.id = 'ws-airport-near';
+  const load = mk('button', 'ws-btn ws-airport-load', t('Load weather'));
+  load.type = 'button';
+  load.id = 'ws-load';
+  airportRow.append(select, nearest, load);
+
+  const briefing = mk('div', 'ws-briefing');
+  briefing.id = 'ws-briefing';
+  briefing.hidden = true;
+  briefing.setAttribute('aria-live', 'polite');
+
+  const legend = mk('div', 'ws-legend');
+  legend.setAttribute('aria-label', t('Flight category legend'));
+  for (const cat of CATEGORY_ORDER) {
+    const item = mk('span', `ws-legend-item ws-${cat.toLowerCase()}`, cat);
+    const dot = mk('i', '', '');
+    dot.setAttribute('aria-hidden', 'true');
+    item.prepend(dot);
+    legend.appendChild(item);
+  }
+
+  const layersTitle = mk('div', 'ws-section-title', t('Weather layers'));
+  const layerList = mk('div', 'ws-layer-list');
+
+  const items = [
+    ['metar', 'Airport METAR/TAF'],
+    ['wind', 'Surface wind'],
+    ['route', 'Route weather'],
+    ['radar', 'Weather radar'],
+    ['typhoon', 'Typhoons'],
+    ['lightning', 'Lightning'],
+    ['cloud', 'Cloud coverage'],
+  ];
+  const buttons = new Map();
+  const state = Object.fromEntries(items.map(([k]) => [k, false]));
+  const layers = { wind: [], typhoon: [], airport: [], route: [] };
+
+  for (const [key, label] of items) {
+    const row = mk('div', 'ws-layer-row');
+    const b = mk('button', 'ws-btn', t(label));
+    b.type = 'button';
+    b.id = `ws-${key}`;
+    b.title = t(label);
+    b.setAttribute('aria-pressed', 'false');
+    b.dataset.layer = key;
+    if (key === 'lightning' || key === 'cloud') {
+      b.disabled = true;
+      b.textContent = `${t(label)} · ${t('No stable free source')}`;
+      b.title = t('No stable free source');
+    }
+    const error = mk('p', 'wx-error', '');
+    error.hidden = true;
+    row.append(b, error);
+    buttons.set(key, b);
+    layerList.appendChild(row);
+  }
+
+  const radarControls = mk('div', 'ws-radar-controls');
+  radarControls.hidden = true;
+  const radarFrameLabel = mk('label', 'ws-mini-label', t('Frame'));
+  const frameSelect = doc.createElement('select');
+  frameSelect.id = 'ws-radar-frame';
+  frameSelect.className = 'ws-select ws-select-small';
+  frameSelect.setAttribute('aria-label', t('Radar frame'));
+  const radarOpacityLabel = mk('label', 'ws-mini-label', t('Opacity'));
+  const opacity = doc.createElement('input');
+  opacity.id = 'ws-radar-opacity';
+  opacity.type = 'range';
+  opacity.min = '10';
+  opacity.max = '100';
+  opacity.value = '55';
+  opacity.className = 'ws-range';
+  opacity.setAttribute('aria-label', t('Radar opacity'));
+  radarControls.append(radarFrameLabel, frameSelect, radarOpacityLabel, opacity);
+
+  const routeBriefing = mk('div', 'ws-route-briefing');
+  routeBriefing.id = 'ws-route-briefing';
+  routeBriefing.hidden = true;
+
+  const foot = mk(
+    'p',
+    'ws-foot',
+    t('Sources: NOAA AWC · Open-Meteo · RainViewer · NHC. No source = no layer, never synthesized.'),
+  );
+
+  panel.append(
+    header,
+    airportRow,
+    briefing,
+    legend,
+    layersTitle,
+    layerList,
+    radarControls,
+    routeBriefing,
+    foot,
+  );
+
+  let airports = [];
+  let airportsLoading = false;
+  let airportByIcao = new Map();
+  let activeAirport = DEFAULT_METAR_ICAO;
+  const cache = {};
+
+  const clearGroup = (key) => {
+    for (const e of layers[key] || []) viewer.entities.remove(e);
+    layers[key] = [];
+  };
+  const clearAll = () => {
+    clearGroup('wind');
+    clearGroup('typhoon');
+    clearGroup('airport');
+    clearGroup('route');
+  };
+
+  const findAirport = (code) =>
+    airportByIcao.get(String(code || '').trim().toUpperCase()) || null;
+
+  const populateAirports = (list) => {
+    airports = list;
+    airportByIcao = new Map(list.map((a) => [a.icao, a]));
+    select.replaceChildren();
+    for (const a of list) {
+      const option = doc.createElement('option');
+      option.value = a.icao;
+      option.textContent = `${a.icao} · ${a.city || a.name}`;
+      select.appendChild(option);
+    }
+    if (!airportByIcao.has(activeAirport)) {
+      const option = doc.createElement('option');
+      option.value = activeAirport;
+      option.textContent = activeAirport;
+      select.prepend(option);
+    }
+    select.value = activeAirport;
+  };
+
+  const ensureAirports = async () => {
+    if (airports.length || airportsLoading) return airports;
+    airportsLoading = true;
+    try {
+      const mod = await import('../data/weatherAirports.js');
+      populateAirports(mod.WEATHER_AIRPORTS || []);
+    } catch {
+      /* keep the default airport only */
+    } finally {
+      airportsLoading = false;
+    }
+    return airports;
+  };
+
+  const cameraAirport = () => {
+    const carto = viewer?.camera?.positionCartographic;
+    if (!carto || !airports.length) return null;
+    const lat = Cesium.Math.toDegrees(carto.latitude);
+    const lon = Cesium.Math.toDegrees(carto.longitude);
+    let best = null;
+    let bestDist = Infinity;
+    for (const a of airports) {
+      const dLat = (a.lat - lat) * 111;
+      const dLon = (a.lon - lon) * 111 * Math.cos((lat * Math.PI) / 180);
+      const d = Math.sqrt(dLat * dLat + dLon * dLon);
+      if (d < bestDist) {
+        bestDist = d;
+        best = a;
+      }
+    }
+    return best;
+  };
+
+  const fetchCached = async (key, url, parser) => {
+    const hit = cache[key];
+    if (hit && Date.now() - hit.at < CACHE_TTL) return hit.value;
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const value = parser(await res.json());
+    cache[key] = { at: Date.now(), value };
+    return value;
+  };
+
+  const fetchWeather = async (icao) => {
+    const id = String(icao || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(id)) throw new Error('invalid icao');
+    const [metarRes, tafRes] = await Promise.all([
+      fetch(`/api/metar?icao=${encodeURIComponent(id)}`, {
+        signal: AbortSignal.timeout(8000),
+      }).catch(() => null),
+      fetch(`/api/taf?icao=${encodeURIComponent(id)}`, {
+        signal: AbortSignal.timeout(8000),
+      }).catch(() => null),
+    ]);
+    const metar = metarRes?.ok ? await metarRes.json() : null;
+    const taf = tafRes?.ok ? await tafRes.json() : null;
+    return { metar: metar?.metar || null, taf: taf?.taf || null };
+  };
+
+  const renderBriefing = (metar, taf, icao) => {
+    briefing.replaceChildren();
+    for (const e of layers.airport) viewer.entities.remove(e);
+    layers.airport = [];
+    if (!metar && !taf) {
+      briefing.hidden = false;
+      briefing.appendChild(
+        mk('p', 'ws-empty', t('Airport weather unavailable')),
+      );
+      return;
+    }
+    briefing.hidden = false;
+    const head = mk('div', 'ws-brief-head');
+    const code = mk('b', 'ws-brief-code', icao);
+    const cat = categoryOf(metar);
+    if (cat) {
+      const badge = mk('span', `ws-cat ws-${cat.toLowerCase()}`, cat);
+      head.append(code, badge);
+    } else {
+      head.appendChild(code);
+    }
+    if (metar?.raw) {
+      const observed = mk('span', 'ws-observed', formatObserved(metar.observedAt));
+      observed.title = metar.observedAt || '';
+      head.appendChild(observed);
+    }
+    briefing.appendChild(head);
+    if (metar?.raw) briefing.appendChild(mk('p', 'ws-raw', metar.raw));
+    if (metar) {
+      const grid = mk('div', 'ws-brief-grid');
+      grid.append(
+        weatherRow(t('Wind'), `${round(metar.windDirDeg)}° / ${round(metar.windSpeedKt)} kt`),
+        weatherRow(t('Visibility'), text(metar.visibilityMi)),
+        weatherRow(t('Temperature'), `${round(metar.tempC, 1)} °C`),
+        weatherRow(t('Dew point'), `${round(metar.dewpointC, 1)} °C`),
+        weatherRow(
+          t('Clouds'),
+          metar.cloudLayers?.length
+            ? metar.cloudLayers
+                .map((c) => `${text(c.cover)} ${round(c.altitudeFt)} ft`)
+                .join(' · ')
+            : '—',
+        ),
+      );
+      briefing.appendChild(grid);
+    }
+    if (taf?.raw) {
+      const details = doc.createElement('details');
+      details.className = 'ws-taf';
+      const summary = doc.createElement('summary');
+      summary.textContent = t('TAF forecast');
+      const pre = mk('pre', 'ws-taf-raw', taf.raw);
+      details.append(summary, pre);
+      briefing.appendChild(details);
+    }
+    const airport = findAirport(icao);
+    if (airport) {
+      const entity = viewer.entities.add({
+        id: `ws-airport-${icao}`,
+        position: Cesium.Cartesian3.fromDegrees(airport.lon, airport.lat, 0),
+        point: {
+          pixelSize: 8,
+          color: CATEGORY_COLOR[cat] || Cesium.Color.LIGHTGRAY,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 2,
+        },
+        label: {
+          text: `${icao} ${cat || ''}`.trim(),
+          showBackground: true,
+          font: '12px sans-serif',
+          fillColor: CATEGORY_COLOR[cat] || Cesium.Color.WHITE,
+        },
+      });
+      layers.airport.push(entity);
+    }
+  };
+
+  const loadAirportWeather = async ({ silent = false } = {}) => {
+    await ensureAirports();
+    const icao = String(select.value || activeAirport).toUpperCase();
+    activeAirport = icao;
+    load.disabled = true;
+    try {
+      const result = await fetchWeather(icao);
+      renderBriefing(result.metar, result.taf, icao);
+      if (!silent)
+        notify(
+          result.metar
+            ? `${icao} ${categoryOf(result.metar) || ''} ${String(result.metar.raw || '').slice(0, 56)}`
+            : t('Airport weather unavailable'),
+        );
+      const b = buttons.get('metar');
+      if (b) {
+        state.metar = Boolean(result.metar);
+        b.setAttribute('aria-pressed', String(state.metar));
+      }
+      return result;
+    } catch {
+      renderBriefing(null, null, icao);
+      if (!silent) notify(t('Airport weather unavailable'));
+      return null;
+    } finally {
+      load.disabled = false;
+    }
+  };
+
+  const addWindField = async () => {
+    clearGroup('wind');
+    const c = viewer.camera.positionCartographic;
+    const lat = Cesium.Math.toDegrees(c.latitude);
+    const lon = Cesium.Math.toDegrees(c.longitude);
+    const offsets = [
+      [0, 0],
+      [2, 0],
+      [-2, 0],
+      [0, 2],
+      [0, -2],
+    ];
+    let drawn = 0;
+    await Promise.all(
+      offsets.map(async ([dLat, dLon]) => {
+        const pLat = Math.max(-80, Math.min(80, lat + dLat));
+        const pLon = lon + dLon;
+        const url = OPEN_METEO_PROXY.replace('{lat}', pLat.toFixed(3)).replace(
+          '{lon}',
+          pLon.toFixed(3),
+        );
+        const key = `wind:${pLat.toFixed(1)},${pLon.toFixed(1)}`;
+        let wind;
+        try {
+          wind = await fetchCached(key, url, projectWind);
+        } catch {
+          return;
+        }
+        if (wind.speed == null || wind.dir == null) {
+          delete cache[key];
+          return;
+        }
+        const rad = (wind.dir * Math.PI) / 180;
+        const len = Math.max(2000, Math.min(70000, wind.speed * 650));
+        const endLat = pLat + (Math.cos(rad) * len) / 111000;
+        const endLon =
+          pLon +
+          (Math.sin(rad) * len) /
+            (111000 * Math.max(0.2, Math.cos((pLat * Math.PI) / 180)));
+        const line = viewer.entities.add({
+          polyline: {
+            positions: Cesium.Cartesian3.fromDegreesArray([
+              pLon,
+              pLat,
+              endLon,
+              endLat,
+            ]),
+            width: 3,
+            material: Cesium.Color.LIME.withAlpha(0.9),
+          },
+        });
+        const label = viewer.entities.add({
+          position: Cesium.Cartesian3.fromDegrees(pLon, pLat, 0),
+          label: {
+            text: `${Math.round(wind.speed)} km/h · ${Math.round(wind.dir)}°`,
+            showBackground: true,
+            font: '12px sans-serif',
+            fillColor: Cesium.Color.LIME,
+          },
+        });
+        layers.wind.push(line, label);
+        drawn += 1;
+      }),
+    );
+    if (!drawn) {
+      notify(t('Wind data unavailable'));
+      return false;
+    }
+    notify(t('Wind field: {n} samples', { n: drawn }));
+    return true;
+  };
+
+  const addTyphoons = async () => {
+    clearGroup('typhoon');
+    const storms = await fetchCached('typhoon', NHC_URL, parseStorms);
+    if (!storms.length) {
+      notify(t('No active storms (NHC); check CMA/JTWC for the western Pacific'));
+      return false;
+    }
+    for (const s of storms) {
+      layers.typhoon.push(
+        viewer.entities.add({
+          position: Cesium.Cartesian3.fromDegrees(s.lon, s.lat, 0),
+          point: {
+            pixelSize: 11,
+            color: Cesium.Color.ORANGE,
+            outlineColor: Cesium.Color.BLACK,
+            outlineWidth: 2,
+          },
+          label: {
+            text: `${s.name} ${s.category}`.trim(),
+            showBackground: true,
+            font: '13px sans-serif',
+            fillColor: Cesium.Color.ORANGE,
+          },
+        }),
+      );
+    }
+    notify(t('Active storms: {n}', { n: storms.length }));
+    return true;
+  };
+
+  const addRouteWeather = async () => {
+    const detail = flights?.getTrackedDetail?.();
+    const origin = detail?.origin?.code || detail?.origin?.icao || null;
+    const destination =
+      detail?.destination?.code || detail?.destination?.icao || null;
+    if (!origin || !destination) {
+      notify(t('Select a flight with a known route first'));
+      return false;
+    }
+    await ensureAirports();
+    const codes = [String(origin).toUpperCase(), String(destination).toUpperCase()];
+    const rows = [];
+    for (const code of codes) {
+      const result = await fetchWeather(code).catch(() => null);
+      const airport = findAirport(code);
+      if (airport) {
+        const cat = categoryOf(result?.metar);
+        layers.route.push(
+          viewer.entities.add({
+            position: Cesium.Cartesian3.fromDegrees(airport.lon, airport.lat, 0),
+            point: {
+              pixelSize: 7,
+              color: CATEGORY_COLOR[cat] || Cesium.Color.LIGHTGRAY,
+              outlineColor: Cesium.Color.BLACK,
+              outlineWidth: 1,
+            },
+            label: {
+              text: `${code} ${cat || ''}`.trim(),
+              showBackground: true,
+              font: '12px sans-serif',
+            },
+          }),
+        );
+      }
+      rows.push({ code, metar: result?.metar || null });
+    }
+    routeBriefing.replaceChildren();
+    routeBriefing.hidden = false;
+    const head = mk('div', 'ws-route-head', t('Route weather'));
+    routeBriefing.appendChild(head);
+    for (const row of rows) {
+      const item = mk('div', 'ws-route-row');
+      const code = mk('b', '', row.code);
+      const cat = categoryOf(row.metar);
+      const badge = mk('span', `ws-cat ws-${(cat || 'na').toLowerCase()}`, cat || t('No data'));
+      const raw = mk('span', 'ws-route-raw', row.metar?.raw || t('No data'));
+      item.append(code, badge, raw);
+      routeBriefing.appendChild(item);
+    }
+    return true;
+  };
+
+  const populateRadarFrames = async ({ force = false } = {}) => {
+    if (!radar) return;
+    const frames = await radar.refreshFrames?.({ force });
+    if (!frames?.length) {
+      radarControls.hidden = false;
+      frameSelect.replaceChildren();
+      const option = doc.createElement('option');
+      option.value = '';
+      option.textContent = t('No radar frames');
+      frameSelect.appendChild(option);
+      return;
+    }
+    frameSelect.replaceChildren();
+    frames.forEach((f, index) => {
+      const option = doc.createElement('option');
+      option.value = String(index);
+      option.textContent = f.timeMs
+        ? new Date(f.timeMs).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : `${index + 1}`;
+      frameSelect.appendChild(option);
+    });
+    const selected = Math.max(0, Number(radar.selectedFrame));
+    frameSelect.value = String(
+      selected >= 0 ? selected : Math.max(0, frames.length - 1),
+    );
+    radarControls.hidden = false;
+  };
+
+  const syncRadar = async () => {
+    const b = buttons.get('radar');
+    if (!b) return;
+    if (!radar) {
+      b.disabled = true;
+      b.title = t('Weather radar unavailable');
+      return;
+    }
+    state.radar = Boolean(radar.active);
+    b.setAttribute('aria-pressed', String(state.radar));
+    radarControls.hidden = !state.radar;
+    if (state.radar) await populateRadarFrames();
+  };
+
+  const showRowError = (key, message = t('Weather layer unavailable')) => {
+    const b = buttons.get(key);
+    if (!b) return;
+    let err = b.parentElement?.querySelector('.wx-error');
+    if (!err) err = b.nextElementSibling;
+    if (err) {
+      err.textContent = message;
+      err.hidden = false;
+    }
+  };
+  const clearRowError = (key) => {
+    const b = buttons.get(key);
+    const err = b?.parentElement?.querySelector('.wx-error');
+    if (err) err.hidden = true;
+  };
+
+  const enable = async (key) => {
+    if (key === 'metar') {
+      const result = await loadAirportWeather();
+      if (result?.metar) return true;
+      showRowError(key, t('Airport weather unavailable'));
+      return false;
+    }
+    if (key === 'wind') {
+      const ok = await addWindField();
+      if (!ok) showRowError(key);
+      return ok;
+    }
+    if (key === 'route') {
+      const ok = await addRouteWeather();
+      if (!ok) showRowError(key);
+      return ok;
+    }
+    if (key === 'typhoon') {
+      try {
+        const ok = await addTyphoons();
+        if (!ok) showRowError(key, t('No active storms (NHC)'));
+        return ok;
+      } catch {
+        showRowError(key);
+        return false;
+      }
+    }
+    if (key === 'radar') {
+      if (!radar) {
+        showRowError(key);
+        return false;
+      }
+      const ok = await radar.activate();
+      if (!ok) showRowError(key, t('Weather radar unavailable'));
+      else {
+        await populateRadarFrames();
+        radarControls.hidden = false;
+      }
+      return ok;
+    }
+    return false;
+  };
+
+  const disable = async (key) => {
+    if (key === 'metar') {
+      for (const e of layers.airport) viewer.entities.remove(e);
+      layers.airport = [];
+      return;
+    }
+    if (key === 'wind') clearGroup('wind');
+    else if (key === 'typhoon') clearGroup('typhoon');
+    else if (key === 'route') {
+      clearGroup('route');
+      routeBriefing.hidden = true;
+    } else if (key === 'radar' && radar) {
+      radar.deactivate();
+      radarControls.hidden = true;
+    }
+  };
+
+  const onToggle = async (key) => {
+    const b = buttons.get(key);
+    if (!b || b.disabled) return;
+    const was = Boolean(state[key]);
+    b.disabled = true;
+    clearRowError(key);
+    try {
+      if (was) {
+        await disable(key);
+        state[key] = false;
+      } else {
+        state[key] = Boolean(await enable(key));
+      }
+      b.setAttribute('aria-pressed', String(state[key]));
+    } catch {
+      state[key] = false;
+      b.setAttribute('aria-pressed', 'false');
+      showRowError(key);
+    } finally {
+      b.disabled = false;
+    }
+  };
+
+  const handlers = new Map();
+  for (const [key] of items) {
+    const b = buttons.get(key);
+    if (b.disabled) continue;
+    const handler = () => void onToggle(key);
+    handlers.set(key, handler);
+    b.addEventListener('click', handler);
+  }
+
+  select.addEventListener('change', () => {
+    activeAirport = String(select.value || DEFAULT_METAR_ICAO).toUpperCase();
+    if (state.metar) void loadAirportWeather({ silent: true });
+  });
+  nearest.addEventListener('click', () => {
+    const airport = cameraAirport();
+    if (!airport) {
+      notify(t('Move the camera to an airport area first'));
+      return;
+    }
+    activeAirport = airport.icao;
+    select.value = airport.icao;
+    if (state.metar) void loadAirportWeather({ silent: true });
+  });
+  load.addEventListener('click', () => void loadAirportWeather());
+  frameSelect.addEventListener('change', async () => {
+    if (!radar) return;
+    const index = Number(frameSelect.value);
+    if (!Number.isFinite(index)) return;
+    await radar.setFrame(index);
+    if (!radar.active) await radar.activate(index);
+    state.radar = Boolean(radar.active);
+    buttons.get('radar')?.setAttribute('aria-pressed', String(state.radar));
+  });
+  opacity.addEventListener('input', () => {
+    radar?.setOpacity(Number(opacity.value) / 100);
+  });
+
+  // 面板首次显示时才请求机场索引（动态 import），不占 boot。
+  let airportsRequested = false;
+  const observer = new MutationObserver(() => {
+    if (panel.hidden) return;
+    if (!airportsRequested) {
+      airportsRequested = true;
+      void ensureAirports();
+    }
+    void syncRadar();
+  });
+  observer.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+
+  host.appendChild(panel);
+
+  return {
+    element: panel,
+    toggle() {
+      panel.hidden = !panel.hidden;
+      return !panel.hidden;
+    },
+    refresh() {
+      panel.setAttribute('aria-label', t('Weather station'));
+      title.textContent = t('Weather station');
+      close.setAttribute('aria-label', t('Close'));
+      select.setAttribute('aria-label', t('Airport'));
+      load.textContent = t('Load weather');
+      nearest.textContent = t('Nearest');
+      briefing.querySelector('.ws-empty')?.replaceChildren(t('Airport weather unavailable'));
+      for (const [key, label] of items) {
+        const b = buttons.get(key);
+        if (!b) continue;
+        if (b.disabled) {
+          b.textContent = `${t(label)} · ${t('No stable free source')}`;
+          b.title = t('No stable free source');
+        } else {
+          b.textContent = t(label);
+          b.title = t(label);
+        }
+      }
+      radarFrameLabel.textContent = t('Frame');
+      radarOpacityLabel.textContent = t('Opacity');
+      syncRadar();
+    },
+    loadAirportWeather,
+    dispose() {
+      observer.disconnect();
+      clearAll();
+      for (const [key, handler] of handlers)
+        buttons.get(key)?.removeEventListener('click', handler);
+      select.replaceWith(select.cloneNode(true));
+      panel.remove();
+    },
+  };
+}
