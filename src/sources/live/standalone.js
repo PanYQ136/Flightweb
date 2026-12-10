@@ -14,6 +14,8 @@ import { isDegraded } from '../../state/feedChain.js';
 
 const defaultFetch = (...args) => globalThis.fetch(...args);
 const header = (response, name) => response.headers?.get?.(name);
+/** Bound enrichment fetches so a hung upstream cannot occupy a queue slot. */
+const ENRICH_TIMEOUT_MS = 8_000;
 
 function openSkyError(response) {
   const error = httpError(response, 'Flights');
@@ -119,10 +121,14 @@ export function createFlightSource({
     async getEnrichment(query, { signal } = {}) {
       if (!['type', 'route'].includes(query.kind))
         throw new LiveSourceError('unsupported', 'Enrichment unavailable');
+      const timeout = AbortSignal.timeout(ENRICH_TIMEOUT_MS);
+      const requestSignal = signal
+        ? AbortSignal.any([signal, timeout])
+        : timeout;
       const { response, payload } = await readResponse(
         fetchImpl,
         `/api/adsbdb/${query.kind}/${encodeURIComponent(query.id)}`,
-        { signal },
+        { signal: requestSignal },
         'adsbdb',
       );
       if (!response.ok) throw httpError(response, 'adsbdb');

@@ -1,7 +1,11 @@
 import { getOpenSkyToken } from './opensky.js';
 import { queryLocalTrack } from './history.js';
-import { readCappedResponseText } from '../common/http.js';
+import {
+  coalesceProxyRequest,
+  readCappedResponseText,
+} from '../common/http.js';
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
+import { admitSameSiteKeyless } from '../common/same-site.js';
 import { reportSourceResult } from '../common/source-chain.js';
 import { OPENSKY_TRACK_TIMEOUT_MS } from '../common/timeouts.js';
 
@@ -108,6 +112,8 @@ export function trackBackfillProxies({
   const cache = new Map();
   /** @type {Map<string, {at:number,body:string}>} */
   const lastGoodTracks = new Map();
+  /** @type {Map<string, Promise<unknown>>} Shared in-flight upstream fetch per aircraft. */
+  const inFlight = new Map();
 
   /**
    * Cooldown length requested by an upstream 429, clamped to the bounds above.
@@ -149,7 +155,7 @@ export function trackBackfillProxies({
     for (const [name, value] of Object.entries(headers)) {
       if (value != null) res.setHeader(name, String(value));
     }
-    res.end(body);
+    res.end(res.requestMethod === 'HEAD' ? undefined : body);
   }
 
   function sendCached(res, cached) {
@@ -157,6 +163,18 @@ export function trackBackfillProxies({
       'X-Track-Source': cached.source,
       'X-Track-Fallback': cached.fallback,
     });
+  }
+
+  function methodAllowed(req, res) {
+    const method = req.method || 'GET';
+    if (method === 'GET' || method === 'HEAD') return true;
+    res.writeHead(405, {
+      Allow: 'GET, HEAD',
+      'Cache-Control': 'no-store',
+      'Content-Type': 'text/plain; charset=utf-8',
+    });
+    res.end('Method Not Allowed');
+    return false;
   }
 
   /** Serve the most recent successful OpenSky body for this aircraft. */
@@ -254,13 +272,16 @@ export function trackBackfillProxies({
     const started = Date.now();
     let upstream;
     try {
-      upstream = await fetchImpl(upstreamUrl, {
-        headers,
-        // Match the client's 8s abandonment contract (C12): holding the upstream
-        // connection to 12s after the client gave up only burns OpenSky credits.
-        // P1-5：与 token 往返共享同一 8s 预算（budgetSignal），不再各自计时。
-        signal: budgetSignal ?? AbortSignal.timeout(trackTimeoutMs),
-      });
+      const request = coalesceProxyRequest(inFlight, key, () =>
+        fetchImpl(upstreamUrl, {
+          headers,
+          // Match the client's 8s abandonment contract (C12): holding the upstream
+          // connection to 12s after the client gave up only burns OpenSky credits.
+          // P1-5：与 token 往返共享同一 8s 预算（budgetSignal），不再各自计时。
+          signal: budgetSignal ?? AbortSignal.timeout(trackTimeoutMs),
+        }),
+      );
+      upstream = await request.promise;
     } catch (error) {
       reportSourceResult('track', 'opensky', {
         ok: false,
@@ -370,6 +391,9 @@ export function trackBackfillProxies({
   function install(middlewares) {
     middlewares.use('/api/flights/track', async (req, res) => {
       try {
+        res.requestMethod = req.method || 'GET';
+        if (!methodAllowed(req, res)) return;
+        if (admitSameSiteKeyless(req, res)) return;
         const incoming = new URL(req.url || '', 'http://localhost');
         const icao24 = String(incoming.searchParams.get('icao24') || '')
           .trim()
@@ -429,6 +453,9 @@ export function trackBackfillProxies({
 
     middlewares.use('/api/military/track', async (req, res) => {
       try {
+        res.requestMethod = req.method || 'GET';
+        if (!methodAllowed(req, res)) return;
+        if (admitSameSiteKeyless(req, res)) return;
         const incoming = new URL(req.url || '', 'http://localhost');
         const hex = String(incoming.searchParams.get('hex') || '')
           .trim()

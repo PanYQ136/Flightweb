@@ -130,13 +130,19 @@ export function loadRegistrationIndex() {
   if (REG_INDEX) return Promise.resolve(REG_INDEX);
   if (regPromise) return regPromise;
   if (typeof fetch !== 'function') return Promise.resolve(null);
-  regPromise = fetch(`${ROOT}reg-index.json`)
+  const job = fetch(`${ROOT}reg-index.json`, {
+    signal: AbortSignal.timeout(10_000),
+  })
     .then((r) => (r.ok ? r.json() : null))
     .then((json) => {
       if (json?.regs) REG_INDEX = json;
+      else regPromise = null;
       return REG_INDEX;
-    })
-    .catch(() => null);
+    });
+  regPromise = job.catch(() => {
+    regPromise = null;
+    return null;
+  });
   return regPromise;
 }
 

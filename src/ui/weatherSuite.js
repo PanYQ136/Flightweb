@@ -231,7 +231,12 @@ export function createWeatherSuite({
   opacity.value = '55';
   opacity.className = 'ws-range';
   opacity.setAttribute('aria-label', t('Radar opacity'));
-  radarControls.append(radarFrameLabel, frameSelect, radarOpacityLabel, opacity);
+  radarControls.append(
+    radarFrameLabel,
+    frameSelect,
+    radarOpacityLabel,
+    opacity,
+  );
 
   const routeBriefing = mk('div', 'ws-route-briefing');
   routeBriefing.id = 'ws-route-briefing';
@@ -240,7 +245,9 @@ export function createWeatherSuite({
   const foot = mk(
     'p',
     'ws-foot',
-    t('Sources: NOAA AWC · Open-Meteo · RainViewer · NHC. No source = no layer, never synthesized.'),
+    t(
+      'Sources: NOAA AWC · Open-Meteo · RainViewer · NHC. No source = no layer, never synthesized.',
+    ),
   );
 
   panel.append(
@@ -259,7 +266,9 @@ export function createWeatherSuite({
   let airportsLoading = false;
   let airportByIcao = new Map();
   let activeAirport = DEFAULT_METAR_ICAO;
-  const cache = {};
+  let loadSeq = 0;
+  const CACHE_MAX = 128;
+  const cache = new Map();
 
   const clearGroup = (key) => {
     for (const e of layers[key] || []) viewer.entities.remove(e);
@@ -273,7 +282,11 @@ export function createWeatherSuite({
   };
 
   const findAirport = (code) =>
-    airportByIcao.get(String(code || '').trim().toUpperCase()) || null;
+    airportByIcao.get(
+      String(code || '')
+        .trim()
+        .toUpperCase(),
+    ) || null;
 
   const populateAirports = (list) => {
     airports = list;
@@ -328,17 +341,29 @@ export function createWeatherSuite({
   };
 
   const fetchCached = async (key, url, parser) => {
-    const hit = cache[key];
-    if (hit && Date.now() - hit.at < CACHE_TTL) return hit.value;
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < CACHE_TTL) {
+      // Refresh LRU position on hit so a frequently used key survives eviction.
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit.value;
+    }
+    if (hit) cache.delete(key);
     const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const value = parser(await res.json());
-    cache[key] = { at: Date.now(), value };
+    if (cache.size >= CACHE_MAX) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, { at: Date.now(), value });
     return value;
   };
 
   const fetchWeather = async (icao) => {
-    const id = String(icao || '').trim().toUpperCase();
+    const id = String(icao || '')
+      .trim()
+      .toUpperCase();
     if (!/^[A-Z0-9]{4}$/.test(id)) throw new Error('invalid icao');
     const [metarRes, tafRes] = await Promise.all([
       fetch(`/api/metar?icao=${encodeURIComponent(id)}`, {
@@ -375,7 +400,11 @@ export function createWeatherSuite({
       head.appendChild(code);
     }
     if (metar?.raw) {
-      const observed = mk('span', 'ws-observed', formatObserved(metar.observedAt));
+      const observed = mk(
+        'span',
+        'ws-observed',
+        formatObserved(metar.observedAt),
+      );
       observed.title = metar.observedAt || '';
       head.appendChild(observed);
     }
@@ -384,7 +413,10 @@ export function createWeatherSuite({
     if (metar) {
       const grid = mk('div', 'ws-brief-grid');
       grid.append(
-        weatherRow(t('Wind'), `${round(metar.windDirDeg)}° / ${round(metar.windSpeedKt)} kt`),
+        weatherRow(
+          t('Wind'),
+          `${round(metar.windDirDeg)}° / ${round(metar.windSpeedKt)} kt`,
+        ),
         weatherRow(t('Visibility'), text(metar.visibilityMi)),
         weatherRow(t('Temperature'), `${round(metar.tempC, 1)} °C`),
         weatherRow(t('Dew point'), `${round(metar.dewpointC, 1)} °C`),
@@ -434,9 +466,11 @@ export function createWeatherSuite({
     await ensureAirports();
     const icao = String(select.value || activeAirport).toUpperCase();
     activeAirport = icao;
+    const seq = ++loadSeq;
     load.disabled = true;
     try {
       const result = await fetchWeather(icao);
+      if (seq !== loadSeq || icao !== activeAirport) return null;
       renderBriefing(result.metar, result.taf, icao);
       if (!silent)
         notify(
@@ -451,11 +485,12 @@ export function createWeatherSuite({
       }
       return result;
     } catch {
+      if (seq !== loadSeq || icao !== activeAirport) return null;
       renderBriefing(null, null, icao);
       if (!silent) notify(t('Airport weather unavailable'));
       return null;
     } finally {
-      load.disabled = false;
+      if (seq === loadSeq) load.disabled = false;
     }
   };
 
@@ -488,7 +523,7 @@ export function createWeatherSuite({
           return;
         }
         if (wind.speed == null || wind.dir == null) {
-          delete cache[key];
+          cache.delete(key);
           return;
         }
         const rad = (wind.dir * Math.PI) / 180;
@@ -535,7 +570,9 @@ export function createWeatherSuite({
     clearGroup('typhoon');
     const storms = await fetchCached('typhoon', NHC_URL, parseStorms);
     if (!storms.length) {
-      notify(t('No active storms (NHC); check CMA/JTWC for the western Pacific'));
+      notify(
+        t('No active storms (NHC); check CMA/JTWC for the western Pacific'),
+      );
       return false;
     }
     for (const s of storms) {
@@ -571,7 +608,10 @@ export function createWeatherSuite({
       return false;
     }
     await ensureAirports();
-    const codes = [String(origin).toUpperCase(), String(destination).toUpperCase()];
+    const codes = [
+      String(origin).toUpperCase(),
+      String(destination).toUpperCase(),
+    ];
     const rows = [];
     for (const code of codes) {
       const result = await fetchWeather(code).catch(() => null);
@@ -580,7 +620,11 @@ export function createWeatherSuite({
         const cat = categoryOf(result?.metar);
         layers.route.push(
           viewer.entities.add({
-            position: Cesium.Cartesian3.fromDegrees(airport.lon, airport.lat, 0),
+            position: Cesium.Cartesian3.fromDegrees(
+              airport.lon,
+              airport.lat,
+              0,
+            ),
             point: {
               pixelSize: 7,
               color: CATEGORY_COLOR[cat] || Cesium.Color.LIGHTGRAY,
@@ -605,7 +649,11 @@ export function createWeatherSuite({
       const item = mk('div', 'ws-route-row');
       const code = mk('b', '', row.code);
       const cat = categoryOf(row.metar);
-      const badge = mk('span', `ws-cat ws-${(cat || 'na').toLowerCase()}`, cat || t('No data'));
+      const badge = mk(
+        'span',
+        `ws-cat ws-${(cat || 'na').toLowerCase()}`,
+        cat || t('No data'),
+      );
       const raw = mk('span', 'ws-route-raw', row.metar?.raw || t('No data'));
       item.append(code, badge, raw);
       routeBriefing.appendChild(item);
@@ -821,7 +869,9 @@ export function createWeatherSuite({
       select.setAttribute('aria-label', t('Airport'));
       load.textContent = t('Load weather');
       nearest.textContent = t('Nearest');
-      briefing.querySelector('.ws-empty')?.replaceChildren(t('Airport weather unavailable'));
+      briefing
+        .querySelector('.ws-empty')
+        ?.replaceChildren(t('Airport weather unavailable'));
       for (const [key, label] of items) {
         const b = buttons.get(key);
         if (!b) continue;

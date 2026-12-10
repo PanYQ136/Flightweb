@@ -2,6 +2,8 @@ import {
   coalesceProxyRequest,
   readResponseTextCapped,
 } from '../common/http.js';
+import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
+import { admitSameSiteKeyless } from '../common/same-site.js';
 import { ADSBLOL_MIL_TIMEOUT_MS } from '../common/timeouts.js';
 
 /**
@@ -43,6 +45,7 @@ export function adsbLolProxy() {
   /** Bounds for an upstream-supplied Retry-After (ms). */
   const COOLDOWN_MIN_MS = 5000;
   const COOLDOWN_MAX_MS = 120000;
+  const allow = makeRateLimiter({ windowMs: 60_000, max: 20, globalMax: 60 });
 
   const clampCooldown = (ms) =>
     Math.min(COOLDOWN_MAX_MS, Math.max(COOLDOWN_MIN_MS, ms));
@@ -77,7 +80,7 @@ export function adsbLolProxy() {
         : {}),
       ...extra,
     });
-    res.end(body);
+    res.end(res.requestMethod === 'HEAD' ? undefined : body);
   }
 
   const installMiddleware = (server) => {
@@ -86,6 +89,26 @@ export function adsbLolProxy() {
         // This mount also matches its /track route, served by its own handler.
         if (new URL(req.url || '/', 'http://localhost').pathname !== '/')
           return next();
+        res.requestMethod = req.method || 'GET';
+        if (res.requestMethod !== 'GET' && res.requestMethod !== 'HEAD') {
+          res.writeHead(405, {
+            Allow: 'GET, HEAD',
+            'Cache-Control': 'no-store',
+            'Content-Type': 'text/plain; charset=utf-8',
+          });
+          res.end('Method Not Allowed');
+          return;
+        }
+        if (admitSameSiteKeyless(req, res)) return;
+        if (!allow(clientNetworkKey(req))) {
+          res.writeHead(429, {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+            'Retry-After': '10',
+          });
+          res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
+          return;
+        }
         const now = Date.now();
         if (_cache && now - _cacheAt < CACHE_MS) {
           serve(res, 200, _cache, 'HIT');
@@ -186,7 +209,11 @@ export function adsbLolProxy() {
           return;
         }
         res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'ADS-B proxy error' }));
+        res.end(
+          res.requestMethod === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'ADS-B proxy error' }),
+        );
       }
     });
   };

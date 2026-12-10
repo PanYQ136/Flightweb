@@ -25,6 +25,7 @@ const ADSBFI_META_CACHE_MAX = 500;
 const _cache = new Map();
 const _inFlight = new Map();
 const _metaCache = new Map();
+const _metaInFlight = new Map();
 
 export function adsbFiPointUrl(lat, lon, distNm = ADSBFI_DEFAULT_DIST_NM) {
   return `https://opendata.adsb.fi/api/v2/lat/${lat}/lon/${lon}/dist/${distNm}`;
@@ -123,29 +124,32 @@ async function fetchAdsbFiAircraft(hex) {
   const cached = _metaCache.get(hex);
   if (cached && Date.now() - cached.cachedAt < ADSBFI_META_CACHE_MS)
     return { ...cached, cacheStatus: 'HIT' };
-  try {
-    const upstream = await fetch(adsbFiHexUrl(hex), {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'flight-web-adsbfi/1.0',
-      },
-      signal: AbortSignal.timeout(ADSBFI_TIMEOUT_MS),
-    });
-    if (!upstream.ok)
-      throw new Error(`adsb.fi upstream HTTP ${upstream.status}`);
-    const payload = await readResponseJsonCapped(upstream, ADSBFI_MAX_BYTES);
-    const aircraft = normalizeAdsbFiAircraft(payload);
-    const record = { aircraft, cachedAt: Date.now() };
-    _metaCache.delete(hex);
-    _metaCache.set(hex, record);
-    while (_metaCache.size > ADSBFI_META_CACHE_MAX)
-      _metaCache.delete(_metaCache.keys().next().value);
-    return { ...record, cacheStatus: 'MISS' };
-  } catch (error) {
-    if (error?.name !== 'AbortError')
-      console.warn('[adsb.fi hex]', error?.message || error);
-    return cached ? { ...cached, cacheStatus: 'STALE' } : null;
-  }
+  const request = coalesceProxyRequest(_metaInFlight, hex, async () => {
+    try {
+      const upstream = await fetch(adsbFiHexUrl(hex), {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'flight-web-adsbfi/1.0',
+        },
+        signal: AbortSignal.timeout(ADSBFI_TIMEOUT_MS),
+      });
+      if (!upstream.ok)
+        throw new Error(`adsb.fi upstream HTTP ${upstream.status}`);
+      const payload = await readResponseJsonCapped(upstream, ADSBFI_MAX_BYTES);
+      const aircraft = normalizeAdsbFiAircraft(payload);
+      const record = { aircraft, cachedAt: Date.now() };
+      _metaCache.delete(hex);
+      _metaCache.set(hex, record);
+      while (_metaCache.size > ADSBFI_META_CACHE_MAX)
+        _metaCache.delete(_metaCache.keys().next().value);
+      return { ...record, cacheStatus: 'MISS' };
+    } catch (error) {
+      if (error?.name !== 'AbortError')
+        console.warn('[adsb.fi hex]', error?.message || error);
+      return cached ? { ...cached, cacheStatus: 'STALE' } : null;
+    }
+  });
+  return request.promise;
 }
 
 /** Vite plugin + Connect  middleware：/api/adsbfi/flights 区域点查询。 */
@@ -166,6 +170,16 @@ export function adsbFiProxy() {
     try {
       if (new URL(req.url || '/', 'http://localhost').pathname !== '/')
         return next();
+      res.requestMethod = req.method || 'GET';
+      if (res.requestMethod !== 'GET' && res.requestMethod !== 'HEAD') {
+        res.writeHead(405, {
+          Allow: 'GET, HEAD',
+          'Cache-Control': 'no-store',
+          'Content-Type': 'text/plain; charset=utf-8',
+        });
+        res.end('Method Not Allowed');
+        return;
+      }
       // 同站校验：拒绝跨站浏览器请求，防止外站页面借访客的浏览器拉取
       // adsb.fi 区域快照并占掉访客自己的限流额度。Keyless 路由，反向代理的
       // 转发头照常放行。
@@ -205,7 +219,7 @@ export function adsbFiProxy() {
         'X-Flight-Count': String(point.count),
         'X-Feed-Cache': point.cacheStatus,
       });
-      res.end(point.body);
+      res.end(res.requestMethod === 'HEAD' ? undefined : point.body);
     } catch (e) {
       console.error('[adsb.fi Proxy]', e.message);
       res.writeHead(502, { 'Content-Type': 'application/json' });
@@ -225,6 +239,16 @@ export function adsbFiProxy() {
     try {
       const path = new URL(req.url || '/', 'http://localhost').pathname;
       if (path === '/') return next();
+      res.requestMethod = req.method || 'GET';
+      if (res.requestMethod !== 'GET' && res.requestMethod !== 'HEAD') {
+        res.writeHead(405, {
+          Allow: 'GET, HEAD',
+          'Cache-Control': 'no-store',
+          'Content-Type': 'text/plain; charset=utf-8',
+        });
+        res.end('Method Not Allowed');
+        return;
+      }
       if (admitSameSiteKeyless(req, res)) return;
       if (!metaAllow(clientNetworkKey(req))) {
         res.writeHead(429, {
@@ -258,11 +282,13 @@ export function adsbFiProxy() {
         'X-Feed-Cache': meta.cacheStatus,
       });
       res.end(
-        JSON.stringify(
-          meta.aircraft
-            ? { found: true, aircraft: meta.aircraft }
-            : { found: false },
-        ),
+        res.requestMethod === 'HEAD'
+          ? undefined
+          : JSON.stringify(
+              meta.aircraft
+                ? { found: true, aircraft: meta.aircraft }
+                : { found: false },
+            ),
       );
     } catch (e) {
       console.error('[adsb.fi hex]', e.message);

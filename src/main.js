@@ -347,6 +347,7 @@ async function boot() {
     fetch('/api/gpu-tier', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(5_000),
       body: JSON.stringify({
         tier: next,
         reason: kind,

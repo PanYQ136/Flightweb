@@ -54,11 +54,16 @@ export function createHistoryPanel({
     if (!id || busy) return;
     busy = true;
     state.textContent = '…';
-    const res = await history.load(id, Number(hours.value));
-    state.textContent = res.ok
-      ? t('{n} points', { n: res.count })
-      : t('History unavailable');
-    busy = false;
+    try {
+      const res = await history.load(id, Number(hours.value));
+      state.textContent = res?.ok
+        ? t('{n} points', { n: res.count })
+        : t('History unavailable');
+    } catch {
+      state.textContent = t('History unavailable');
+    } finally {
+      busy = false;
+    }
   };
   btn.addEventListener('click', onClick);
 

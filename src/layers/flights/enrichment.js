@@ -41,6 +41,16 @@ export function createEnrichment({
   function _enqueueEnrich(key, query, onData, priority = false, icao24 = null) {
     if (flightState.lifetime.signal.aborted) return;
     if (flightState.enrichment.suspended) return;
+    // Demo sources deliberately have no enrichment backend. Mark the key done
+    // rather than leaving a pending queue entry (which the detail card would
+    // render as a permanent “Loading…”).
+    if (flightState.store.feed?._source?.mode === 'demo') {
+      flightState.enrichment.seen.add(key);
+      flightState.enrichment.status.set(key, 'done');
+      if (icao24 === flightState.tracking?.icao)
+        _emitDetailEnrichment(icao24);
+      return;
+    }
     if (flightState.enrichment.seen.has(key)) {
       if (priority) _promoteEnrich(key);
       return;

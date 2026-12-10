@@ -27,6 +27,7 @@ export { LIVERY_MANIFEST };
 export const LIVERY_COLOR_BLEND_AMOUNT = 0.18;
 
 const MAX_CACHE = 512;
+const MAX_MISSING = 512;
 
 /** `${family}:${airline}` → url, plus a negative set so misses are not retried. */
 const urlCache = new Map();
@@ -103,6 +104,7 @@ export function liveryModelUrl(family, airlineIcao) {
   const list = manifestFor(family);
   if (!list || !list.includes(code)) {
     missing.add(key);
+    if (missing.size > MAX_MISSING) missing.delete(missing.keys().next().value);
     return null;
   }
   const url = `/models/liveries/${family}/${code}.glb`;

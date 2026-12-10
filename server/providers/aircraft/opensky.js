@@ -481,21 +481,23 @@ export async function getOpenSkyToken(options = {}) {
   const { clientId, clientSecret } = credentials;
 
   // Wrap the async token fetch in a shared promise stored in _openskyTokenPromise
+  const TOKEN_MAX_BYTES = 64 * 1024;
   _openskyTokenPromise = (async () => {
     try {
+      const signal = AbortSignal.timeout(OPENSKY_TOKEN_TIMEOUT_MS);
       const res = await fetch(
         'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token',
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          signal: AbortSignal.timeout(OPENSKY_TOKEN_TIMEOUT_MS),
+          signal,
           body: `grant_type=client_credentials&client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}`,
         },
       );
 
       let data = null;
       try {
-        data = await res.json();
+        data = await readResponseJsonCapped(res, TOKEN_MAX_BYTES, signal);
       } catch {
         data = null;
       }
@@ -736,6 +738,11 @@ async function fetchAdsbLolPointFallback(req, prefer = null) {
   }
 }
 
+function endBody(req, res, body) {
+  // HEAD must carry the same status/headers as GET but no response body.
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
+
 async function serveAdsbLolPointFallback(
   req,
   res,
@@ -757,7 +764,7 @@ async function serveAdsbLolPointFallback(
     'X-Flight-Coverage': `${ADSBLOL_POINT_RADIUS_NM}nm regional fallback`,
     'X-Flight-Count': String(fallback.count),
   });
-  res.end(fallback.body);
+  endBody(req, res, fallback.body);
   return true;
 }
 
@@ -802,6 +809,18 @@ export function openSkyProxy() {
         // This mount also matches its /track route, served by its own handler.
         if (new URL(req.url || '/', 'http://localhost').pathname !== '/')
           return next();
+        // HEAD is allowed (headers only); everything else is rejected before
+        // touching upstream or spending OpenSky credits.
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          req.resume?.();
+          res.writeHead(405, {
+            'content-type': 'text/plain; charset=utf-8',
+            allow: 'GET, HEAD',
+            'cache-control': 'no-store',
+          });
+          res.end('Method Not Allowed');
+          return;
+        }
         // A foreign web page must not be able to drive the victim's browser
         // into this proxy and spend the account's OpenSky credits. Same-origin
         // app requests, loopback tools and the realtime socket's internal
@@ -883,7 +902,7 @@ export function openSkyProxy() {
                 : undefined,
             }),
           );
-          res.end(cached.body);
+          endBody(req, res, cached.body);
           return;
         }
         // Cooling down with nothing cached (cold start into a rate limit):
@@ -912,7 +931,9 @@ export function openSkyProxy() {
               retryAfterSeconds: (_openskyCooldownUntil - now) / 1000,
             }),
           );
-          res.end(
+          endBody(
+            req,
+            res,
             JSON.stringify({
               error: 'OpenSky upstream unavailable; proxy cooling down.',
             }),
@@ -942,7 +963,9 @@ export function openSkyProxy() {
             'cache-control': 'no-store',
             'retry-after': '10',
           });
-          res.end(
+          endBody(
+            req,
+            res,
             JSON.stringify({
               error: 'OpenSky request rate limit exceeded; retry shortly.',
             }),
@@ -1085,7 +1108,7 @@ export function openSkyProxy() {
                 retryAfterSeconds: cooldownMs / 1000,
               }),
             );
-            res.end(lastGood.body);
+            endBody(req, res, lastGood.body);
             return;
           }
         }
@@ -1136,7 +1159,7 @@ export function openSkyProxy() {
             reason,
           }),
         );
-        res.end(body);
+        endBody(req, res, body);
       } catch (e) {
         console.error('[OpenSky Proxy]', e.message);
         const cachedOnError = _openskyCache.get(cacheKey);
@@ -1158,7 +1181,7 @@ export function openSkyProxy() {
               reason: cachedMeta.reason || 'cached_stale',
             }),
           );
-          res.end(cachedOnError.body);
+          endBody(req, res, cachedOnError.body);
           return;
         }
         const requestedMode = normalizeOpenSkyAuthMode(
@@ -1182,7 +1205,7 @@ export function openSkyProxy() {
             reason: 'proxy_error',
           }),
         );
-        res.end(JSON.stringify({ error: 'OpenSky proxy error' }));
+        endBody(req, res, JSON.stringify({ error: 'OpenSky proxy error' }));
       }
     });
   };

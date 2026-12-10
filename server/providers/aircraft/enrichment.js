@@ -459,6 +459,16 @@ export function adsbdbProxy() {
 
   const installMiddleware = (server) => {
     server.middlewares.use('/api/adsbdb', async (req, res) => {
+      res.requestMethod = req.method || 'GET';
+      if (res.requestMethod !== 'GET' && res.requestMethod !== 'HEAD') {
+        res.writeHead(405, {
+          Allow: 'GET, HEAD',
+          'Cache-Control': 'no-store',
+          'Content-Type': 'text/plain; charset=utf-8',
+        });
+        res.end('Method Not Allowed');
+        return;
+      }
       // Refuse cross-site browser requests before the limiter or the upstream
       // sees them: another page must not spend this proxy's quota or fill its
       // cache through the visitor's browser. Keyless route, so the reverse-proxy
@@ -471,7 +481,7 @@ export function adsbdbProxy() {
           'Content-Type': 'application/json',
           'Cache-Control': 'no-store',
         });
-        res.end(JSON.stringify(obj));
+        res.end(res.requestMethod === 'HEAD' ? undefined : JSON.stringify(obj));
       };
       // Parse and validate before the limiter: a malformed scan is free to
       // reject and must not spend the per-IP bucket genuine lookups need.
