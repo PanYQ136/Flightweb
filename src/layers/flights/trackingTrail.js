@@ -12,19 +12,23 @@ import { trailHeadStart } from '../../render/modelVisualAnchor.js';
 import {
   buildTrailBody,
   buildTrailHead,
+  headSamplingForDistance,
   normalizeTrailFix,
   normalizeTrailFixes,
   trailFixAtOrBefore,
   TRAIL_BODY_MAX_POINTS,
-  TRAIL_HEAD_MAX_POINTS,
 } from '../../render/trailPath.js';
 import { RENDER_DELAY_SEC, TRAIL_COLOR, TRAIL_MAX_POINTS } from './policy.js';
+
+const MIN_FIX_DISTANCE_SQ = 0.05 * 0.05;
 
 export function createTrackingTrail({ flightState, parts, services }) {
   const { create: createTrail } = services.trail;
   const { ensureGeoidReady, geoidHeight } = services.terrain.geoid;
   const { resolveGroundFloorCellsBounded, floorAltitudeM, cachedGroundFloor } =
     services.terrain.groundFloor;
+  /** Reusable Cartesian3 pool for the per-frame head CallbackProperty (zero GC). */
+  const headPool = [];
 
   /**
    * Append one real fix to the tracked aircraft's trail accumulation. The
@@ -38,10 +42,17 @@ export function createTrackingTrail({ flightState, parts, services }) {
     if (!normalized) return;
     const fixes = flightState.tracking.trailFixes;
     const last = fixes[fixes.length - 1];
-    if (last && normalized.timeSec <= last.timeSec) {
-      if (normalized.timeSec === last.timeSec)
-        fixes[fixes.length - 1] = normalized;
-      return;
+    if (last) {
+      if (normalized.timeSec <= last.timeSec) {
+        if (normalized.timeSec === last.timeSec)
+          fixes[fixes.length - 1] = normalized;
+        return;
+      }
+      if (
+        Cesium.Cartesian3.distanceSquared(last.position, normalized.position) <
+        MIN_FIX_DISTANCE_SQ
+      )
+        return;
     }
     fixes.push(normalized);
     if (fixes.length > TRAIL_MAX_POINTS) fixes.shift();
@@ -69,6 +80,7 @@ export function createTrackingTrail({ flightState, parts, services }) {
     if (!flightState.tracking.trail) return;
     const built = buildTrailBody(flightState.tracking.trailFixes, timeSec, {
       maxPoints: TRAIL_BODY_MAX_POINTS,
+      normalized: true,
     });
     flightState.tracking.trailBodyEndFix = built.endFix;
     flightState.tracking.trailBodyEndTimeSec = built.endFix
@@ -134,18 +146,19 @@ export function createTrackingTrail({ flightState, parts, services }) {
       -RENDER_DELAY_SEC,
       flightState._scratchWarmupTime,
     );
+    const seeded = [];
     for (const fix of history) {
       if (Cesium.JulianDate.lessThanOrEquals(fix.time, seedRenderTime)) {
-        const normalized = normalizeTrailFix({
+        seeded.push({
           timeSec: Cesium.JulianDate.toDate(fix.time).getTime() / 1000,
           position: fix.position,
           trackDeg: fix.track,
           speedMps: fix.velocity,
           verticalRateMps: null,
         });
-        if (normalized) flightState.tracking.trailFixes.push(normalized);
       }
     }
+    flightState.tracking.trailFixes = normalizeTrailFixes(seeded);
     if (!flightState.tracking.trail && flightState._viewer) {
       flightState.tracking.trail = createTrail(flightState._viewer, {
         color: TRAIL_COLOR,
@@ -192,11 +205,19 @@ export function createTrackingTrail({ flightState, parts, services }) {
             if (!from) return [];
             const courseDeg =
               parts.motion._trackedDisplayCourse?.() ?? endFix.trackDeg;
+            const camPos = flightState._viewer?.camera?.positionWC;
+            const cameraDistanceM = camPos
+              ? Cesium.Cartesian3.distance(camPos, head)
+              : null;
+            const { spacingM, maxPoints } =
+              headSamplingForDistance(cameraDistanceM);
             return buildTrailHead(from, head, {
               startTrackDeg: endFix.trackDeg,
               endTrackDeg: courseDeg,
               verticalRateMps: endFix.verticalRateMps,
-              maxPoints: TRAIL_HEAD_MAX_POINTS,
+              spacingM,
+              maxPoints,
+              out: headPool,
             });
           }, false),
           width: 2.5,
@@ -205,7 +226,7 @@ export function createTrackingTrail({ flightState, parts, services }) {
           // when occluded so depth still reads).
           depthFailMaterial:
             Cesium.Color.fromCssColorString(TRAIL_COLOR).withAlpha(0.45),
-          arcType: Cesium.ArcType.GEODESIC, // round 8: consistent with the trail body (no chords)
+          arcType: Cesium.ArcType.NONE,
         },
       });
     }
@@ -357,6 +378,7 @@ export function createTrackingTrail({ flightState, parts, services }) {
     flightState.tracking.trailBodyEndFix = null;
     flightState.tracking.trailBodyEndTimeSec = null;
     flightState.tracking.trailBodyDirty = false;
+    headPool.length = 0;
     if (flightState.tracking.trailPreRenderRemove) {
       try {
         flightState.tracking.trailPreRenderRemove();

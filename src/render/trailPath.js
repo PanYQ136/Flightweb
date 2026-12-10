@@ -24,17 +24,33 @@ import * as Cesium from 'cesium';
 
 const DEG = Math.PI / 180;
 
-/** Maximum rendered body points for one trail (spacing tiers normally stay far below). */
-export const TRAIL_BODY_MAX_POINTS = 3000;
-/** Maximum samples in the dynamic head curve (50 m spacing up to ~9.5 km). */
-export const TRAIL_HEAD_MAX_POINTS = 192;
+/** Maximum rendered body points for one trail (tiered spacing normally stays below). */
+export const TRAIL_BODY_MAX_POINTS = 1200;
+/** Maximum samples in the dynamic head curve. */
+export const TRAIL_HEAD_MAX_POINTS = 128;
 /** Visible body history: only the last 10 minutes of real fixes. */
 export const TRAIL_WINDOW_SEC = 600;
 
 const MIN_FIX_DISTANCE_M = 0.05;
 const MIN_SEGMENT_DISTANCE_M = 0.5;
 const MAX_STEPS_PER_SEGMENT = 240;
-const HEAD_SPACING_M = 50;
+const HEAD_SPACING_M = 25;
+const HEAD_CLUSTER_POWER = 1.5;
+/** Segments longer than this apply ellipsoidal height correction so ArcType.NONE never chords through the globe. */
+const LONG_LEG_ELLIPSOID_M = 5000;
+/** Max chord length for long segments under ArcType.NONE (2 km -> <8 cm Earth curvature sagitta). */
+const MAX_NONE_CHORD_M = 2000;
+
+// Module-level scratch objects for synchronous _segmentSamples (avoids per-segment / per-frame GC).
+const _scratchFrame = new Cesium.Matrix4();
+const _scratchInv = new Cesium.Matrix4();
+const _scratchLocalB = new Cesium.Cartesian3();
+const _scratchM0 = new Cesium.Cartesian3();
+const _scratchM1 = new Cesium.Cartesian3();
+const _scratchLocal = new Cesium.Cartesian3();
+const _scratchCartoA = new Cesium.Cartographic();
+const _scratchCartoB = new Cesium.Cartographic();
+const _scratchCartoP = new Cesium.Cartographic();
 
 /**
  * @typedef {object} TrailFix
@@ -44,6 +60,21 @@ const HEAD_SPACING_M = 50;
  * @property {number|null} speedMps Reported ground speed.
  * @property {number|null} verticalRateMps Reported vertical rate.
  */
+
+/**
+ * Choose dynamic head sampling parameters from camera-to-aircraft distance.
+ * @param {number|null|undefined} cameraDistanceM
+ * @returns {{spacingM: number, maxPoints: number}}
+ */
+export function headSamplingForDistance(cameraDistanceM) {
+  if (!Number.isFinite(cameraDistanceM) || cameraDistanceM < 0) {
+    return { spacingM: HEAD_SPACING_M, maxPoints: TRAIL_HEAD_MAX_POINTS };
+  }
+  if (cameraDistanceM <= 2_500) return { spacingM: 12, maxPoints: 128 };
+  if (cameraDistanceM <= 20_000) return { spacingM: 25, maxPoints: 96 };
+  if (cameraDistanceM <= 150_000) return { spacingM: 75, maxPoints: 48 };
+  return { spacingM: 220, maxPoints: 24 };
+}
 
 /**
  * Normalize one fix into the renderer's owned shape. Returns null for a fix
@@ -137,17 +168,20 @@ export function trailFixAtOrBefore(fixes, timeSec) {
  * clock and to the last TRAIL_WINDOW_SEC. The returned endFix is the anchor the
  * dynamic head starts from.
  *
- * A whole-flight /tracks backfill can span hours; painting all of it at a 40 m
+ * A whole-flight /tracks backfill can span hours; painting all of it at a 20 m
  * near-field spacing overflows the point budget and decimation then leaves
  * kilometre-long chords. The delivered trail is the recent window only.
  *
  * @param {Array<object>|TrailFix[]} fixes
  * @param {number} displayTimeSec Delayed display time (epoch seconds).
- * @param {{maxPoints?: number, windowSec?: number}} [options]
+ * @param {{maxPoints?: number, windowSec?: number, normalized?: boolean}} [options]
  * @returns {{positions: Cesium.Cartesian3[], endFix: TrailFix|null, endIndex: number}}
  */
 export function buildTrailBody(fixes, displayTimeSec, options = {}) {
-  const ordered = normalizeTrailFixes(fixes);
+  const ordered =
+    options.normalized && Array.isArray(fixes)
+      ? fixes
+      : normalizeTrailFixes(fixes);
   const endIndex = _indexAtOrBefore(ordered, displayTimeSec);
   if (endIndex < 0) return { positions: [], endFix: null, endIndex: -1 };
   const windowSec = Number.isFinite(options.windowSec)
@@ -185,22 +219,28 @@ export function buildTrailBody(fixes, displayTimeSec, options = {}) {
  * @param {Cesium.Cartesian3} endPosition
  * @param {{startTrackDeg?: number|null, endTrackDeg?: number|null,
  *   speedMps?: number|null, verticalRateMps?: number|null,
- *   spacingM?: number, maxPoints?: number}} [options]
+ *   spacingM?: number, maxPoints?: number, cameraDistanceM?: number|null,
+ *   clusterPower?: number, out?: Cesium.Cartesian3[]}} [options]
  * @returns {Cesium.Cartesian3[]}
  */
 export function buildTrailHead(startPosition, endPosition, options = {}) {
   if (!startPosition || !endPosition) return [];
   const chord = Cesium.Cartesian3.distance(startPosition, endPosition);
   if (!(chord >= MIN_SEGMENT_DISTANCE_M)) return [];
+  const adaptive = headSamplingForDistance(options.cameraDistanceM);
   const maxPoints = Math.max(
     2,
     Math.min(
       TRAIL_HEAD_MAX_POINTS,
-      Math.floor(options.maxPoints ?? TRAIL_HEAD_MAX_POINTS),
+      Math.floor(options.maxPoints ?? adaptive.maxPoints),
     ),
   );
-  const spacing = Math.max(10, options.spacingM ?? HEAD_SPACING_M);
+  const spacing = Math.max(10, options.spacingM ?? adaptive.spacingM);
   const steps = _clamp(Math.ceil(chord / spacing), 4, maxPoints - 1);
+  const clusterPower =
+    Number.isFinite(options.clusterPower) && options.clusterPower >= 1
+      ? options.clusterPower
+      : HEAD_CLUSTER_POWER;
   const speed =
     Number.isFinite(options.speedMps) && options.speedMps >= 0
       ? options.speedMps
@@ -225,7 +265,7 @@ export function buildTrailHead(startPosition, endPosition, options = {}) {
     speedMps: speed,
     verticalRateMps: a.verticalRateMps,
   };
-  return _segmentSamples(a, b, steps);
+  return _segmentSamples(a, b, steps, clusterPower, options.out ?? null);
 }
 
 /** Binary search, no sorting. */
@@ -275,34 +315,47 @@ function _smoothFixPath(fixes, maxPoints) {
 }
 
 function _spacingForDistanceFromHead(distanceM) {
-  if (distanceM <= 5_000) return 40;
-  if (distanceM <= 30_000) return 120;
-  return 200;
+  if (distanceM <= 3_000) return 20;
+  if (distanceM <= 15_000) return 60;
+  if (distanceM <= 50_000) return 150;
+  return 300;
 }
 
 /**
  * Sample one cubic-Hermite segment in the ENU frame of its first endpoint.
- * Using ENU avoids ECEF chord/altitude coupling over long legs; the frame
- * rotation over one poll interval is negligible.
+ * Short legs (<= 5 km) stay pure ENU; long/backfill legs apply ellipsoidal
+ * altitude correction and enforce <= 2 km chords so ArcType.NONE never
+ * tunnels through the globe.
  */
-function _segmentSamples(a, b, steps) {
+function _segmentSamples(a, b, steps, clusterPower = 1, outPool = null) {
   const chord = Cesium.Cartesian3.distance(a.position, b.position);
-  if (!(chord >= MIN_SEGMENT_DISTANCE_M))
+  if (!(chord >= MIN_SEGMENT_DISTANCE_M)) {
+    if (outPool) {
+      outPool[0] = Cesium.Cartesian3.clone(a.position, outPool[0]);
+      outPool.length = 1;
+      return outPool;
+    }
     return [Cesium.Cartesian3.clone(a.position)];
+  }
+
+  const isLongLeg = chord > LONG_LEG_ELLIPSOID_M;
+  const effectiveSteps = isLongLeg
+    ? Math.max(
+        steps,
+        Math.min(MAX_STEPS_PER_SEGMENT, Math.ceil(chord / MAX_NONE_CHORD_M)),
+      )
+    : steps;
 
   const frame = Cesium.Transforms.eastNorthUpToFixedFrame(
     a.position,
     Cesium.Ellipsoid.WGS84,
-    new Cesium.Matrix4(),
+    _scratchFrame,
   );
-  const inverse = Cesium.Matrix4.inverseTransformation(
-    frame,
-    new Cesium.Matrix4(),
-  );
+  const inverse = Cesium.Matrix4.inverseTransformation(frame, _scratchInv);
   const localB = Cesium.Matrix4.multiplyByPoint(
     inverse,
     b.position,
-    new Cesium.Cartesian3(),
+    _scratchLocalB,
   );
   const dt = Math.max(1e-6, b.timeSec - a.timeSec);
   const chordCourseDeg = Math.atan2(localB.x, localB.y) / DEG;
@@ -312,42 +365,80 @@ function _segmentSamples(a, b, steps) {
   const speedB = Number.isFinite(b.speedMps) ? b.speedMps : chord / dt;
   const horizontalA = _clamp(speedA * dt, chord * 0.1, chord * 0.9);
   const horizontalB = _clamp(speedB * dt, chord * 0.1, chord * 0.9);
-  const m0 = new Cesium.Cartesian3(
-    Math.sin(trackA * DEG) * horizontalA,
-    Math.cos(trackA * DEG) * horizontalA,
-    _verticalTangent(a, localB.z, dt),
-  );
-  const m1 = new Cesium.Cartesian3(
-    Math.sin(trackB * DEG) * horizontalB,
-    Math.cos(trackB * DEG) * horizontalB,
-    _verticalTangent(b, localB.z, dt),
-  );
 
-  const out = [];
-  for (let i = 0; i <= steps; i++) {
+  let cartoA = null;
+  let dh = 0;
+  let vz0 = 0;
+  let vz1 = 0;
+  if (isLongLeg) {
+    cartoA = Cesium.Ellipsoid.WGS84.cartesianToCartographic(
+      a.position,
+      _scratchCartoA,
+    );
+    const cartoB = Cesium.Ellipsoid.WGS84.cartesianToCartographic(
+      b.position,
+      _scratchCartoB,
+    );
+    dh = cartoB.height - cartoA.height;
+    vz0 = _verticalTangent(a, dh, dt);
+    vz1 = _verticalTangent(b, dh, dt);
+  }
+
+  _scratchM0.x = Math.sin(trackA * DEG) * horizontalA;
+  _scratchM0.y = Math.cos(trackA * DEG) * horizontalA;
+  _scratchM0.z = _verticalTangent(a, localB.z, dt);
+  _scratchM1.x = Math.sin(trackB * DEG) * horizontalB;
+  _scratchM1.y = Math.cos(trackB * DEG) * horizontalB;
+  _scratchM1.z = _verticalTangent(b, localB.z, dt);
+
+  const count = effectiveSteps + 1;
+  const out = outPool || new Array(count);
+  for (let i = 0; i <= effectiveSteps; i++) {
     if (i === 0) {
-      out.push(Cesium.Cartesian3.clone(a.position));
+      out[0] = Cesium.Cartesian3.clone(
+        a.position,
+        outPool ? out[0] : undefined,
+      );
       continue;
     }
-    if (i === steps) {
-      out.push(Cesium.Cartesian3.clone(b.position));
+    if (i === effectiveSteps) {
+      out[i] = Cesium.Cartesian3.clone(
+        b.position,
+        outPool ? out[i] : undefined,
+      );
       continue;
     }
-    const t = i / steps;
+    const rawT = i / effectiveSteps;
+    const t = clusterPower > 1 ? 1 - Math.pow(1 - rawT, clusterPower) : rawT;
     const t2 = t * t;
     const t3 = t2 * t;
     const h10 = t3 - 2 * t2 + t;
     const h01 = -2 * t3 + 3 * t2;
     const h11 = t3 - t2;
-    const local = new Cesium.Cartesian3(
-      h10 * m0.x + h01 * localB.x + h11 * m1.x,
-      h10 * m0.y + h01 * localB.y + h11 * m1.y,
-      h10 * m0.z + h01 * localB.z + h11 * m1.z,
-    );
-    out.push(
-      Cesium.Matrix4.multiplyByPoint(frame, local, new Cesium.Cartesian3()),
-    );
+    _scratchLocal.x = h10 * _scratchM0.x + h01 * localB.x + h11 * _scratchM1.x;
+    _scratchLocal.y = h10 * _scratchM0.y + h01 * localB.y + h11 * _scratchM1.y;
+    _scratchLocal.z = h10 * _scratchM0.z + h01 * localB.z + h11 * _scratchM1.z;
+    const target = outPool
+      ? (out[i] ??= new Cesium.Cartesian3())
+      : new Cesium.Cartesian3();
+    Cesium.Matrix4.multiplyByPoint(frame, _scratchLocal, target);
+    if (isLongLeg) {
+      const cartoP = Cesium.Ellipsoid.WGS84.cartesianToCartographic(
+        target,
+        _scratchCartoP,
+      );
+      const h = cartoA.height + h10 * vz0 + h01 * dh + h11 * vz1;
+      Cesium.Cartesian3.fromRadians(
+        cartoP.longitude,
+        cartoP.latitude,
+        h,
+        Cesium.Ellipsoid.WGS84,
+        target,
+      );
+    }
+    out[i] = target;
   }
+  if (outPool) out.length = count;
   return out;
 }
 

@@ -69,21 +69,20 @@ export function createTrail(viewer, { color, width = 2.5 }) {
       id: `gev-trail:${++_trailSeq}`,
       show: visible,
       polyline: {
-        // CallbackProperty so a positions swap never rebuilds the entity —
-        // Cesium re-reads on change; `false` marks it non-constant.
-        positions: new Cesium.CallbackProperty(() => current, false),
+        // Static positions: the body only changes when a delayed fix is
+        // promoted (poll cadence), so let Cesium batch it instead of rebuilding
+        // a 1k-point Primitive every frame via DynamicGeometryUpdater.
+        positions: current,
         width,
         material: baseColor.withAlpha(TRAIL_ALPHA),
         // The owner-locked rule (round 6): a segment below the photoreal
         // mesh renders dimmed — it must never disappear into the ground.
         depthFailMaterial: baseColor.withAlpha(TRAIL_OCCLUDED_ALPHA),
-        // Round 8 (owner: UAL1104's Pacific trail "cutting through the
-        // globe"): NONE draws straight 3D chords between waypoints — over a
-        // sparse trans-oceanic trace a single segment spans hundreds of km
-        // and tunnels through the planet. GEODESIC subdivides each segment
-        // along the curved surface (heights interpolated), so long legs hug
-        // the globe instead of chording through it.
-        arcType: Cesium.ArcType.GEODESIC,
+        // trailPath already densifies near-field curves (20-150 m) and clamps
+        // long/backfill legs to <= 2 km with ellipsoidal height correction.
+        // Using NONE avoids per-frame GEODESIC subdivision + depthFail rebuild
+        // spikes on dynamic CallbackProperty polylines while preventing globe tunneling.
+        arcType: Cesium.ArcType.NONE,
       },
     });
   }
@@ -111,6 +110,9 @@ export function createTrail(viewer, { color, width = 2.5 }) {
       }
       current = positions.length >= 2 ? positions : [];
       ensureEntity();
+      // Direct array assignment becomes a ConstantProperty: the geometry
+      // rebuild happens only on this call, never once per frame.
+      if (entity) entity.polyline.positions = current;
     },
 
     /** Temporarily hide/show the trail without discarding accumulated history. */
@@ -122,6 +124,9 @@ export function createTrail(viewer, { color, width = 2.5 }) {
     /** Empty the trail without removing the entity (cheap re-arm). */
     clear() {
       current = [];
+      // Static positions do not follow the callback anymore; clear the entity's
+      // geometry too, or a stopped track would leave its last body on screen.
+      if (entity) entity.polyline.positions = current;
     },
 
     /** Remove the trail entity permanently (layer disable/teardown). */
