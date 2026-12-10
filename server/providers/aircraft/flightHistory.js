@@ -133,12 +133,21 @@ export function openSkyHistoryProxies({
     if (!b) return a;
     if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b]);
     const controller = new AbortController();
-    const forward = (src) => () => controller.abort(src.reason);
-    if (a.aborted) controller.abort(a.reason);
-    else if (b.aborted) controller.abort(b.reason);
-    else {
-      a.addEventListener('abort', forward(a), { once: true });
-      b.addEventListener('abort', forward(b), { once: true });
+    if (a.aborted) {
+      controller.abort(a.reason);
+    } else if (b.aborted) {
+      controller.abort(b.reason);
+    } else {
+      const onA = () => {
+        b.removeEventListener('abort', onB);
+        controller.abort(a.reason);
+      };
+      const onB = () => {
+        a.removeEventListener('abort', onA);
+        controller.abort(b.reason);
+      };
+      a.addEventListener('abort', onA, { once: true });
+      b.addEventListener('abort', onB, { once: true });
     }
     return controller.signal;
   }
@@ -336,7 +345,13 @@ export function openSkyHistoryProxies({
           .trim()
           .toLowerCase();
         if (!/^[0-9a-f]{6}$/.test(icao24)) {
-          send(res, 400, { error: 'icao24 must be a 6-char hex string' });
+          send(
+            res,
+            400,
+            { error: 'icao24 must be a 6-char hex string' },
+            {},
+            req.method === 'HEAD',
+          );
           return;
         }
         const window = parseWindow(url);
@@ -357,10 +372,16 @@ export function openSkyHistoryProxies({
           }),
         });
       } catch (error) {
-        send(res, 502, {
-          error: 'OpenSky history proxy failed',
-          detail: String(error?.message || error),
-        });
+        send(
+          res,
+          502,
+          {
+            error: 'OpenSky history proxy failed',
+            detail: String(error?.message || error),
+          },
+          {},
+          req.method === 'HEAD',
+        );
       }
     });
 
@@ -371,14 +392,26 @@ export function openSkyHistoryProxies({
           .trim()
           .toUpperCase();
         if (!/^[A-Z0-9]{4}$/.test(icao)) {
-          send(res, 400, { error: 'icao must be a 4-char airport code' });
+          send(
+            res,
+            400,
+            { error: 'icao must be a 4-char airport code' },
+            {},
+            req.method === 'HEAD',
+          );
           return;
         }
         const kind = String(url.searchParams.get('kind') || 'arrival')
           .trim()
           .toLowerCase();
         if (kind !== 'arrival' && kind !== 'departure') {
-          send(res, 400, { error: 'kind must be arrival or departure' });
+          send(
+            res,
+            400,
+            { error: 'kind must be arrival or departure' },
+            {},
+            req.method === 'HEAD',
+          );
           return;
         }
         const window = parseWindow(url);
@@ -400,10 +433,16 @@ export function openSkyHistoryProxies({
           }),
         });
       } catch (error) {
-        send(res, 502, {
-          error: 'OpenSky airport history proxy failed',
-          detail: String(error?.message || error),
-        });
+        send(
+          res,
+          502,
+          {
+            error: 'OpenSky airport history proxy failed',
+            detail: String(error?.message || error),
+          },
+          {},
+          req.method === 'HEAD',
+        );
       }
     });
   }

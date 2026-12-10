@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import { trackBackfillProxies } from '../server/providers/aircraft/tracks.js';
 import { adsbFiProxy } from '../server/providers/aircraft/adsbfi.js';
 import { trackHistoryProxy } from '../server/providers/aircraft/history.js';
+import { openSkyHistoryProxies } from '../server/providers/aircraft/flightHistory.js';
 import { metarProxy } from '../server/providers/weather/metar.js';
 import { tafProxy } from '../server/providers/weather/taf.js';
 import { openMeteoProxy } from '../server/providers/weather/openMeteo.js';
@@ -193,6 +194,7 @@ test('3. HEAD requests omit response bodies on previously missed routes', async 
   });
   fi.configureServer(server);
   trackHistoryProxy().configureServer(server);
+  openSkyHistoryProxies().configureServer(server);
   metarProxy().configureServer(server);
   tafProxy().configureServer(server);
   openMeteoProxy().configureServer(server);
@@ -219,6 +221,38 @@ test('3. HEAD requests omit response bodies on previously missed routes', async 
   );
   assert.equal(histRes.statusCode, 400);
   assert.equal(histRes.body, null);
+
+  for (const [path, url] of [
+    ['/api/flights/history', '/?icao24=bad'],
+    ['/api/airport/flights', '/?icao=bad'],
+    ['/api/airport/flights', '/?icao=KJFK&kind=bad'],
+  ]) {
+    const res = makeMockRes();
+    await server.get(path)(
+      { method: 'HEAD', url, headers: { host: 'localhost:4325' } },
+      res,
+    );
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body, null);
+  }
+
+  const historyFailServer = makeFakeServer();
+  openSkyHistoryProxies({
+    tokenProvider: async () => {
+      throw new Error('token down');
+    },
+  }).configureServer(historyFailServer);
+  const historyFailRes = makeMockRes();
+  await historyFailServer.get('/api/flights/history')(
+    {
+      method: 'HEAD',
+      url: '/?icao24=abc123',
+      headers: { host: 'localhost:4325' },
+    },
+    historyFailRes,
+  );
+  assert.equal(historyFailRes.statusCode, 502);
+  assert.equal(historyFailRes.body, null);
 
   for (const [path, url] of [
     ['/api/metar', '/?icao=BAD'],
@@ -314,6 +348,33 @@ test('4. tracks.js combineSignals fallback cleans up sibling listener without Ab
       res,
     );
     assert.equal(res.statusCode, 200);
+  } finally {
+    AbortSignal.any = origAny;
+  }
+});
+
+test('6. flightHistory combineSignals fallback still serves without AbortSignal.any', async () => {
+  resetSourceHealth();
+  const origAny = AbortSignal.any;
+  AbortSignal.any = undefined;
+  try {
+    const server = makeFakeServer();
+    openSkyHistoryProxies({
+      tokenProvider: async () => 'tok',
+      fetchImpl: async () =>
+        new globalThis.Response(JSON.stringify([]), { status: 200 }),
+    }).configureServer(server);
+    const res = makeMockRes();
+    await server.get('/api/flights/history')(
+      {
+        method: 'GET',
+        url: '/?icao24=abc123&days=1',
+        headers: { host: 'localhost:4325' },
+      },
+      res,
+    );
+    assert.equal(res.statusCode, 200);
+    assert.ok(res.body.includes('"icao24":"abc123"'));
   } finally {
     AbortSignal.any = origAny;
   }

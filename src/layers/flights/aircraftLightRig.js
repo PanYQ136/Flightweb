@@ -349,11 +349,16 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
   }
 
   function destroy() {
+    // scene/viewer 先销毁时，PrimitiveCollection 可能已连带销毁 lights；
+    // 此时不能再触碰 lights.remove()/destroy()，否则触发 Cesium 双销毁。
+    if (scene.isDestroyed() || lights.isDestroyed()) {
+      rigs.clear();
+      return;
+    }
     for (const rig of rigs.values()) {
       for (const point of rig.points) lights.remove(point);
     }
     rigs.clear();
-    if (scene.isDestroyed() || lights.isDestroyed()) return;
     // PrimitiveCollection.remove() 默认 destroyPrimitives=true，会顺带
     // 销毁 lights；再显式 destroy 会触发 Cesium throwOnDestroyed。
     if (scene.primitives.contains(lights)) scene.primitives.remove(lights);
