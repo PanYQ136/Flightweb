@@ -1081,7 +1081,7 @@ export function createRendering({
    * 只有相机高于 3,000 km 时启用；500ms 重建一次，避免每帧 7k 次投影。
    * 聚合是纯展示层：不修改 records、不参与选中/详情，近景自动恢复单机。
    */
-  function _rebuildFleetClusters(nowMs, scene, camera, occluder) {
+  function _rebuildFleetClusters(nowMs, scene, camera, occluder, renderTime) {
     const coll = flightState.fleetView.clusterCollection;
     if (!coll) return;
     const heightM = camera.positionCartographic?.height;
@@ -1100,6 +1100,18 @@ export function createRendering({
     for (const [icao24, bb] of flightState.fleetView.billboards) {
       if (icao24 === flightState.tracking.icao) continue;
       if (_modelOwnsVisual(icao24)) continue;
+      // Members are skipped by the 12 Hz per-contact pass while clustered, so
+      // this 500 ms rebuild is their position-refresh point. Dead-reckon once
+      // per rebuild (2 Hz) instead of every tick; at global range the movement
+      // is sub-pixel between rebuilds, and the cluster centres stay current.
+      const dr = parts.motion._deadReckon(
+        icao24,
+        flightState._scratchFleetPos,
+        renderTime,
+      );
+      if (dr && Cesium.Cartesian3.distanceSquared(dr, bb.position) > 1.0) {
+        bb.position = dr;
+      }
       const visiblePoint =
         flightState.fleetView.cullPositions.get(icao24) || bb.position;
       if (!occluder.isPointVisible(visiblePoint)) continue;
@@ -1310,6 +1322,17 @@ export function createRendering({
     for (const [icao24, bb] of flightState.fleetView.billboards) {
       if (icao24 === flightState.tracking.icao) continue; // tracked entity owns its own motion
 
+      // P1-1：被远视角聚合收编的成员由 cluster billboard 代表，逐机图标已
+      // 隐藏。继续每 tick 对它做 dead-reckon / 投影 / 颜色写入只会让整个
+      // BillboardCollection 的顶点缓冲反复变脏，却没有任何可见结果；位置
+      // 留到下一次 500ms 聚合重建时再采样即可（高空 500ms 位移为亚像素）。
+      // 仅有 3D 模型接管的成员需要继续走完整路径，避免模型/图标交接空窗。
+      const clustered = flightState.fleetView.clusterMembers.has(icao24);
+      if (clustered && !flightState.fleetView.models.has(icao24)) {
+        if (bb.show) bb.show = false;
+        continue;
+      }
+
       const info = flightState.store.records.data.get(icao24);
 
       const dr = parts.motion._deadReckon(
@@ -1354,7 +1377,6 @@ export function createRendering({
       // R10：3D 已接管视觉时 billboard 必须保持隐藏——cull 写点不得把已交接
       // 的图标重新 show（否则 2D+3D 双影）。未接管时仍由地平线可见性 governing。
       // P1-1：被远视角聚合收编的机也必须保持隐藏，由 cluster billboard 代表。
-      const clustered = flightState.fleetView.clusterMembers.has(icao24);
       if (_modelOwnsVisual(icao24)) {
         if (bb.show) bb.show = false;
       } else {
@@ -1522,7 +1544,7 @@ export function createRendering({
       }
     }
 
-    _rebuildFleetClusters(nowMs, scene, camera, occluder);
+    _rebuildFleetClusters(nowMs, scene, camera, occluder, renderTime);
     _syncAircraftLights();
   }
   return {
