@@ -319,7 +319,7 @@ export async function runSourceChain({
 export const SOURCE_CHAINS = Object.freeze({
   states: ['opensky', 'adsblol', 'adsbfi'],
   track: ['opensky', 'opensky-cache', 'local-sqlite'],
-  route: ['adsbdb', 'hexdb'],
+  route: ['adsbdb', 'hexdb', 'airlabs', 'aviationstack', 'flightinfo'],
   aircraft: ['adsbdb', 'hexdb', 'adsbfi'],
   'flight-history': ['opensky'],
   'airport-history': ['opensky'],

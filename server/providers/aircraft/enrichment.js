@@ -8,6 +8,7 @@ import { reportSourceResult } from '../common/source-chain.js';
 import { ADSBDB_TIMEOUT_MS, HEXDB_TIMEOUT_MS } from '../common/timeouts.js';
 import { airlineFromCallsign } from '../../../src/domain/airlineRegistry.js';
 import { normalizeAdsbFiAircraft } from './adsbfi.js';
+import { createFlightInfoLookup } from './flightInfo.js';
 
 /** Route and aircraft lookups are a few hundred bytes; 1 MiB is a hard bound. */
 const ADSBDB_MAX_RESPONSE_BYTES = 1024 * 1024;
@@ -58,6 +59,10 @@ export function adsbdbProxy() {
     max: RATE_PER_MIN,
     globalMax: RATE_PER_MIN * 3,
   });
+  // AirLabs / AviationStack are optional, key-backed route fallbacks. The
+  // function proxy keeps both keys in the Tiana vault; local env only carries
+  // the function URL and its access tokens. Disabled → zero network work.
+  const externalRoute = createFlightInfoLookup();
 
   function loadOnce() {
     if (!loadPromise) {
@@ -93,7 +98,8 @@ export function adsbdbProxy() {
   // 24h 负缓存会让复用后的真实查询在一天内持续 found:false。
   const NEG_TTL_MS = 10 * 60 * 1000;
   const fresh = (e) =>
-    e && Date.now() - e.at < (e.data == null ? NEG_TTL_MS : TTL_MS);
+    e &&
+    Date.now() - e.at < (e.data == null ? NEG_TTL_MS : (e.ttlMs ?? TTL_MS));
 
   /**
    * Recency stamp for eviction. `at` is the TTL clock and must never move on a
@@ -442,13 +448,39 @@ export function adsbdbProxy() {
             const fallback = await lookupFallback(kind, lookupKeys);
             if (fallback.data) {
               const at = Date.now();
-              store[key] = { at, used: at, data: fallback.data };
+              store[key] = {
+                at,
+                used: at,
+                data: fallback.data,
+                ttlMs: fallback.data.ttlMs ?? TTL_MS,
+              };
               dirty = true;
               trimStore(store);
               return fallback.data;
             }
 
-            if (!networkFailed && !fallback.networkFailed) {
+            // Last resort for routes: AirLabs → AviationStack through the
+            // Tiana function. These carry real schedule/actual times, so they
+            // get a 5-minute TTL instead of the keyless sources' 24 hours.
+            let externalFailed = false;
+            if (kind === 'route') {
+              const external = await externalRoute.lookup(lookupKeys[0]);
+              externalFailed = external.networkFailed;
+              if (external.data) {
+                const at = Date.now();
+                store[key] = {
+                  at,
+                  used: at,
+                  data: external.data,
+                  ttlMs: external.data.ttlMs ?? TTL_MS,
+                };
+                dirty = true;
+                trimStore(store);
+                return external.data;
+              }
+            }
+
+            if (!networkFailed && !fallback.networkFailed && !externalFailed) {
               const at = Date.now();
               store[key] = { at, used: at, data: null }; // known-missing
               dirty = true;

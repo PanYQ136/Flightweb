@@ -157,10 +157,11 @@ export function flightDetailModel(d) {
         airportOpenInfo(iata) ||
         airportOpenInfo(icao) ||
         airportOpenInfo(a?.code),
-      // 源（adsbdb flightroute）不提供计划/实际/预计时刻 → null，UI 标"源未提供"。
-      sched: null,
-      actual: null,
-      estimated: null,
+      // AirLabs / AviationStack 代理可提供计划/实际/预计时刻；adsbdb/HexDB
+      // 不提供时保持 null，UI 明确标注“源未提供”，不把估算冒充计划时刻。
+      sched: clean(a?.sched) || null,
+      actual: clean(a?.actual) || null,
+      estimated: clean(a?.estimated) || null,
     };
   };
   return {
