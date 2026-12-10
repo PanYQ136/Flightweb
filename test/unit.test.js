@@ -32,7 +32,9 @@ import {
 import { trackedLabelModelFromText } from '../src/view/trackedReadout.js';
 import {
   attitudeLimits,
+  sampleHistoryAttitude,
   smoothAttitude,
+  stepAttitude,
   targetAttitude,
 } from '../src/domain/attitude.js';
 import { createQueries } from '../src/layers/flights/queries.js';
@@ -1081,6 +1083,45 @@ test('attitude: smoothing converges without per-frame track differencing', () =>
 
   const settled = smoothAttitude({ pitchDeg: 0, rollDeg: 0 }, target, 3);
   assert.ok(settled.pitchDeg > 9.8 && settled.rollDeg > 19.6);
+});
+
+test('attitude: history interpolation removes the poll-interval step', () => {
+  const history = [
+    { epochMs: 0, velocity: 100, track: 0, verticalRate: 0 },
+    { epochMs: 30_000, velocity: 100, track: 30, verticalRate: 15 },
+    { epochMs: 60_000, velocity: 100, track: 60, verticalRate: 15 },
+  ];
+  const meta = {
+    onGround: false,
+    klass: 'light',
+    velocity: 100,
+    verticalRate: 15,
+    turnRateDps: 0,
+  };
+
+  const climb = sampleHistoryAttitude(history, 15_000, meta);
+  assert.ok(climb.pitchDeg > 4.2 && climb.pitchDeg < 4.4, 'halfway pitch');
+  assert.ok(climb.rollDeg > 9.9 && climb.rollDeg < 10.3, 'local turn bank');
+
+  const cruise = sampleHistoryAttitude(history, 45_000, meta);
+  assert.ok(cruise.pitchDeg > 8.4 && cruise.pitchDeg < 8.7, 'halfway climb');
+  assert.ok(cruise.rollDeg > 9.9 && cruise.rollDeg < 10.3, 'bank holds');
+
+  assert.deepEqual(
+    sampleHistoryAttitude([], 15_000, meta),
+    targetAttitude(meta),
+    'without a bracket the legacy target is the fallback',
+  );
+});
+
+test('attitude: follow step honors pitch and roll slew limits', () => {
+  const pose = stepAttitude(
+    { pitchDeg: 0, rollDeg: 0 },
+    { pitchDeg: 10, rollDeg: 20 },
+    0.1,
+  );
+  assert.ok(Math.abs(pose.pitchDeg - 0.6) < 1e-9, 'pitch capped at 6 deg/s');
+  assert.ok(Math.abs(pose.rollDeg - 1.2) < 1e-9, 'roll capped at 12 deg/s');
 });
 
 test('model heading offset: near FSLTL 270, far/CSL 180, URL wins on fallback', () => {

@@ -447,11 +447,11 @@ const _forwardFixOffset = new Cesium.Cartesian3();
  * stale interval and snapping the rendered contact by kilometres.
  *
  * @param {{time: Cesium.JulianDate, epochMs?: number, position: Cesium.Cartesian3,
- *   velocity?: number, track?: number}} newest Existing immutable history fix.
- * @param {{epochMs: number, velocity: number, track: number, turnRateDps?: number}} next
- *   New kinematics and the wall/source epoch at which they become authoritative.
+ *   velocity?: number, track?: number, verticalRate?: number}} newest Existing immutable history fix.
+ * @param {{epochMs: number, velocity: number, track: number, turnRateDps?: number,
+ *   verticalRate?: number}} next New kinematics and the wall/source epoch at which they become authoritative.
  * @returns {{time: Cesium.JulianDate, epochMs: number, position: Cesium.Cartesian3,
- *   velocity: number, track: number}|null} Forward synthetic fix, or null.
+ *   velocity: number, track: number, verticalRate: number|null}|null} Forward synthetic fix, or null.
  */
 export function synthesizeForwardKinematicsFix(newest, next = {}) {
   if (!newest?.position || !newest?.time || !Number.isFinite(next.epochMs))
@@ -498,5 +498,10 @@ export function synthesizeForwardKinematicsFix(newest, next = {}) {
       ? Math.max(0, next.velocity)
       : previousVelocity,
     track: Number.isFinite(next.track) ? next.track : previousTrack,
+    verticalRate: Number.isFinite(next.verticalRate)
+      ? next.verticalRate
+      : Number.isFinite(newest.verticalRate)
+        ? newest.verticalRate
+        : null,
   };
 }

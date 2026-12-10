@@ -98,6 +98,7 @@ export function createFlightSnapshotRenderer({
           position: position.clone(),
           velocity: meta.velocity,
           track: meta.true_track,
+          verticalRate: meta.verticalRate,
         });
         if (history.length > POSITION_HISTORY_LIMIT) {
           history.shift();
@@ -135,6 +136,7 @@ export function createFlightSnapshotRenderer({
             velocity: meta.velocity,
             track: meta.true_track,
             turnRateDps: meta.turnRateDps,
+            verticalRate: meta.verticalRate,
           });
           if (synthetic) {
             history.push(synthetic);

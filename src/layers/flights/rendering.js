@@ -9,7 +9,7 @@ import {
   shouldBackoffModelFailure,
 } from './modelSpec.js';
 import { isEmergency } from '../../domain/aircraftEmergency.js';
-import { smoothAttitude, targetAttitude } from '../../domain/attitude.js';
+import { sampleHistoryAttitude, stepAttitude } from '../../domain/attitude.js';
 import { cockpitContactDotImage } from '../../render/cockpitContactDot.js';
 import {
   aircraftIcon,
@@ -434,11 +434,12 @@ export function createRendering({
       : flightState.fleetView.models3dMode;
   }
 
-  /** Current smoothed pose for one contact. Reads the existing slow
-   *  `turnRateDps` (multi-fix, dead-banded, clamped) rather than differencing
-   *  track per render frame; ADS-B is ~1 Hz while this runs at 60 Hz. Pose is
-   *  carried on the record across polls so the low-pass does not restart
-   *  whenever metadata is replaced. */
+  /** Current smoothed pose for one contact. Uses the SAME delayed fix
+   *  bracket as motion._deadReckon() and interpolates speed, vertical rate and
+   *  local fix-pair turn rate across it, so attitude does not freeze for the
+   *  whole 15–30 s poll interval. The legacy smoothAttitude() remains exported
+   *  for unit-test compatibility; this render path uses the faster follow +
+   *  slew-rate limiter. */
   function _attitudeFor(icao24) {
     const meta = flightState.store.records.data.get(icao24);
     if (!meta) return { pitchDeg: 0, rollDeg: 0 };
@@ -448,12 +449,14 @@ export function createRendering({
       meta.attitudeInitialized = true;
       return { pitchDeg: 0, rollDeg: 0 };
     }
-    const target = targetAttitude(meta);
+    const renderEpochMs = Date.now() - RENDER_DELAY_SEC * 1000;
+    const history = flightState.fleetView.positionHistory.get(icao24);
+    const target = sampleHistoryAttitude(history, renderEpochMs, meta);
     const nowMs = globalThis.performance?.now?.() ?? Date.now();
     const dtSec = meta.attitudeInitialized
       ? Math.min(Math.max((nowMs - meta.attitudeUpdatedMs) / 1000, 0), 2)
       : 0;
-    const pose = smoothAttitude(
+    const pose = stepAttitude(
       {
         pitchDeg: meta.attitudePitchDeg,
         rollDeg: meta.attitudeRollDeg,
