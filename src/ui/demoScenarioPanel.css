@@ -14,7 +14,9 @@
   );
   box-shadow: var(--hud-shadow, 0 12px 34px rgb(0 0 0 / 35%));
   color: var(--text);
-  backdrop-filter: blur(14px);
+  /* 与 styles.css 的 HUD 面板一致：Chromium 在 Cesium WebGL 上合成
+     backdrop-filter 时可能取不到背景纹理，整块面板会变纯黑；底色已 94%
+     不透明，去掉 blur 不影响可读性。 */
   overflow: hidden;
 }
 #demo-scenario-panel .dsp-head {
