@@ -13,13 +13,13 @@ export function createIngestion({
   applyPendingTrackingRestore,
 }) {
   const methods = {
-    async update(viewer, { signal = null } = {}) {
+    async update(viewer, { signal = null, force = false } = {}) {
       const nowMs = Date.now();
       // Claim an epoch only once this call is really going to fetch: a backoff
       // early-return or an aborted signal is an idle tick, and invalidating the
       // newest epoch from one would throw away a snapshot still in flight.
       let trackingRefreshEpoch = 0;
-      if (feed._retryAt && nowMs < feed._retryAt) {
+      if (!force && feed._retryAt && nowMs < feed._retryAt) {
         feed._backoff = true;
         return;
       }

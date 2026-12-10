@@ -55,7 +55,7 @@ export const LOCAL_TRACK_MAX_POINTS = 5000;
  * tests; production uses the promisified `execFile`.
  *
  * @param {string} hex
- * @param {{dbPath?:string,hours?:number,maxPoints?:number,execImpl?:Function,timeoutMs?:number,since?:number}} [options]
+ * @param {{dbPath?:string,hours?:number,maxPoints?:number,execImpl?:Function,timeoutMs?:number,since?:number,signal?:AbortSignal}} [options]
  * @returns {Promise<{icao24:string,path:any[],count:number,available:boolean,source:string}>}
  */
 export async function queryLocalTrack(hex, options = {}) {
@@ -84,6 +84,7 @@ export async function queryLocalTrack(hex, options = {}) {
     {
       timeout: options.timeoutMs || HISTORY_QUERY_TIMEOUT_MS,
       maxBuffer: 4 * 1024 * 1024,
+      signal: options.signal,
     },
   );
   const body = JSON.parse(stdout.trim());
@@ -209,6 +210,13 @@ export function trackHistoryProxy(options = {}) {
         );
         return;
       }
+      const clientAbort = new AbortController();
+      const onClose = () => {
+        if (!res.writableEnded) {
+          clientAbort.abort(new DOMException('Client disconnected', 'AbortError'));
+        }
+      };
+      res.on?.('close', onClose);
       running += 1;
       try {
         const body = await queryLocalTrack(hex, {
@@ -216,7 +224,9 @@ export function trackHistoryProxy(options = {}) {
           hours,
           execImpl,
           maxPoints: LOCAL_TRACK_MAX_POINTS,
+          signal: clientAbort.signal,
         });
+        if (clientAbort.signal.aborted) return;
         cachePut(key, body);
         res.writeHead(200, {
           'content-type': 'application/json; charset=utf-8',
@@ -225,6 +235,7 @@ export function trackHistoryProxy(options = {}) {
         });
         res.end(req.method === 'HEAD' ? undefined : JSON.stringify(body));
       } catch {
+        if (clientAbort.signal.aborted) return;
         // P1-4：失败不写缓存——否则 60s 内命中分支返回与响应不同构的 body，
         // 且上游恢复后仍空轨迹一分钟。
         res.writeHead(200, {
@@ -242,6 +253,8 @@ export function trackHistoryProxy(options = {}) {
               }),
         );
       } finally {
+        if (typeof res.off === 'function') res.off('close', onClose);
+        else res.removeListener?.('close', onClose);
         running -= 1;
       }
     });

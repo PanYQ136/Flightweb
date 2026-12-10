@@ -152,12 +152,16 @@ const PLACEHOLDER_PATTERN = /\{([A-Za-z0-9_]+)\}/g;
 /** Named {placeholder} interpolation. Unknown names stay literal so a gap
  * stays visible instead of silently vanishing. */
 function interpolate(pattern, values) {
-  if (!values) return pattern;
+  if (pattern == null) return '';
+  const text = typeof pattern === 'string' ? pattern : String(pattern);
+  if (!values) return text;
   // In a right-to-left page each value is isolated: a time, a code or an
   // English name keeps its own order instead of mixing with the sentence.
-  return pattern.replace(PLACEHOLDER_PATTERN, (literal, name) => {
+  return text.replace(PLACEHOLDER_PATTERN, (literal, name) => {
     if (!Object.hasOwn(values, name)) return literal;
-    const value = String(values[name]);
+    const raw = values[name];
+    if (raw == null) return '';
+    const value = String(raw);
     return value === '' ? value : isolate(value);
   });
 }
@@ -183,8 +187,11 @@ function lookup(text) {
  * @returns {string}
  */
 export function t(text, values) {
-  const entry = lookup(values?.context ? `${values.context}|${text}` : text);
-  return interpolate(typeof entry === 'string' ? entry : text, values);
+  if (text == null) return '';
+  const key = typeof text === 'string' ? text : String(text);
+  if (key === '') return '';
+  const entry = lookup(values?.context ? `${values.context}|${key}` : key);
+  return interpolate(typeof entry === 'string' ? entry : key, values);
 }
 
 /**

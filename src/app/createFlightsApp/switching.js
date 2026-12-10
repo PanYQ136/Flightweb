@@ -19,6 +19,7 @@ export function createAppSwitching({
   configureClassification,
   readout,
   polling,
+  onLayerDestroy = null,
 }) {
   const { setReadoutError, renderReadout } = readout;
   const { stopTimer, ensureTimer, startRealtime, stopRealtime } = polling;
@@ -36,6 +37,7 @@ export function createAppSwitching({
     ctx.mode = next;
     if (next === 'demo') stopRealtime?.();
     try {
+      onLayerDestroy?.();
       flights.destroy?.(viewer);
       ctx.initialized = false;
       ctx.initPromise = null;

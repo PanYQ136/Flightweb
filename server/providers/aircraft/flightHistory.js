@@ -128,8 +128,26 @@ export function openSkyHistoryProxies({
    * @param {string} url
    * @returns {Promise<{flights:object[],status:number}>}
    */
-  async function fetchHistory(url) {
-    const signal = AbortSignal.timeout(timeoutMs);
+  function combineSignals(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b]);
+    const controller = new AbortController();
+    const forward = (src) => () => controller.abort(src.reason);
+    if (a.aborted) controller.abort(a.reason);
+    else if (b.aborted) controller.abort(b.reason);
+    else {
+      a.addEventListener('abort', forward(a), { once: true });
+      b.addEventListener('abort', forward(b), { once: true });
+    }
+    return controller.signal;
+  }
+
+  async function fetchHistory(url, clientSignal) {
+    const signal = combineSignals(
+      AbortSignal.timeout(timeoutMs),
+      clientSignal,
+    );
     const token = await tokenProvider({ signal });
     if (!token) throw new Error('OpenSky credentials unavailable');
     const upstream = await fetchImpl(url, {
@@ -143,6 +161,7 @@ export function openSkyHistoryProxies({
     const { tooLarge, text } = await readCappedResponseText(
       upstream,
       MAX_RESPONSE_BYTES,
+      signal,
     );
     if (tooLarge) throw new Error('OpenSky history response too large');
     if (!upstream.ok) {
@@ -240,9 +259,20 @@ export function openSkyHistoryProxies({
       return;
     }
 
+    const clientAbort = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) {
+        clientAbort.abort(new DOMException('Client disconnected', 'AbortError'));
+      }
+    };
+    res.on?.('close', onClose);
     const started = Date.now();
     try {
-      const { flights, status } = await fetchHistory(buildUrl());
+      const { flights, status } = await fetchHistory(
+        buildUrl(),
+        clientAbort.signal,
+      );
+      if (clientAbort.signal.aborted) return;
       reportSourceResult(capability, 'opensky', {
         ok: true,
         ms: Date.now() - started,
@@ -261,6 +291,7 @@ export function openSkyHistoryProxies({
         req.method === 'HEAD',
       );
     } catch (error) {
+      if (clientAbort.signal.aborted) return;
       reportSourceResult(capability, 'opensky', {
         ok: false,
         error: error?.message || error,
@@ -291,6 +322,9 @@ export function openSkyHistoryProxies({
         {},
         req.method === 'HEAD',
       );
+    } finally {
+      if (typeof res.off === 'function') res.off('close', onClose);
+      else res.removeListener?.('close', onClose);
     }
   }
 

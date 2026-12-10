@@ -25,6 +25,7 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
   const inFlight = new Map();
   const activeEntityByIcao = new Map();
   const loadGenByIcao = new Map();
+  let clearGen = 0;
 
   const positionOf = async (lon, lat, alt) => {
     if (toPosition) return toPosition(lon, lat, alt);
@@ -88,6 +89,7 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
 
   function clear(icao24) {
     if (!icao24) {
+      clearGen += 1;
       for (const id of [...activeEntityByIcao.keys()]) removeActiveEntity(id);
     } else {
       const id = String(icao24).toLowerCase();
@@ -107,6 +109,7 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
     if (!/^[0-9a-f]{6}$/.test(id)) return { ok: false, reason: 'bad-id' };
     const h = [6, 24, 72].includes(Number(hours)) ? Number(hours) : 24;
     const key = `${id}:${h}`;
+    const cGen = clearGen;
     const gen = (loadGenByIcao.get(id) || 0) + 1;
     loadGenByIcao.set(id, gen);
     const hit = lru.get(key);
@@ -117,7 +120,7 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
         activeEntityByIcao.get(id) !== hit.entities[0]
       ) {
         const entity = await showEntity(id, hit.positions);
-        if (loadGenByIcao.get(id) !== gen) {
+        if (clearGen !== cGen || loadGenByIcao.get(id) !== gen) {
           viewer.entities.remove(entity);
           if (activeEntityByIcao.get(id) === entity) activeEntityByIcao.delete(id);
           return { ok: false, reason: 'superseded' };
@@ -162,11 +165,11 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
     }
     const res = await promise;
     if (!res.ok) return res;
-    if (loadGenByIcao.get(id) !== gen) {
+    if (clearGen !== cGen || loadGenByIcao.get(id) !== gen) {
       return { ok: false, reason: 'superseded' };
     }
     const entity = await showEntity(id, res.positions);
-    if (loadGenByIcao.get(id) !== gen) {
+    if (clearGen !== cGen || loadGenByIcao.get(id) !== gen) {
       viewer.entities.remove(entity);
       if (activeEntityByIcao.get(id) === entity) activeEntityByIcao.delete(id);
       return { ok: false, reason: 'superseded' };

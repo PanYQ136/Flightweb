@@ -38,9 +38,16 @@ export function createEnrichment({
     flightState.enrichment.promote(key);
   }
 
-  function _enqueueEnrich(key, query, onData, priority = false, icao24 = null) {
-    if (flightState.lifetime.signal.aborted) return;
-    if (flightState.enrichment.suspended) return;
+  function _enqueueEnrich(
+    key,
+    query,
+    onData,
+    priority = false,
+    icao24 = null,
+    onSettled = null,
+  ) {
+    if (flightState.lifetime.signal.aborted) return false;
+    if (flightState.enrichment.suspended) return false;
     // Demo sources deliberately have no enrichment backend. Mark the key done
     // rather than leaving a pending queue entry (which the detail card would
     // render as a permanent “Loading…”).
@@ -49,21 +56,22 @@ export function createEnrichment({
       flightState.enrichment.status.set(key, 'done');
       if (icao24 === flightState.tracking?.icao)
         _emitDetailEnrichment(icao24);
-      return;
+      return false;
     }
     if (flightState.enrichment.seen.has(key)) {
       if (priority) _promoteEnrich(key);
-      return;
+      return flightState.enrichment.status.get(key) === 'pending';
     }
     flightState.enrichment.seen.add(key);
     // R6：一入队就对外可见「还在等」，详情卡据此显示 Loading 而不是「源未提供」。
     flightState.enrichment.status.set(key, 'pending');
-    const job = { key, query, onData, icao24 };
+    const job = { key, query, onData, icao24, onSettled };
     // Priority (tracked / model-eligible) goes to the FRONT so a deep ambient
     // backlog can never delay the plane the user just clicked or zoomed into.
     if (priority) flightState.enrichment.queue.unshift(job);
     else flightState.enrichment.queue.push(job);
     _drainEnrich();
+    return true;
   }
 
   function _drainEnrich() {
@@ -106,16 +114,20 @@ export function createEnrichment({
             lifetime.signal.aborted ||
             flightState.enrichment.suspended ||
             epoch !== flightState.enrichment.epoch
-          )
+          ) {
+            job.onSettled?.();
             return;
+          }
           // R6：查询有了答案（无论有没有内容）都算 done；有没有值是另一回事，
           // 由详情卡用字段值本身区分「Not provided」。
           flightState.enrichment.status.set(job.key, 'done');
           if (data && data.found) job.onData(data);
+          else job.onSettled?.();
           if (job.icao24 === flightState.tracking?.icao)
             _emitDetailEnrichment(job.icao24);
         })
         .catch(() => {
+          job.onSettled?.();
           // R6：异常是唯一能说「Unavailable」的依据；中止（切源/销毁）不算失败。
           if (
             !lifetime.signal.aborted &&
@@ -176,6 +188,11 @@ export function createEnrichment({
   const routeCache = new Map();
   const routeWaiters = new Map();
   const MAX_ROUTE_CACHE = 2000;
+  flightState.lifetime.signal?.addEventListener?.(
+    'abort',
+    () => routeWaiters.clear(),
+    { once: true },
+  );
 
   function _applyRouteData(targetIcao, cs, data) {
     const meta = flightState.store.records.data.get(targetIcao);
@@ -211,7 +228,7 @@ export function createEnrichment({
       routeWaiters.set(cs, waiters);
     }
     waiters.add(icao24);
-    _enqueueEnrich(
+    const queued = _enqueueEnrich(
       `r:${cs}`,
       { kind: 'route', id: cs },
       (data) => {
@@ -227,7 +244,12 @@ export function createEnrichment({
       },
       true,
       icao24,
+      () => routeWaiters.delete(cs),
     ); // route lookups only fire for the TRACKED plane — front of the queue
+    if (!queued) {
+      waiters.delete(icao24);
+      if (waiters.size === 0) routeWaiters.delete(cs);
+    }
   }
 
   /** QA seam: headless harnesses (scripts/qa-enrich-ambient.mjs) shrink the

@@ -45,7 +45,10 @@ export function createAppPolling({
     }
   };
 
-  const runPump = async (signal = ctx.controller.signal) => {
+  const runPump = async (
+    signal = ctx.controller.signal,
+    { force = false } = {},
+  ) => {
     // P1-9：pump 返回"本拍是否真正接纳了快照"，供恢复/切换路径判定成败，
     // 不再把吞掉的异常当成功。
     if (ctx.switching) return false;
@@ -53,7 +56,7 @@ export function createAppPolling({
       if (!ctx.initialized) {
         await ensureLayerInitialized();
       }
-      await flights.update(viewer, { signal });
+      await flights.update(viewer, { signal, force });
     } catch (error) {
       if (signal.aborted) return false;
       setReadoutError(error?.message || t('Fetch failed'));
@@ -85,10 +88,10 @@ export function createAppPolling({
    * 那种情况下复用旧 promise 会把已中止的结果交给新调用方，语义就错了。
    */
   let inFlight = null;
-  const pump = (signal = ctx.controller.signal) => {
+  const pump = (signal = ctx.controller.signal, options = {}) => {
     if (ctx.switching) return Promise.resolve(false);
     if (inFlight && inFlight.signal === signal) return inFlight.promise;
-    const promise = runPump(signal).finally(() => {
+    const promise = runPump(signal, options).finally(() => {
       if (inFlight && inFlight.promise === promise) inFlight = null;
     });
     inFlight = { signal, promise };

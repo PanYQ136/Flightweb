@@ -238,6 +238,36 @@ export function trackBackfillProxies({
     return serveLocalTrack(res, icao24, reason, cacheKey);
   }
 
+  function combineSignals(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b]);
+    const controller = new AbortController();
+    const forward = (src) => () => controller.abort(src.reason);
+    if (a.aborted) controller.abort(a.reason);
+    else if (b.aborted) controller.abort(b.reason);
+    else {
+      a.addEventListener('abort', forward(a), { once: true });
+      b.addEventListener('abort', forward(b), { once: true });
+    }
+    return controller.signal;
+  }
+
+  function watchClientDisconnect(res) {
+    const controller = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) {
+        controller.abort(new DOMException('Client disconnected', 'AbortError'));
+      }
+    };
+    res.on?.('close', onClose);
+    const cleanup = () => {
+      if (typeof res.off === 'function') res.off('close', onClose);
+      else res.removeListener?.('close', onClose);
+    };
+    return { signal: controller.signal, cleanup };
+  }
+
   async function proxyJson(
     res,
     key,
@@ -245,6 +275,7 @@ export function trackBackfillProxies({
     upstreamUrl,
     headers = {},
     budgetSignal,
+    clientSignal,
   ) {
     const cached = cache.get(key);
     if (cached && Date.now() - cached.at < TRACK_CACHE_MS) {
@@ -283,6 +314,7 @@ export function trackBackfillProxies({
       );
       upstream = await request.promise;
     } catch (error) {
+      if (clientSignal?.aborted) return;
       reportSourceResult('track', 'opensky', {
         ok: false,
         error:
@@ -298,13 +330,23 @@ export function trackBackfillProxies({
       return;
     }
 
+    if (clientSignal?.aborted) return;
     if (upstream.status === 429) {
       cooldownUntil = Date.now() + upstreamCooldownMs(upstream);
     }
-    const { tooLarge, text } = await readCappedResponseText(
-      upstream,
-      RESPONSE_CAP_BYTES,
-    );
+    let tooLarge;
+    let text;
+    try {
+      ({ tooLarge, text } = await readCappedResponseText(
+        upstream,
+        RESPONSE_CAP_BYTES,
+        budgetSignal,
+      ));
+    } catch (error) {
+      if (clientSignal?.aborted) return;
+      throw error;
+    }
+    if (clientSignal?.aborted) return;
     const elapsed = Date.now() - started;
 
     if (tooLarge) {
@@ -415,34 +457,51 @@ export function trackBackfillProxies({
           });
           return;
         }
-        // P1-5：token + 上游共用一个 8s 预算，客户端放弃后服务端不再烧信用。
-        const budget = AbortSignal.timeout(trackTimeoutMs);
-        let token = null;
+        // P1-5：token + 上游共用一个 8s 预算，并与客户端断开联动，放弃后不再烧信用。
+        const disconnect = watchClientDisconnect(res);
         try {
-          token = await tokenProvider({ signal: budget });
-        } catch (error) {
-          // OAuth 端点失败也属于主源不可用：先用 last-good / 本地库兜底，
-          // 不要因为拿不到 token 就把整条航迹链断掉。
-          reportSourceResult('track', 'opensky', {
-            ok: false,
-            error: `token ${error?.name === 'TimeoutError' ? 'timeout' : error?.message || error}`,
-            ms: 0,
-          });
-          if (
-            await serveTrackFallback(res, icao24, 'token_error', `osky:${icao24}`)
-          )
-            return;
-          throw error;
+          const budget = combineSignals(
+            AbortSignal.timeout(trackTimeoutMs),
+            disconnect.signal,
+          );
+          let token = null;
+          try {
+            token = await tokenProvider({ signal: budget });
+          } catch (error) {
+            if (disconnect.signal.aborted) return;
+            // OAuth 端点失败也属于主源不可用：先用 last-good / 本地库兜底，
+            // 不要因为拿不到 token 就把整条航迹链断掉。
+            reportSourceResult('track', 'opensky', {
+              ok: false,
+              error: `token ${error?.name === 'TimeoutError' ? 'timeout' : error?.message || error}`,
+              ms: 0,
+            });
+            if (
+              await serveTrackFallback(
+                res,
+                icao24,
+                'token_error',
+                `osky:${icao24}`,
+              )
+            )
+              return;
+            throw error;
+          }
+          if (disconnect.signal.aborted) return;
+          await proxyJson(
+            res,
+            `osky:${icao24}`,
+            icao24,
+            `https://opensky-network.org/api/tracks/all?icao24=${icao24}&time=0`,
+            token ? { Authorization: `Bearer ${token}` } : {},
+            budget,
+            disconnect.signal,
+          );
+        } finally {
+          disconnect.cleanup();
         }
-        await proxyJson(
-          res,
-          `osky:${icao24}`,
-          icao24,
-          `https://opensky-network.org/api/tracks/all?icao24=${icao24}&time=0`,
-          token ? { Authorization: `Bearer ${token}` } : {},
-          budget,
-        );
       } catch (error) {
+        if (res.writableEnded) return;
         sendJson(
           res,
           502,

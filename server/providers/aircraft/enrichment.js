@@ -112,6 +112,16 @@ export function adsbdbProxy() {
    * @param {Record<string, {at?: number, used?: number}>} store
    */
   function trimStore(store) {
+    const now = Date.now();
+    // Lazily purge expired negative entries (data == null); positive entries stay
+    // available past TTL_MS for P2-3 stale-while-error until LRU eviction.
+    for (const key of Object.keys(store)) {
+      const entry = store[key];
+      if (!entry || (entry.data == null && now - entry.at >= NEG_TTL_MS)) {
+        delete store[key];
+        dirty = true;
+      }
+    }
     const keys = Object.keys(store);
     const excess = keys.length - CACHE_MAX_ENTRIES;
     if (excess <= 0) return;

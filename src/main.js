@@ -112,6 +112,7 @@ async function boot() {
   const app = createFlightsApp({
     viewer,
     getProfileSeries: (id) => historyTrack.series(id),
+    onLayerDestroy: () => historyTrack.clear(),
   });
   // 验收钩子：teardown 断言需要 app 级 destroy（停 pump + 拆 layer），
   // 仅拆 layer 会留下 app 自己的 poll interval，属误报残留。

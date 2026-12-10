@@ -12,6 +12,10 @@
 // Messages are English data (AI tools read them too); the Layers panel shows
 // them translated by their shape (translateFeedError in src/ui/statusText.js),
 // so a new or reworded message is changed there as well.
+import { readResponseJsonCapped } from '../httpBody.js';
+
+export const LIVE_JSON_MAX_BYTES = 16 * 1024 * 1024;
+
 export class LiveSourceError extends Error {
   constructor(
     code,
@@ -114,8 +118,25 @@ export async function readResponse(
   }
   let payload = null;
   try {
-    payload = await response.json();
-  } catch {
+    if (
+      response?.headers &&
+      typeof response.headers.get === 'function' &&
+      (response.body || typeof response.text === 'function')
+    ) {
+      payload = await readResponseJsonCapped(
+        response,
+        LIVE_JSON_MAX_BYTES,
+        signal,
+      );
+    } else if (typeof response?.json === 'function') {
+      payload = await response.json();
+    }
+  } catch (error) {
+    if (error?.code === 'RESPONSE_TOO_LARGE') {
+      throw new LiveSourceError('malformed', `${source} response too large`, {
+        source,
+      });
+    }
     /* classified below */
   }
   signal?.throwIfAborted();

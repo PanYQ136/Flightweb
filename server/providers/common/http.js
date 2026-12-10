@@ -23,9 +23,9 @@ export {
  * @param {number} maxBytes - hard ceiling on decoded bytes.
  * @returns {Promise<{tooLarge: boolean, text: string}>}
  */
-export async function readCappedResponseText(upstream, maxBytes) {
+export async function readCappedResponseText(upstream, maxBytes, signal) {
   try {
-    const text = await readResponseTextCapped(upstream, maxBytes);
+    const text = await readResponseTextCapped(upstream, maxBytes, signal);
     return { tooLarge: false, text };
   } catch (error) {
     if (error?.code === 'RESPONSE_TOO_LARGE')

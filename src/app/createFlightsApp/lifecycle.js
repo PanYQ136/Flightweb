@@ -65,7 +65,7 @@ export function installAppPageLifecycle({
     ctx.controller.abort();
     ctx.controller = new AbortController();
     const resumedSignal = ctx.controller.signal;
-    void pump(resumedSignal).finally(() => {
+    void pump(resumedSignal, { force: true }).finally(() => {
       ctx.resumePumpInFlight = false;
       ensureTimer();
       startRealtime();
