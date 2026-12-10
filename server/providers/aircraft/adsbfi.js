@@ -191,13 +191,21 @@ export function adsbFiProxy() {
           'Cache-Control': 'no-store',
           'Retry-After': '10',
         });
-        res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
+        res.end(
+          res.requestMethod === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'Rate limit exceeded' }),
+        );
         return;
       }
       const anchor = adsbFiAnchor(req);
       if (!anchor) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'lat/lon required' }));
+        res.end(
+          res.requestMethod === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'lat/lon required' }),
+        );
         return;
       }
       const point = await fetchAdsbFiPoint(anchor);
@@ -207,7 +215,11 @@ export function adsbFiProxy() {
           'Cache-Control': 'no-store',
           'X-Flight-Source': 'adsb.fi',
         });
-        res.end(JSON.stringify({ error: 'adsb.fi unavailable' }));
+        res.end(
+          res.requestMethod === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'adsb.fi unavailable' }),
+        );
         return;
       }
       res.writeHead(200, {
@@ -223,7 +235,11 @@ export function adsbFiProxy() {
     } catch (e) {
       console.error('[adsb.fi Proxy]', e.message);
       res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'adsb.fi proxy error' }));
+      res.end(
+        res.requestMethod === 'HEAD'
+          ? undefined
+          : JSON.stringify({ error: 'adsb.fi proxy error' }),
+      );
     }
   };
   /**
@@ -256,13 +272,21 @@ export function adsbFiProxy() {
           'Cache-Control': 'no-store',
           'Retry-After': '10',
         });
-        res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
+        res.end(
+          res.requestMethod === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'Rate limit exceeded' }),
+        );
         return;
       }
       const hex = path.split('/').filter(Boolean)[0]?.toLowerCase() || '';
       if (!/^[0-9a-f]{6}$/.test(hex)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'hex must be 6 lowercase hex' }));
+        res.end(
+          res.requestMethod === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'hex must be 6 lowercase hex' }),
+        );
         return;
       }
       const meta = await fetchAdsbFiAircraft(hex);
@@ -272,7 +296,11 @@ export function adsbFiProxy() {
           'Cache-Control': 'no-store',
           'X-Feed-Source': 'adsb.fi',
         });
-        res.end(JSON.stringify({ error: 'adsb.fi unavailable' }));
+        res.end(
+          res.requestMethod === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'adsb.fi unavailable' }),
+        );
         return;
       }
       res.writeHead(200, {

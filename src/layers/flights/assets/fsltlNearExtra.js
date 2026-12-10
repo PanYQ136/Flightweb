@@ -5,7 +5,10 @@
  * 解析逻辑塞进 already-large 的运行时资产模块。所有路径仍受 NEAR_ROOT
  * 白名单约束，不跨模块借资产。
  */
+import { readResponseJsonCapped } from '../../../sources/httpBody.js';
+
 const ROOT = '/models/fsltl/';
+export const REG_INDEX_MAX_BYTES = 4 * 1024 * 1024;
 const OFFICIAL = `${ROOT}official/`;
 
 /** 与已登记 family 共用底模/姿态/锚点的派生型别。 */
@@ -130,10 +133,19 @@ export function loadRegistrationIndex() {
   if (REG_INDEX) return Promise.resolve(REG_INDEX);
   if (regPromise) return regPromise;
   if (typeof fetch !== 'function') return Promise.resolve(null);
-  const job = fetch(`${ROOT}reg-index.json`, {
-    signal: AbortSignal.timeout(10_000),
-  })
-    .then((r) => (r.ok ? r.json() : null))
+  const signal = AbortSignal.timeout(10_000);
+  const job = fetch(`${ROOT}reg-index.json`, { signal })
+    .then((r) => {
+      if (!r?.ok) return null;
+      if (
+        r.headers &&
+        typeof r.headers.get === 'function' &&
+        (r.body || typeof r.text === 'function')
+      ) {
+        return readResponseJsonCapped(r, REG_INDEX_MAX_BYTES, signal);
+      }
+      return typeof r.json === 'function' ? r.json() : null;
+    })
     .then((json) => {
       if (json?.regs) REG_INDEX = json;
       else regPromise = null;

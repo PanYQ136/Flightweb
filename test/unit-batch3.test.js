@@ -40,7 +40,7 @@ const request = {
   socket: { remoteAddress: '127.0.0.1' },
 };
 
-test('P1-5: token and track upstream share one 8s budget signal', async () => {
+test('P1-5: token and track upstream share one 8s deadline', async () => {
   let tokenSignal = null;
   const trackSignals = [];
   const handler = captureTrackHandler({
@@ -65,7 +65,10 @@ test('P1-5: token and track upstream share one 8s budget signal', async () => {
   assert.match(res.body, /abc123/);
   assert.ok(tokenSignal instanceof AbortSignal);
   assert.equal(trackSignals.length, 1);
-  assert.equal(trackSignals[0], tokenSignal);
+  // Ref-counted single-flight must not bind the shared upstream fetch to one
+  // client's disconnect signal; both still expire on the same absolute deadline.
+  assert.ok(trackSignals[0] instanceof AbortSignal);
+  assert.notEqual(trackSignals[0], tokenSignal);
 });
 
 test('P1-5: the shared budget aborts a hanging track fetch', async () => {

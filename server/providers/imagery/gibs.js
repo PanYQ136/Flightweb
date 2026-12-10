@@ -77,7 +77,7 @@ export function gibsImageryProxy() {
       const tile = parseTile((req.url || '').split('?')[0]);
       if (!tile) {
         res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('bad tile');
+        res.end(req.method === 'HEAD' ? undefined : 'bad tile');
         return;
       }
       const key = `${tile.z}/${tile.y}/${tile.x}`;

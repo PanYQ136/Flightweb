@@ -30,7 +30,14 @@ export function createEnrichmentQueue({ ambientBudget }) {
       this.epoch += 1;
       this.active = 0;
       this.lastDispatchMs = 0;
-      this.queue.length = 0;
+      const dropped = this.queue.splice(0, this.queue.length);
+      for (const job of dropped) {
+        try {
+          job?.onSettled?.();
+        } catch {
+          /* ignore cleanup errors during reset */
+        }
+      }
       this.seen.clear();
       this.status.clear();
       this.ambientBudget = initialBudget;

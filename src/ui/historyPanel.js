@@ -77,6 +77,10 @@ export function createHistoryPanel({
   };
   gcj.addEventListener('change', onGcj);
 
+  function resetState() {
+    state.textContent = '';
+  }
+
   function refresh() {
     const id = getTrackedId?.();
     row.hidden = !id;
@@ -88,5 +92,5 @@ export function createHistoryPanel({
     row.remove();
   }
 
-  return { refresh, dispose, row };
+  return { refresh, resetState, dispose, row };
 }

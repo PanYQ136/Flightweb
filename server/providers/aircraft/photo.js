@@ -269,7 +269,11 @@ export function photoProxy(options = {}) {
           'x-content-type-options': 'nosniff',
           'retry-after': '10',
         });
-        res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
+        res.end(
+          req.method === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'Rate limit exceeded' }),
+        );
         return;
       }
       try {
@@ -403,7 +407,11 @@ export function photoMetaProxy({ fetchImpl = fetch } = {}) {
           'cache-control': 'no-store',
           'retry-after': '10',
         });
-        res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
+        res.end(
+          req.method === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'Rate limit exceeded' }),
+        );
         return;
       }
       const unavailable = JSON.stringify({

@@ -519,7 +519,11 @@ export function adsbdbProxy() {
           'Cache-Control': 'no-store',
           'Retry-After': '10',
         });
-        res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
+        res.end(
+          res.requestMethod === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'Rate limit exceeded' }),
+        );
         return;
       }
       try {

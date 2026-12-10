@@ -239,6 +239,7 @@ export function createFlightsApp({
         readout,
         polling,
         switching,
+        onLayerDestroy,
       });
 
       const initialSource = createSource(ctx.mode, {

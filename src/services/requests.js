@@ -1,5 +1,8 @@
 import { isUnavailableCapability } from '../sources/capability.js';
+import { readResponseJsonCapped } from '../sources/httpBody.js';
 import { createOverpassFeatureSource } from '../sources/overpassFeatures.js';
+
+export const SERVICE_JSON_MAX_BYTES = 16 * 1024 * 1024;
 /** Parse bounded retry information from a service response. */
 function retryAfterMs(value) {
   if (value == null || String(value).trim() === '') return null;
@@ -40,7 +43,19 @@ export function createApplicationRequestServices({
     signal.throwIfAborted();
     let data = null;
     try {
-      data = await response.json();
+      if (
+        response?.headers &&
+        typeof response.headers.get === 'function' &&
+        (response.body || typeof response.text === 'function')
+      ) {
+        data = await readResponseJsonCapped(
+          response,
+          SERVICE_JSON_MAX_BYTES,
+          signal,
+        );
+      } else if (typeof response?.json === 'function') {
+        data = await response.json();
+      }
     } catch {
       /* Status remains authoritative for non-JSON errors. */
     }

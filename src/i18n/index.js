@@ -207,7 +207,9 @@ export function t(text, values) {
  * @returns {string}
  */
 export function tn(count, one, other, values) {
-  const entry = lookup(other);
+  if (one == null && other == null) return '';
+  const entry =
+    typeof other === 'string' && other !== '' ? lookup(other) : undefined;
   const category = pluralRules(getLocale()).select(count);
   let pattern;
   const forms = entry && typeof entry === 'object' ? entry : null;

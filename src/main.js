@@ -109,10 +109,14 @@ async function boot() {
   const { createHistoryTrack } =
     await import('./layers/flights/historyTrack.js');
   const historyTrack = createHistoryTrack(viewer);
+  let historyPanel = null;
   const app = createFlightsApp({
     viewer,
     getProfileSeries: (id) => historyTrack.series(id),
-    onLayerDestroy: () => historyTrack.clear(),
+    onLayerDestroy: () => {
+      historyTrack.clear();
+      historyPanel?.resetState?.();
+    },
   });
   // 验收钩子：teardown 断言需要 app 级 destroy（停 pump + 拆 layer），
   // 仅拆 layer 会留下 app 自己的 poll interval，属误报残留。
@@ -168,7 +172,7 @@ async function boot() {
 
   // 增强 A：历史航迹面板（折叠态零请求）+ 增强 D：FPS 自动降档监控。
   const { createHistoryPanel } = await import('./ui/historyPanel.js');
-  const historyPanel = createHistoryPanel({
+  historyPanel = createHistoryPanel({
     host:
       document.querySelector('#flight-status .status-body') ||
       document.querySelector('#flight-status'),

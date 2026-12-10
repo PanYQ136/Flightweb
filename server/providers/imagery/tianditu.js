@@ -220,7 +220,7 @@ export function tiandituImageryProxy() {
       const tile = parseTiandituTile((req.url || '').split('?')[0]);
       if (!tile) {
         res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('bad tile');
+        res.end(req.method === 'HEAD' ? undefined : 'bad tile');
         return;
       }
       const key = `${tile.layer}/${tile.matrix}/${tile.row}/${tile.col}`;
@@ -241,7 +241,7 @@ export function tiandituImageryProxy() {
       const tk = readLocalKey();
       if (!tk) {
         res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('tianditu key missing');
+        res.end(req.method === 'HEAD' ? undefined : 'tianditu key missing');
         return;
       }
 
@@ -276,7 +276,11 @@ export function tiandituImageryProxy() {
           'Content-Type': 'text/plain; charset=utf-8',
           'Cache-Control': 'no-store',
         });
-        res.end('tile missing after upstream success');
+        res.end(
+          req.method === 'HEAD'
+            ? undefined
+            : 'tile missing after upstream success',
+        );
         return;
       }
       if (outcome.status === 429) {
@@ -287,7 +291,7 @@ export function tiandituImageryProxy() {
         'Content-Type': 'text/plain; charset=utf-8',
         'Cache-Control': 'no-store',
       });
-      res.end(outcome.detail);
+      res.end(req.method === 'HEAD' ? undefined : outcome.detail);
     });
   };
   return {

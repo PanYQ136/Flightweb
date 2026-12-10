@@ -14,6 +14,7 @@ export function installAppPageLifecycle({
   readout,
   polling,
   switching,
+  onLayerDestroy = null,
 }) {
   const { renderReadout } = readout;
   const { pump, ensureTimer, stopTimer, startRealtime, stopRealtime } = polling;
@@ -22,6 +23,7 @@ export function installAppPageLifecycle({
   pageLifecycle.add(stopTimer);
   pageLifecycle.add(stopRealtime);
   pageLifecycle.add(() => ctx.controller.abort());
+  pageLifecycle.add(() => onLayerDestroy?.());
   pageLifecycle.add(() => flights.destroy?.(viewer));
   const sourceMenu = createSourceMenu({
     anchor: globalThis.document?.querySelector?.('#source-chip') ?? null,

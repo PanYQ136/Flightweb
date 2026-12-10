@@ -1,9 +1,6 @@
 import { getOpenSkyToken } from './opensky.js';
 import { queryLocalTrack } from './history.js';
-import {
-  coalesceProxyRequest,
-  readCappedResponseText,
-} from '../common/http.js';
+import { readCappedResponseText } from '../common/http.js';
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { reportSourceResult } from '../common/source-chain.js';
@@ -112,8 +109,8 @@ export function trackBackfillProxies({
   const cache = new Map();
   /** @type {Map<string, {at:number,body:string}>} */
   const lastGoodTracks = new Map();
-  /** @type {Map<string, Promise<unknown>>} Shared in-flight upstream fetch per aircraft. */
-  const inFlight = new Map();
+  /** @type {Map<string, { promise: Promise<Response>, waiters: Set<symbol>, upstreamAbort: AbortController, timeoutSignal: AbortSignal }>} */
+  const sharedFetches = new Map();
 
   /**
    * Cooldown length requested by an upstream 429, clamped to the bounds above.
@@ -268,6 +265,33 @@ export function trackBackfillProxies({
     return { signal: controller.signal, cleanup };
   }
 
+  function raceWithAbort(promise, signal) {
+    if (!signal) return promise;
+    if (signal.aborted) {
+      return Promise.reject(
+        signal.reason ?? new DOMException('Client disconnected', 'AbortError'),
+      );
+    }
+    return new Promise((resolve, reject) => {
+      const onAbort = () => {
+        reject(
+          signal.reason ?? new DOMException('Client disconnected', 'AbortError'),
+        );
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(
+        (val) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(val);
+        },
+        (err) => {
+          signal.removeEventListener('abort', onAbort);
+          reject(err);
+        },
+      );
+    });
+  }
+
   async function proxyJson(
     res,
     key,
@@ -276,6 +300,7 @@ export function trackBackfillProxies({
     headers = {},
     budgetSignal,
     clientSignal,
+    deadlineSignal = null,
   ) {
     const cached = cache.get(key);
     if (cached && Date.now() - cached.at < TRACK_CACHE_MS) {
@@ -302,17 +327,39 @@ export function trackBackfillProxies({
 
     const started = Date.now();
     let upstream;
+    let entry = sharedFetches.get(key);
+    if (!entry) {
+      const upstreamAbort = new AbortController();
+      // P1-5：与 token 往返共享同一个绝对截止时间；deadlineSignal 在 token
+      // 请求前创建，避免 token 耗时把上游预算悄悄拉长。
+      const timeoutSignal = deadlineSignal ?? AbortSignal.timeout(trackTimeoutMs);
+      const sharedSignal = combineSignals(timeoutSignal, upstreamAbort.signal);
+      const waiters = new Set();
+      const promise = fetchImpl(upstreamUrl, {
+        headers,
+        signal: sharedSignal,
+      }).finally(() => {
+        if (sharedFetches.get(key) === entry) sharedFetches.delete(key);
+      });
+      entry = { promise, waiters, upstreamAbort, timeoutSignal };
+      sharedFetches.set(key, entry);
+    }
+    const waiterToken = Symbol('track-waiter');
+    entry.waiters.add(waiterToken);
+    const onClientAbort = () => {
+      entry.waiters.delete(waiterToken);
+      if (entry.waiters.size === 0) {
+        entry.upstreamAbort.abort(
+          clientSignal?.reason ??
+            new DOMException('Client disconnected', 'AbortError'),
+        );
+      }
+    };
+    if (clientSignal?.aborted) onClientAbort();
+    else clientSignal?.addEventListener?.('abort', onClientAbort, { once: true });
+
     try {
-      const request = coalesceProxyRequest(inFlight, key, () =>
-        fetchImpl(upstreamUrl, {
-          headers,
-          // Match the client's 8s abandonment contract (C12): holding the upstream
-          // connection to 12s after the client gave up only burns OpenSky credits.
-          // P1-5：与 token 往返共享同一 8s 预算（budgetSignal），不再各自计时。
-          signal: budgetSignal ?? AbortSignal.timeout(trackTimeoutMs),
-        }),
-      );
-      upstream = await request.promise;
+      upstream = await raceWithAbort(entry.promise, clientSignal);
     } catch (error) {
       if (clientSignal?.aborted) return;
       reportSourceResult('track', 'opensky', {
@@ -328,6 +375,9 @@ export function trackBackfillProxies({
         JSON.stringify({ error: 'OpenSky track fetch failed' }),
       );
       return;
+    } finally {
+      clientSignal?.removeEventListener?.('abort', onClientAbort);
+      entry.waiters.delete(waiterToken);
     }
 
     if (clientSignal?.aborted) return;
@@ -340,11 +390,23 @@ export function trackBackfillProxies({
       ({ tooLarge, text } = await readCappedResponseText(
         upstream,
         RESPONSE_CAP_BYTES,
-        budgetSignal,
+        combineSignals(entry.timeoutSignal, clientSignal) ?? budgetSignal,
       ));
     } catch (error) {
       if (clientSignal?.aborted) return;
-      throw error;
+      reportSourceResult('track', 'opensky', {
+        ok: false,
+        error:
+          error?.name === 'TimeoutError' ? 'timeout' : error?.message || error,
+        ms: Date.now() - started,
+      });
+      if (await serveTrackFallback(res, icao24, 'network_error', key)) return;
+      sendJson(
+        res,
+        502,
+        JSON.stringify({ error: 'OpenSky track fetch failed' }),
+      );
+      return;
     }
     if (clientSignal?.aborted) return;
     const elapsed = Date.now() - started;
@@ -460,10 +522,8 @@ export function trackBackfillProxies({
         // P1-5：token + 上游共用一个 8s 预算，并与客户端断开联动，放弃后不再烧信用。
         const disconnect = watchClientDisconnect(res);
         try {
-          const budget = combineSignals(
-            AbortSignal.timeout(trackTimeoutMs),
-            disconnect.signal,
-          );
+          const deadline = AbortSignal.timeout(trackTimeoutMs);
+          const budget = combineSignals(deadline, disconnect.signal);
           let token = null;
           try {
             token = await tokenProvider({ signal: budget });
@@ -496,6 +556,7 @@ export function trackBackfillProxies({
             token ? { Authorization: `Bearer ${token}` } : {},
             budget,
             disconnect.signal,
+            deadline,
           );
         } finally {
           disconnect.cleanup();
