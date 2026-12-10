@@ -82,7 +82,7 @@ function authorizeMetrics(req, res) {
       'WWW-Authenticate': 'Bearer',
       'Cache-Control': 'no-store',
     });
-    res.end('Unauthorized');
+    res.end(req.method === 'HEAD' ? undefined : 'Unauthorized');
     return false;
   }
   if (isLoopback(req)) return true;
@@ -90,7 +90,11 @@ function authorizeMetrics(req, res) {
     'Content-Type': 'text/plain; charset=utf-8',
     'Cache-Control': 'no-store',
   });
-  res.end('Metrics endpoint is loopback-only; set FLIGHTWEB_METRICS_TOKEN');
+  res.end(
+    req.method === 'HEAD'
+      ? undefined
+      : 'Metrics endpoint is loopback-only; set FLIGHTWEB_METRICS_TOKEN',
+  );
   return false;
 }
 

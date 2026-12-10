@@ -17,6 +17,7 @@ import {
   sourceHealthSnapshot,
   resetSourceHealth,
 } from '../server/providers/common/source-chain.js';
+import { sourceHealthProxy } from '../server/providers/common/source-health.js';
 
 function makeMockRes() {
   const res = new EventEmitter();
@@ -255,6 +256,42 @@ test('3. HEAD requests omit response bodies on previously missed routes', async 
   assert.equal(admitSameSiteKeyless(gateReq, gateRes2), true);
   assert.equal(gateRes2.statusCode, 403);
   assert.equal(gateRes2.body, null);
+});
+
+test('5. metrics auth HEAD failures omit response bodies', async () => {
+  const prev = process.env.FLIGHTWEB_METRICS_TOKEN;
+  const server = makeFakeServer();
+  sourceHealthProxy().configureServer(server);
+  try {
+    process.env.FLIGHTWEB_METRICS_TOKEN = 'secret';
+    const unauthorized = makeMockRes();
+    await server.get('/api/metrics')(
+      {
+        method: 'HEAD',
+        url: '/api/metrics',
+        headers: { host: 'localhost:4325' },
+      },
+      unauthorized,
+    );
+    assert.equal(unauthorized.statusCode, 401);
+    assert.equal(unauthorized.body, null);
+
+    delete process.env.FLIGHTWEB_METRICS_TOKEN;
+    const forbidden = makeMockRes();
+    await server.get('/api/metrics')(
+      {
+        method: 'HEAD',
+        url: '/api/metrics',
+        headers: { host: 'example.com' },
+      },
+      forbidden,
+    );
+    assert.equal(forbidden.statusCode, 403);
+    assert.equal(forbidden.body, null);
+  } finally {
+    if (prev === undefined) delete process.env.FLIGHTWEB_METRICS_TOKEN;
+    else process.env.FLIGHTWEB_METRICS_TOKEN = prev;
+  }
 });
 
 test('4. tracks.js combineSignals fallback cleans up sibling listener without AbortSignal.any', async () => {
