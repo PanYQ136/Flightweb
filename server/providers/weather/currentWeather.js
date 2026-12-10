@@ -18,6 +18,7 @@
 
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
+import { readResponseJsonCapped } from '../common/http.js';
 import {
   QWEATHER_TIMEOUT_MS,
   SENIVERSE_TIMEOUT_MS,
@@ -28,7 +29,15 @@ import { createOpenMeteo, validLatLon } from './openMeteo.js';
 const TTL_MS = 5 * 60 * 1000;
 const NEG_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE = 512;
+const WEATHER_MAX_BYTES = 1024 * 1024;
 const UA = 'flight-web/1.0 (contact: https://github.com/local/flight-web)';
+
+/** Bounded JSON read shared by every weather upstream (test fakes may omit headers). */
+function readJson(res, signal) {
+  return res.headers && typeof res.headers.get === 'function'
+    ? readResponseJsonCapped(res, WEATHER_MAX_BYTES, signal)
+    : res.json();
+}
 
 /** QWeather dedicated API Host: lowercase DNS label + `.qweatherapi.com`. */
 export function validQWeatherHost(value) {
@@ -105,13 +114,20 @@ export function projectWeatherCN(raw, lat, lon) {
     : null;
   if (!condition && tempC == null) return null;
   const windKmh = row.Wind?.Speed?.Metric?.Value;
+  const rawUnit = String(row.Temperature?.Metric?.Unit || '').trim();
+  const tempUnit =
+    !rawUnit || rawUnit === 'C'
+      ? '°C'
+      : rawUnit === 'F'
+        ? '°F'
+        : rawUnit.slice(0, 8);
   return {
     lat: Number(lat),
     lon: Number(lon),
     observedAt: String(row.LocalObservationDateTime || '').trim() || null,
     condition,
     tempC,
-    tempUnit: String(row.Temperature?.Metric?.Unit || 'C').slice(0, 8),
+    tempUnit,
     precipitationMm: Number.isFinite(row.Precip1hr?.Metric?.Value)
       ? row.Precip1hr.Metric.Value
       : null,
@@ -231,7 +247,7 @@ export function createQWeather({
         },
       });
       if (!res.ok) throw new Error(`QWeather HTTP ${res.status}`);
-      const body = await res.json();
+      const body = await readJson(res, controller.signal);
       const value = projectQWeather(body, a, b);
       if (!value) throw new Error('QWeather empty');
       cache.set(cacheKey, { at: now, value });
@@ -336,7 +352,7 @@ export function createSeniverse({
         headers: { 'user-agent': UA, accept: 'application/json' },
       });
       if (!res.ok) throw new Error(`Seniverse HTTP ${res.status}`);
-      const body = await res.json();
+      const body = await readJson(res, controller.signal);
       const value = projectSeniverse(body, a, b);
       if (!value) throw new Error('Seniverse empty');
       cache.set(cacheKey, { at: now, value });
@@ -406,7 +422,7 @@ export function createWeatherCN({
       headers: { 'user-agent': UA, accept: 'application/json' },
     });
     if (!res.ok) throw new Error(`WeatherCN location HTTP ${res.status}`);
-    const body = await res.json();
+    const body = await readJson(res, signal);
     const row = Array.isArray(body) ? body[0] : body;
     const locationKey = String(row?.Key || '').trim();
     if (!locationKey) throw new Error('WeatherCN empty location');
@@ -461,8 +477,9 @@ export function createWeatherCN({
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let locationKey = null;
     try {
-      const locationKey = await resolveLocation(a, b, controller.signal);
+      locationKey = await resolveLocation(a, b, controller.signal);
       const url =
         `https://openapi.weathercn.com/currentconditions/v1/` +
         `${encodeURIComponent(locationKey)}.json?language=zh-cn&details=true` +
@@ -472,7 +489,7 @@ export function createWeatherCN({
         headers: { 'user-agent': UA, accept: 'application/json' },
       });
       if (!res.ok) throw new Error(`WeatherCN HTTP ${res.status}`);
-      const body = await res.json();
+      const body = await readJson(res, controller.signal);
       const value = projectWeatherCN(body, a, b);
       if (!value) throw new Error('WeatherCN empty');
       cache.set(cacheKey, { at: now, value });
@@ -486,6 +503,10 @@ export function createWeatherCN({
         provider: '华风爱科',
       };
     } catch {
+      // A successful location lookup followed by a failed observation usually
+      // means the cached locationKey went stale; drop it so the next attempt
+      // re-resolves instead of reusing a bad key for the full 24 h.
+      if (locationKey) locationCache.delete(cacheKey);
       negative.set(cacheKey, now);
       if (negative.size > MAX_CACHE) negative.clear();
       return {

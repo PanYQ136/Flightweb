@@ -1319,6 +1319,12 @@ export function createRendering({
       for (const icao of toRelease) _releaseModel(icao);
     }
 
+    // Rebuild clustering BEFORE the per-contact pass so a member that leaves a
+    // bucket this tick is already un-clustered when the pass reaches it; the
+    // old post-pass order left one ~80 ms tick with neither a cluster icon nor
+    // its individual billboard. Cluster membership still gates the pass below.
+    _rebuildFleetClusters(nowMs, scene, camera, occluder, renderTime);
+
     for (const [icao24, bb] of flightState.fleetView.billboards) {
       if (icao24 === flightState.tracking.icao) continue; // tracked entity owns its own motion
 
@@ -1544,7 +1550,6 @@ export function createRendering({
       }
     }
 
-    _rebuildFleetClusters(nowMs, scene, camera, occluder, renderTime);
     _syncAircraftLights();
   }
   return {

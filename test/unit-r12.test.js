@@ -323,6 +323,7 @@ test('R13b 华风爱科天气投影、位置键缓存与国内链降级', async 
   const p = projectWeatherCN(raw, 26.0745, 119.2965);
   assert.equal(p.condition, '多云');
   assert.equal(p.tempC, 15);
+  assert.equal(p.tempUnit, '°C');
   assert.equal(p.windSpeedKmh, 19.4);
   assert.equal(p.windDirectionDeg, 45);
   assert.equal(p.precipitationMm, 0);
