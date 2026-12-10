@@ -89,6 +89,25 @@ function download(name, mime, text) {
   setTimeout(() => URL.revokeObjectURL(url), 1200);
 }
 
+function escapeXml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case '&':
+        return '&amp;';
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '"':
+        return '&quot;';
+      case "'":
+        return '&apos;';
+      default:
+        return ch;
+    }
+  });
+}
+
 function gpxFor(points, label) {
   const body = points
     .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))
@@ -98,7 +117,7 @@ function gpxFor(points, label) {
       return `<trkpt lat="${p.lat}" lon="${p.lon}">${ele}${time ? `<time>${time}</time>` : ''}</trkpt>`;
     })
     .join('');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="flight-web" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${label}</name><trkseg>${body}</trkseg></trk></gpx>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="flight-web" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${escapeXml(label)}</name><trkseg>${body}</trkseg></trk></gpx>`;
 }
 
 function csvFor(points) {

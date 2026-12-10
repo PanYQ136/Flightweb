@@ -337,6 +337,7 @@
   "Live data unavailable ({reason}) · click to switch to offline demo": "实时数据不可用（{reason}）· 点击切换到离线演示",
   "Data unavailable ({reason})": "数据不可用（{reason}）",
   "Live data unavailable ({reason}) · back on offline demo, click to retry live": "实时数据不可用（{reason}）· 已回到离线演示，点击可重试实时",
+  "Switch failed ({reason}) · kept current live feed": "切换失败（{reason}）· 已保留当前实时源",
   "Startup failed: {error}": "启动失败：{error}",
   "Share follow restore failed: {reason}": "分享跟随恢复失败：{reason}",
   "target not in current snapshot": "目标不在当前快照",

@@ -12,6 +12,7 @@
  * Vite dev/preview and server.mjs both mount it at `/api/open-meteo`.
  */
 
+import { readResponseJsonCapped } from '../common/http.js';
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { OPEN_METEO_TIMEOUT_MS } from '../common/timeouts.js';
@@ -19,6 +20,7 @@ import { OPEN_METEO_TIMEOUT_MS } from '../common/timeouts.js';
 const TTL_MS = 5 * 60 * 1000;
 const NEG_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE = 512;
+const WEATHER_MAX_BYTES = 1024 * 1024;
 // B-10（同口径）：UA 不内嵌个人邮箱，改为项目名 + 项目联系 URL。
 const UA = 'flight-web/1.0 (contact: https://github.com/local/flight-web)';
 const CURRENT =
@@ -134,7 +136,14 @@ export function createOpenMeteo({ fetchImpl = globalThis.fetch } = {}) {
         headers: { 'user-agent': UA, accept: 'application/json' },
       });
       if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
-      const body = await res.json();
+      const body =
+        res.headers && typeof res.headers.get === 'function'
+          ? await readResponseJsonCapped(
+              res,
+              WEATHER_MAX_BYTES,
+              controller.signal,
+            )
+          : await res.json();
       const value = projectOpenMeteo(body, CURRENT.split(','));
       if (!value) throw new Error('Open-Meteo empty');
       cache.set(key, { at: now, value });

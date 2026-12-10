@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>FSLTL Model Bench</title>
+<link rel="stylesheet" href="/flight-web/dist/cesium/Widgets/widgets.css" />
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #1b1f27; }
+  #cesiumContainer, canvas { width: 100%; height: 100%; display: block; }
+  #hud { position: fixed; left: 8px; top: 8px; z-index: 9; color: #9fe; font: 12px/1.4 Consolas, monospace; background: #000a; padding: 4px 7px; border-radius: 4px; pointer-events: none; }
+</style>
+<script>window.CESIUM_BASE_URL = '/flight-web/dist/cesium/';</script>
+<script src="/flight-web/dist/cesium/Cesium.js"></script>
+</head>
+<body>
+<div id="cesiumContainer"></div>
+<div id="hud">idle</div>
+<script>
+(() => {
+  const hud = document.getElementById('hud');
+  const viewer = new Cesium.Viewer('cesiumContainer', {
+    baseLayer: false,
+    terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+    animation: false, timeline: false, baseLayerPicker: false, geocoder: false,
+    homeButton: false, sceneModePicker: false, navigationHelpButton: false,
+    infoBox: false, selectionIndicator: false, fullscreenButton: false,
+    contextOptions: { webgl: { preserveDrawingBuffer: true, alpha: false } },
+  });
+  const scene = viewer.scene;
+  scene.globe.show = false;
+  scene.skyBox.show = false;
+  scene.sun.show = false;
+  scene.moon.show = false;
+  scene.fog.enabled = false;
+  scene.backgroundColor = Cesium.Color.fromCssColorString('#1b1f27');
+  scene.highDynamicRange = false;
+  if (scene.postProcessStages?.fxaa) scene.postProcessStages.fxaa.enabled = true;
+
+  const bench = {
+    viewer, scene, model: null, url: null, error: null,
+    async load(url) {
+      this.error = null;
+      if (this.model) {
+        try { scene.primitives.remove(this.model); } catch (e) {}
+        this.model = null;
+      }
+      hud.textContent = 'loading ' + url;
+      try {
+        const model = await Promise.race([
+          Cesium.Model.fromGltfAsync({
+            url,
+            asynchronous: false,
+            incrementallyLoadTextures: false,
+            allowPicking: false,
+            shadows: Cesium.ShadowMode.DISABLED,
+            enableDebugWireframe: true,
+            backFaceCulling: new URLSearchParams(location.search).get('cull') !== '0',
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('load timeout 30s')), 30000)),
+        ]);
+        scene.primitives.add(model);
+        model.backFaceCulling = new URLSearchParams(location.search).get('cull') !== '0';
+        if (new URLSearchParams(location.search).get('wire') === '1') model.debugWireframe = true;
+        for (let i = 0; i < 300 && !model.ready; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        model.lightColor = new Cesium.Cartesian3(0.9, 0.9, 0.9);
+        if (model.imageBasedLighting) {
+          model.imageBasedLighting.factor = 1.0;
+          const sh = new Cesium.Cartesian3(0.55, 0.55, 0.55);
+          const zero = new Cesium.Cartesian3(0, 0, 0);
+          model.imageBasedLighting.sphericalHarmonicCoefficients = [sh, zero, zero, zero, zero, zero, zero, zero, zero];
+        }
+        await new Promise((r) => setTimeout(r, 180));
+        viewer.render();
+        const bs = model.boundingSphere;
+        if (!bs || !Number.isFinite(bs.radius) || bs.radius <= 0) throw new Error('bad boundingSphere');
+        this.model = model;
+        this.url = url;
+        this.center = Cesium.Cartesian3.clone(bs.center);
+        this.radius = bs.radius;
+        hud.textContent = 'ready r=' + bs.radius.toFixed(1) + ' ' + url.split('/').pop();
+        return { ok: true, radius: bs.radius, center: { x: bs.center.x, y: bs.center.y, z: bs.center.z } };
+      } catch (e) {
+        this.error = String(e?.message || e);
+        hud.textContent = 'ERROR ' + this.error;
+        return { ok: false, error: this.error };
+      }
+    },
+    async shot(index) {
+      if (!this.model) return { ok: false, error: this.error || 'no model' };
+      const views = [
+        { h: 315, p: -20, name: 'front-left' },
+        { h: 45,  p: -20, name: 'front-right' },
+        { h: 180, p: -20, name: 'rear' },
+        { h: 270, p: -6,  name: 'side-left' },
+        { h: 0,   p: -90, name: 'top' },
+        { h: 0,   p: 90, name: 'bottom' },
+      ];
+      const v = views[index] || views[0];
+      const range = this.radius * 2.55;
+      viewer.camera.lookAt(
+        this.center,
+        new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(v.h),
+          Cesium.Math.toRadians(v.p),
+          range,
+        ),
+      );
+      viewer.render();
+      const lightDir = Cesium.Cartesian3.normalize(
+        Cesium.Cartesian3.subtract(this.center, viewer.camera.positionWC, new Cesium.Cartesian3()),
+        new Cesium.Cartesian3(),
+      );
+      if (scene.light) scene.light.direction = lightDir;
+      viewer.render();
+      return { ok: true, view: v.name, dataUrl: viewer.canvas.toDataURL('image/png') };
+    },
+    info() {
+      return { url: this.url, error: this.error, radius: this.radius || null, ready: !!this.model };
+    },
+  };
+  window.__bench = bench;
+  window.__benchReady = true;
+})();
+</script>
+</body>
+</html>
+

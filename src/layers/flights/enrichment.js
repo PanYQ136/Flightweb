@@ -163,6 +163,27 @@ export function createEnrichment({
     );
   }
 
+  const routeCache = new Map();
+  const routeWaiters = new Map();
+  const MAX_ROUTE_CACHE = 2000;
+
+  function _applyRouteData(targetIcao, cs, data) {
+    const meta = flightState.store.records.data.get(targetIcao);
+    if (!meta || !data) return;
+    meta.airline = data.airline || meta.airline;
+    const prevAirline = meta.airlineIcao;
+    meta.airlineIcao = meta.airlineIcao || airlineLiveryCode(cs) || null;
+    if (meta.airlineIcao !== prevAirline)
+      parts.rendering.refreshModelSpec(targetIcao);
+    if (data.origin && data.destination)
+      meta.route = { origin: data.origin, destination: data.destination };
+    if (
+      targetIcao === flightState.tracking.icao &&
+      flightState.tracking.entity
+    )
+      parts.tracking._updateTrackedLabelModel(targetIcao);
+  }
+
   function _requestRouteEnrichment(icao24) {
     const cs = String(
       flightState.store.records.data.get(icao24)?.callsign || '',
@@ -170,23 +191,29 @@ export function createEnrichment({
       .trim()
       .toUpperCase();
     if (!/^[A-Z]{3}\d/.test(cs)) return; // airline-style callsigns only (LLL + digit); GA tails won't resolve
+    if (routeCache.has(cs)) {
+      _applyRouteData(icao24, cs, routeCache.get(cs));
+      return;
+    }
+    let waiters = routeWaiters.get(cs);
+    if (!waiters) {
+      waiters = new Set();
+      routeWaiters.set(cs, waiters);
+    }
+    waiters.add(icao24);
     _enqueueEnrich(
       `r:${cs}`,
       { kind: 'route', id: cs },
       (data) => {
-        const meta = flightState.store.records.data.get(icao24);
-        if (!meta) return;
-        meta.airline = data.airline || meta.airline;
-        // Keep the livery key even when the name came from adsbdb: the prefix
-        // is authoritative for "which paint", the name only for display.
-        const prevAirline = meta.airlineIcao;
-        meta.airlineIcao = meta.airlineIcao || airlineLiveryCode(cs) || null;
-        if (meta.airlineIcao !== prevAirline)
-          parts.rendering.refreshModelSpec(icao24);
-        if (data.origin && data.destination)
-          meta.route = { origin: data.origin, destination: data.destination };
-        if (icao24 === flightState.tracking.icao && flightState.tracking.entity)
-          parts.tracking._updateTrackedLabelModel(icao24);
+        if (routeCache.size >= MAX_ROUTE_CACHE) {
+          const oldest = routeCache.keys().next().value;
+          if (oldest !== undefined) routeCache.delete(oldest);
+        }
+        routeCache.set(cs, data);
+        const targets = routeWaiters.get(cs);
+        routeWaiters.delete(cs);
+        if (!targets) return;
+        for (const targetIcao of targets) _applyRouteData(targetIcao, cs, data);
       },
       true,
       icao24,

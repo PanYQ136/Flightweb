@@ -759,6 +759,40 @@ export function createQueries({
       );
     },
 
+    /** 跟随态模型诊断（`?verify=1` 的应用内逐型实飞验收用，纯读）。 */
+    trackedModelStats() {
+      const t = flightState.tracking || {};
+      const m = t.model;
+      const pose = t.poseDriver;
+      const hinge = t.flapDriver;
+      return {
+        icao: t.icao || null,
+        loading: !!t.modelLoading,
+        hasModel: !!m,
+        ready: !!m?.ready,
+        modelUrl: m?._gevTrackingUrl || null,
+        family: m?._gevFamily || null,
+        nearFamily: m?._gevNearFamily || null,
+        poseUrl: m?._gevPoseUrl || null,
+        poseError: m?._gevPoseError || null,
+        specKey: m?._gevSpecKey || null,
+        activeAnimations: m?.activeAnimations?.length ?? 0,
+        sceneNodes: m?.sceneGraph?._runtimeNodes?.length ?? 0,
+        poseNodes: pose?.nodeCount ?? 0,
+        poseAnims: pose?.animNames?.length ?? 0,
+        flapNodes: pose?.flapChannels?.reduce((s, a) => s + a.nodes, 0) ?? 0,
+        slatNodes: pose?.slatChannels?.reduce((s, a) => s + a.nodes, 0) ?? 0,
+        flapBound: pose?.flapBound ?? 0,
+        flapDropped: pose?.flapDropped?.slice(0, 12) ?? [],
+        flapChannelNames:[
+          ...(pose?.flapChannels || []).map((a) => a.name),
+          ...(pose?.slatChannels || []).map((a) => a.name),
+        ],
+        hingePanels: hinge?.panelCount ?? 0,
+        renderError: m?._renderError || null,
+      };
+    },
+
     getAllPositions(maxCount = 500) {
       if (
         !flightState.fleetView.billboardCollection ||
@@ -906,6 +940,44 @@ export function createQueries({
             reason: 'target-not-renderable',
             refreshEpoch: outcome.epoch,
           };
+    },
+
+    /** 验收用近景跟拍：把当前跟随帧切到指定 ENU 半径（不改变选中态）。 */
+    zoomTrackedModel(rangeM = 60) {
+      const entity = flightState.tracking.entity;
+      if (!entity || !flightState._viewer) return false;
+      const range = Math.max(8, Number(rangeM) || 60);
+      const offset = new Cesium.Cartesian3(-range * 0.9, -range * 0.9, range * 0.55);
+      flightState.tracking.cameraFrameStop?.();
+      flightState._viewer.trackedEntity = entity;
+      flightState.tracking.cameraFrameStop =
+        applyTrackedCameraFrame(flightState._viewer, entity, offset) || null;
+      return true;
+    },
+
+    /** 验收用：直接设置当前铰链襟翼百分比，返回面板数。 */
+    setTrackedFlaps(percent) {
+      const hinge = flightState.tracking.flapDriver;
+      if (hinge) {
+        hinge.setPercent(Number(percent) || 0);
+        return hinge.panelCount;
+      }
+      const pose = flightState.tracking.poseDriver;
+      if (pose?.setLiftPercent) {
+        pose.setLiftPercent(Number(percent) || 0);
+        const ch = [...(pose.flapChannels || []), ...(pose.slatChannels || [])];
+        return ch.reduce((s, a) => s + a.nodes, 0);
+      }
+      return 0;
+    },
+
+    /** 验收用：当前铰链面板的节点矩阵快照。 */
+    trackedHingeSnapshot() {
+      return (
+        flightState.tracking.flapDriver?.snapshot?.() ||
+        flightState.tracking.poseDriver?.liftSnapshot?.() ||
+        []
+      );
     },
 
     /** Reapply the canonical follow frame without recreating the selected flight. */

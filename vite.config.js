@@ -4,27 +4,9 @@ import { cp } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cesium from 'vite-plugin-cesium';
-import { openSkyProxy } from './server/providers/aircraft/opensky.js';
-import { adsbLolProxy } from './server/providers/aircraft/adsb-lol.js';
-import { adsbFiProxy } from './server/providers/aircraft/adsbfi.js';
-import { adsbdbProxy } from './server/providers/aircraft/enrichment.js';
-import { trackBackfillProxies } from './server/providers/aircraft/tracks.js';
-import { openSkyHistoryProxies } from './server/providers/aircraft/flightHistory.js';
-import { sourceHealthProxy } from './server/providers/common/source-health.js';
-import { terrainHeightsProxy } from './server/providers/terrain.js';
-import {
-  photoProxy,
-  photoMetaProxy,
-} from './server/providers/aircraft/photo.js';
-import { trackHistoryProxy } from './server/providers/aircraft/history.js';
-import { metarProxy } from './server/providers/weather/metar.js';
-import { tafProxy } from './server/providers/weather/taf.js';
-import { openMeteoProxy } from './server/providers/weather/openMeteo.js';
-import { currentWeatherProxy } from './server/providers/weather/currentWeather.js';
+import { createApiProxyPlugins } from './server/providers/index.js';
 import { loadLocalEnv } from './server/providers/common/local-env.js';
 import { resolveFlightWebPort } from './server/port.mjs';
-import { gibsImageryProxy } from './server/providers/imagery/gibs.js';
-import { tiandituImageryProxy } from './server/providers/imagery/tianditu.js';
 import { attachRealtime, internalFlightFetcher } from './server/realtime.js';
 
 // Server-only keys in `.env.local` must reach the Vite middleware process too;
@@ -188,26 +170,7 @@ export default defineConfig({
     copySmallPublicAssets(),
     cesium(),
     deferCesiumRuntime(),
-    openSkyProxy(),
-    adsbLolProxy(),
-    adsbFiProxy(),
-    adsbdbProxy(),
-    // 本地历史库先于在线回填注册（Connect 前缀匹配：/track/local 不能被 /track 抢走）
-    trackHistoryProxy(),
-    trackBackfillProxies(),
-    openSkyHistoryProxies(),
-    sourceHealthProxy(),
-    terrainHeightsProxy(),
-    photoProxy(),
-    // 详情卡照片元数据（只转发 JSON，不落地）；须排在 /api/photo 之后无歧义：
-    // Connect 前缀匹配只认 '/api/photo' 与其子路径，不会吞掉 /api/photo-meta。
-    photoMetaProxy(),
-    metarProxy(),
-    tafProxy(),
-    openMeteoProxy(),
-    currentWeatherProxy(),
-    gibsImageryProxy(),
-    tiandituImageryProxy(),
+    ...createApiProxyPlugins(),
     // A-9：实时通道最后挂载，确保 provider 路由已装好（取数复用其缓存）。
     realtimeChannel(),
     // 2A：公告实际端口，供桌面快捷方式识别 dev/preview。

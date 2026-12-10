@@ -39,7 +39,18 @@ const FRAGMENT_SHADER = /* glsl */ `
     material.diffuse = c;
   }`;
 
+const MAX_PALETTE_SHADERS = 128;
+const MAX_TEXTURE_SHADERS = 48;
 const cache = new Map();
+
+function rememberLru(map, key, value, maxSize) {
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
 
 /** 按配色取（并缓存）CustomShader 实例；同配色共用一个，不重复编译。 */
 export function liveryShaderFor(palette) {
@@ -49,7 +60,10 @@ export function liveryShaderFor(palette) {
     (p.neutral || []).join(','), (p.glass || []).join(','),
   ].join('|');
   const hit = cache.get(key);
-  if (hit) return hit;
+  if (hit) {
+    rememberLru(cache, key, hit, MAX_PALETTE_SHADERS);
+    return hit;
+  }
   const shader = new Cesium.CustomShader({
     uniforms: {
       u_body: { type: Cesium.UniformType.VEC3, value: vec3(p.body || [246, 248, 251]) },
@@ -62,7 +76,7 @@ export function liveryShaderFor(palette) {
     vertexShaderText: VERTEX_SHADER,
     fragmentShaderText: FRAGMENT_SHADER,
   });
-  cache.set(key, shader);
+  rememberLru(cache, key, shader, MAX_PALETTE_SHADERS);
   return shader;
 }
 
@@ -91,7 +105,10 @@ const texCache = new Map();
 export function liveryTextureShaderFor(texUrl) {
   if (!texUrl) return null;
   const hit = texCache.get(texUrl);
-  if (hit) return hit;
+  if (hit) {
+    rememberLru(texCache, texUrl, hit, MAX_TEXTURE_SHADERS);
+    return hit;
+  }
   const shader = new Cesium.CustomShader({
     uniforms: {
       u_livery: {
@@ -109,10 +126,15 @@ export function liveryTextureShaderFor(texUrl) {
         // British Airways/ACA/FedEx 等 9 个族翻 V 后尾翼、文字、腰线才归位。
         uv.y = 1.0 - uv.y;
         vec4 t = texture(u_livery, uv);
-        material.diffuse = t.rgb * u_gain;
+        // 部分 FSLTL 涂装是「透明底贴花」（如 b77w_SDM 97%、b744f_CPA 90%
+        // 像素 alpha=0），透明区 RGB 存的是深灰/黑。直接写 t.rgb 会把尾翼、
+        // 机翼刷成黑块；glTF 2.0 §3.9.2 规定 baseColor 必须按 alpha 合成，
+        // 这里按白底漆做 over 合成，透明区回落到机身白。
+        vec3 base = vec3(0.93, 0.94, 0.96);
+        material.diffuse = mix(base, t.rgb, clamp(t.a, 0.0, 1.0)) * u_gain;
       }`,
   });
-  texCache.set(texUrl, shader);
+  rememberLru(texCache, texUrl, shader, MAX_TEXTURE_SHADERS);
   return shader;
 }
 

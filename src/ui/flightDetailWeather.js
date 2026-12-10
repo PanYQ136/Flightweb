@@ -21,7 +21,7 @@ export function createWeatherFetchers({
   repaint,
 }) {
   const requestJson = (url) =>
-    fetch(url)
+    fetch(url, { signal: AbortSignal.timeout(8000) })
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null);
 
@@ -39,7 +39,7 @@ export function createWeatherFetchers({
     setForecastKey(icao);
     const url = `/api/weather-current?lat=${encodeURIComponent(open.lat)}&lon=${encodeURIComponent(open.lon)}`;
     requestJson(url).then((j) => {
-      if (getWeatherKey() !== icao) return;
+      if (getForecastKey() !== icao) return;
       setForecast(
         j ? { ...j, icao } : { icao, weather: null, unavailable: true },
       );
@@ -69,7 +69,7 @@ export function createWeatherFetchers({
     setDestForecastKey(icao);
     const url = `/api/weather-current?lat=${encodeURIComponent(open.lat)}&lon=${encodeURIComponent(open.lon)}`;
     requestJson(url).then((j) => {
-      if (getDestWeatherKey() !== icao) return;
+      if (getDestForecastKey() !== icao) return;
       setDestForecast(
         j ? { ...j, icao } : { icao, weather: null, unavailable: true },
       );

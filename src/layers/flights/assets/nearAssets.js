@@ -1,13 +1,16 @@
 import FSLTL_TEXTURES from './fsltlTextures.json' with { type: 'json' };
 import FSLTL_BAKED from './fsltlBakedLiveries.json' with { type: 'json' };
 import OFFICIAL_BASE_TYPES from './fsltlOfficialBases.json' with { type: 'json' };
+import SF34_CSL_LIVERIES from './sf34CslLiveries.json' with { type: 'json' };
 import {
   EXTRA_ALIASES,
   EXTRA_OFFICIAL_TYPES,
   B78X_TYPE,
   E170_TYPE,
+  E190_TYPE,
   registrationLookup,
 } from './fsltlNearExtra.js';
+import { HINGE_FLAP_FAMILIES } from './nearFlapHinges.js';
 
 export const NEAR_ROOT = '/models/fsltl/';
 /** 已烘好的整机涂装 GLB：UV 与贴图来自同一份 FSLTL 源，直接使用不会错位。 */
@@ -174,7 +177,52 @@ const ALIAS_POSES = Object.freeze({
   b763f: `${NEAR_ROOT}b763f.poses.json`,
   b77l: `${NEAR_ROOT}b77l.poses.json`,
   b77wf: `${NEAR_ROOT}b77wf.poses.json`,
+  a21n: `${NEAR_ROOT}a21n.poses.json`,
+  a30bf: `${NEAR_ROOT}a30bf.poses.json`,
+  a321f: `${NEAR_ROOT}a321f.poses.json`,
+  b734f: `${NEAR_ROOT}b734f.poses.json`,
+  b737f: `${NEAR_ROOT}b737f.poses.json`,
+  b77w: `${NEAR_ROOT}b77w.poses.json`,
+  b77lf: `${NEAR_ROOT}b77lf.poses.json`,
+  b748f: `${NEAR_ROOT}b748f.poses.json`,
+  b744f: `${NEAR_ROOT}b744f.poses.json`,
+  b733f: `${NEAR_ROOT}b733f.poses.json`,
+  b738f: `${NEAR_ROOT}b738f.poses.json`,
+  a332f: `${NEAR_ROOT}a332f.poses.json`,
+  a333f: `${NEAR_ROOT}a333f.poses.json`,
 });
+
+/**
+ * 官方 GLB 里用 Asobo 通用名承载的升力面通道。
+ *
+ * 这些通道不是“没有动画”，而是名字里没有 flap/slat：A321F/A21N 的襟翼是
+ * `SIM_ON_GROUND_05`、缝翼是 `SIM_ON_GROUND_09`；B737F/B738F/B733F 的
+ * 襟翼组是 `SIM_ON_GROUND_03`；B763F 是 06/07；B748F 是 05。
+ * 通道里的节点本身就是带 quaternion 的铰链 pivot（部分为蒙皮骨），
+ * 只需把语义接回 flaps/slats，不能再用 onGround 整组驱动。
+ */
+export const LIFT_POSE_GROUPS = Object.freeze({
+  a321f: { flaps: ['custom_anim_SIM_ON_GROUND_05'], slats: ['custom_anim_SIM_ON_GROUND_09'] },
+  a21n: { flaps: ['custom_anim_SIM_ON_GROUND_05'], slats: ['custom_anim_SIM_ON_GROUND_09'] },
+  at75f: { flaps: ['custom_anim_SIM_ON_GROUND_08'], slats: [] },
+  b733f: { flaps: ['custom_anim_SIM_ON_GROUND_03'], slats: [] },
+  b737f: { flaps: ['custom_anim_SIM_ON_GROUND_03'], slats: [] },
+  b738f: { flaps: ['custom_anim_SIM_ON_GROUND_03'], slats: [] },
+  b763f: { flaps: ['custom_anim_SIM_ON_GROUND_06'], slats: ['custom_anim_SIM_ON_GROUND_07'] },
+  b748f: { flaps: ['custom_anim_SIM_ON_GROUND_05'], slats: [] },
+  b77lf: {
+    flaps: [
+      'custom_anim_TRAILING_EDGE_FLAPS_LEFT_PERCENT_05',
+      'custom_anim_TRAILING_EDGE_FLAPS_LEFT_PERCENT_06',
+    ],
+    slats: [],
+  },
+  a333f: { flaps: ['custom_anim_00'], slats: [] },
+});
+
+export function liftPoseGroupsFor(family) {
+  return LIFT_POSE_GROUPS[String(family || '').toLowerCase()] || null;
+}
 
 function aliasType(
   family,
@@ -200,16 +248,15 @@ const ALIAS_TYPES = Object.freeze({
       aliasType(family, base, family, ALIAS_POSES[family] || null),
     ]),
   ),
-  a21n: aliasType('a21n', 'a321'),
-  b77w: aliasType('b77w', 'b772'),
-  b77lf: aliasType('b77lf', 'b772'),
-  b748f: aliasType('b748f', 'b748'),
-  b744f: aliasType('b744f', 'b744'),
-  b733f: aliasType('b733f', 'b733'),
-  b738f: aliasType('b738f', 'b738'),
-  a332f: aliasType('a332f', 'a332'),
-  a333f: aliasType('a333f', 'a333'),
-  e190: aliasType('e190', 'e290', 'e190'),
+  a21n: aliasType('a21n', 'a321', 'a21n', ALIAS_POSES.a21n),
+  b77w: aliasType('b77w', 'b772', 'b77w', ALIAS_POSES.b77w),
+  b77lf: aliasType('b77lf', 'b772', 'b77lf', ALIAS_POSES.b77lf),
+  b748f: aliasType('b748f', 'b748', 'b748f', ALIAS_POSES.b748f),
+  b744f: aliasType('b744f', 'b744', 'b744f', ALIAS_POSES.b744f),
+  b733f: aliasType('b733f', 'b733', 'b733f', ALIAS_POSES.b733f),
+  b738f: aliasType('b738f', 'b738', 'b738f', ALIAS_POSES.b738f),
+  a332f: aliasType('a332f', 'a332', 'a332f', ALIAS_POSES.a332f),
+  a333f: aliasType('a333f', 'a333', 'a333f', ALIAS_POSES.a333f),
 });
 
 export const NEAR_MODULE = Object.freeze({
@@ -223,9 +270,26 @@ export const NEAR_MODULE = Object.freeze({
     ...SHADER_TYPES,
     ...EXTRA_OFFICIAL_TYPES,
     b78x: B78X_TYPE,
+    e190: E190_TYPE,
     ...ALIAS_TYPES,
   }),
 });
+
+/**
+ * 型别码 → 可驱动的近景家族。
+ *
+ * 货运/子型（A306F、A21N、B77W 等）在 NEAR_MODULE 里各有官方底模条目，
+ * 但官方 GLB 的节点编号不含 B2 铰链 pivot；把它们统一折到 `type.family`
+ * 指向的宽体/基础家族，才能共用同一套 hinge/pose 通道。只做一层折叠，
+ * 且要求目标家族确实有近景资产。
+ */
+export function nearCanonicalFamily(family) {
+  const key = String(family || '').toLowerCase();
+  const type = NEAR_MODULE.types[key];
+  const canonical = String(type?.aliasOf || type?.family || key).toLowerCase();
+  if (!canonical || canonical === key) return key;
+  return NEAR_MODULE.types[canonical] && hasNearAssets(canonical) ? canonical : key;
+}
 
 /** 机型底模；`variant: 'anim'` 取可驱动姿态版本，'wide'/'line' 取着色器版式。 */
 export function nearModelUrl(family, variant = 'base') {
@@ -333,6 +397,11 @@ export function nearOfficialBaseUrl(family) {
   if (!FSLTL_NEAR_ENABLED) return null;
   const type = NEAR_MODULE.types[family];
   if (!type) return null;
+  // B2 铰链族的 pivot/翼面父节点只存在于 wide 成品件；官方底模是另一套
+  // 节点编号，切回官方会丢失铰链驱动。这 22 族继续用 wide 底模。
+  if (HINGE_FLAP_FAMILIES.has(String(family || '').toLowerCase())) {
+    return null;
+  }
   const code = String(type.family || family).toUpperCase();
   return OFFICIAL_BASE_TYPES.includes(code)
     ? `${OFFICIAL_BASE_ROOT}${code}.glb`
@@ -361,6 +430,32 @@ export function nearBakedLiveryUrl(family, airline, registration) {
     list.find((item) => item.split('_')[0] === base);
   if (!hit) return null;
   return `${BAKED_ROOT}${typeCode}_${hit}.glb`;
+}
+
+/**
+ * SF34/SF34F 的 CSL 备用整机：FSLTL 版 SF34 的 glTF 节点缩放损坏（机翼不对称、
+ * 风挡网格 117m 高、水平尾翼分离），而 CSL 版同机型六机位干净。这里只在
+ * SF34 家族命中时返回 CSL 整机，航司命中涂装则用带涂装版，否则用白模。
+ *
+ * 目录由 public/models/liveries/sf34 全量复制而来，保证仍在 NEAR_ROOT 边界内，
+ * 不触发 assets/index.js 的跨模块断言。
+ */
+const SF34_CSL_ROOT = '/models/fsltl/sf34/csl/';
+const SF34_CSL_SET = new Set(SF34_CSL_LIVERIES);
+
+export function isSf34Family(family) {
+  const code = String(family || '').toLowerCase();
+  return code === 'sf34' || code === 'sf34f';
+}
+
+export function nearCslSf34Url(airline) {
+  if (!FSLTL_NEAR_ENABLED) return null;
+  const raw = String(airline || '').toUpperCase();
+  if (SF34_CSL_SET.has(raw)) return `${SF34_CSL_ROOT}${raw}.glb`;
+  const base = raw.split('_')[0];
+  return SF34_CSL_SET.has(base)
+    ? `${SF34_CSL_ROOT}${base}.glb`
+    : `${SF34_CSL_ROOT}_generic.glb`;
 }
 
 /** 该机型是否已具备近景资产（决定跟随态能否升级）。 */

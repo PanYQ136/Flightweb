@@ -10,8 +10,15 @@ import {
   blockNearTier,
   nearPosesUrl,
   liveryPosesUrl,
+  liftPoseGroupsFor,
 } from './assets/nearAssets.js';
-import { createPoseDriver, loadPoseMap } from './aircraftPose.js';
+import { createPoseDriver, createBuiltinAnimDriver, loadPoseMap } from './aircraftPose.js';
+import { createFlapDriver } from './aircraftFlaps.js';
+import {
+  HINGE_FLAP_FAMILIES,
+  loadNearFlapHinges,
+  nearFlapHingeMeta,
+} from './assets/nearFlapHinges.js';
 import {
   basePaintShaderFor,
   liveryTextureShaderFor,
@@ -21,6 +28,25 @@ import { modelHeadingOffsetDeg } from './policy.js';
 import { SELECTED_BASE_BLEND_AMOUNT, TRACKED_MODEL_MIN_PX } from './policy.js';
 import { AIRCRAFT_ENVIRONMENT_MAP_OPTIONS } from '../../render/aircraftModelLighting.js';
 import { trackedModelDisplayScale } from '../../view/trackedCamera.js';
+
+// 已完成 B2 铰链改造并通过网页验收的家族：翼面绕真实铰链转，可解除冻结。
+// a388/su95 的 baked 涂装是独立 GLB（节点集与底模不同），未重烘前继续冻结。
+const LIFT_HINGE_READY = new Set([
+  'a20n', 'a306', 'a30b', 'a319', 'a320', 'a321', 'a332', 'a333', 'a343',
+  'a346', 'b733', 'b734', 'b737', 'b738', 'b739', 'b744', 'b748',
+  'b763', 'b772', 'bcs1', 'bcs3', 'dh8c', 'dh8d', 'a388', 'su95', 'sf34',
+  'b78x', 'e190', 'e290',
+  // 派生型别（货运/子型）各自用官方 GLB 的 rest + 本型 poses，
+  // 既保留自身几何，也解除升力面冻结。
+  'a306f', 'a30bf', 'a321f', 'at75f', 'b734f', 'b737f', 'b763f',
+  'b77l', 'b77wf', 'sf34f', 'a21n', 'b77w', 'b77lf', 'b748f',
+  'b744f', 'b733f', 'b738f', 'a332f', 'a333f',
+]);
+
+// 官方底模自带完整 glTF 动画集合的机型。实测 B78X/E190 的官方 GLB 没有
+// 可播放的 ModelAnimationCollection（animationCount=0），继续走外挂 pose 表；
+// 这里保留空集合给后续确认有内置动画的机型使用。
+const BUILTIN_ANIM_READY = new Set([]);
 
 export function createTrackedModelDriver({
   flightState,
@@ -132,6 +158,8 @@ export function createTrackedModelDriver({
           m.id = flightState.tracking.icao;
           m._gevSpecKey = trackedKey;
           m._gevFamily = familyFromModelUrl(trackedSpec.url);
+          m._gevNearFamily = trackedSpec.nearFamily || null;
+          m._gevTrackingUrl = trackedSpec.url;
           m._gevHeadingOffsetDeg = modelHeadingOffsetDeg(
             trackedSpec.tier,
             trackedSpec.url,
@@ -201,6 +229,21 @@ export function createTrackedModelDriver({
           }
           flightState.tracking.model = m;
           flightState.tracking.modelLoading = false;
+          // 新模型 = 新 sceneGraph，旧驱动绑定的节点/动画集合已随旧模型销毁；
+          // 必须重建，否则同 spec 重新跟随时会沿用失效 driver（姿态不再更新）。
+          if (
+            flightState.tracking.poseModel &&
+            flightState.tracking.poseModel !== m
+          ) {
+            flightState.tracking.poseDriver = null;
+            flightState.tracking.poseSpecKey = null;
+          }
+          flightState.tracking.poseModel = m;
+          const nearFamily = String(trackedSpec.nearFamily || '').toLowerCase();
+          const hingeFlapFamily = HINGE_FLAP_FAMILIES.has(nearFamily);
+          // 新一代驱动：B2 铰链件把翼面父节点原点搬到铰链线，由 flapDriver 直接
+          // 绕本地 X 轴转动；同一个 GLB 的 pose 表不再绑襟翼/缝翼，避免双重驱动。
+          flightState.tracking.flapDriver = null;
           // 姿态外部驱动（Cesium 官方 ModelNode API）：近景机型加载 poses 烘焙表，
           // 建驱动器后按航班状态写节点矩阵。不播 glTF 内置动画（转换时已剥离）。
           // 无 poses 表 = 该机型静置，不影响渲染，不熔断。
@@ -212,7 +255,57 @@ export function createTrackedModelDriver({
                 ? liveryPosesUrl(trackedSpec.url) ||
                   nearPosesUrl(trackedSpec.nearFamily)
                 : nearPosesUrl(trackedSpec.nearFamily);
-            if (poseUrl && flightState.tracking.poseSpecKey !== trackedKey) {
+            m._gevPoseUrl = poseUrl || null;
+            const initPose = (driver) => {
+              flightState.tracking.poseLastMs = 0;
+              // 初始姿态按当前记录判定，避免巡航机加载后先全放起落架再收起的一帧跳变。
+              const rec0 = flightState.store.records.data.get(
+                flightState.tracking.icao,
+              );
+              const alt0 = currentPos
+                ? Math.max(
+                    0,
+                    Cesium.Cartographic.fromCartesian(currentPos).height || 0,
+                  )
+                : 0;
+              const ground0 = rec0?.meta?.onGround === true || alt0 < 60;
+              const gear0 = ground0 || alt0 < 900 ? 1 : 0;
+              flightState.tracking.gearValue = gear0;
+              driver.setState({
+                gear: gear0,
+                flaps: 0,
+                onGround: ground0,
+                altAglM: alt0,
+                steer: 0,
+                doors: 0,
+              });
+            };
+            // A388 涂装 GLB 自带 glTF 动画，但节点矩阵驱动会打坏 Cesium 包围球
+            // （updateFrustums 抛 Invalid array length）；改用官方动画集合驱动。
+            const isA388Livery =
+              trackedSpec.nearFamily === 'a388' &&
+              /\/liveries\//i.test(trackedSpec.url || '');
+            const useBuiltinAnim =
+              isA388Livery ||
+              BUILTIN_ANIM_READY.has(String(trackedSpec.nearFamily || '').toLowerCase());
+            if (useBuiltinAnim) {
+              const builtin = createBuiltinAnimDriver(m, {
+                family: trackedSpec.nearFamily,
+                skipLiftDevices: !LIFT_HINGE_READY.has(
+                  String(trackedSpec.nearFamily || '').toLowerCase(),
+                ),
+              });
+              if (builtin.animationCount > 0) {
+                flightState.tracking.poseSpecKey = trackedKey;
+                flightState.tracking.poseDriver = builtin;
+                initPose(builtin);
+              } else {
+                // 涂装/底模无内置动画：保持 rest，不能再退回节点矩阵驱动（会打坏包围球）。
+                flightState.tracking.poseSpecKey = trackedKey;
+                flightState.tracking.poseDriver = null;
+              }
+            }
+            if (!useBuiltinAnim && !flightState.tracking.poseDriver && poseUrl && flightState.tracking.poseSpecKey !== trackedKey) {
               flightState.tracking.poseSpecKey = trackedKey;
               flightState.tracking.poseDriver = null;
               loadPoseMap(poseUrl)
@@ -225,34 +318,39 @@ export function createTrackedModelDriver({
                       // 族名透传给驱动器：转向通道黑名单按族判断（见 aircraftPose.js
                       // STEER_FAMILY_BLOCKLIST），不能靠节点名反推。
                       family: trackedSpec.nearFamily,
+                      // 官方 GLB 的通用动画名 → 襟翼/缝翼语义（A321F 的
+                      // SIM_ON_GROUND_05 等）；通道内已有真实铰链 pivot。
+                      liftGroups: liftPoseGroupsFor(trackedSpec.nearFamily),
+                      // B2 铰链族交给 flapDriver；其余族仍按 LIFT_HINGE_READY
+                      // 决定是否冻结升力面（a388/su95 baked 涂装走内置动画）。
+                      skipLiftDevices: hingeFlapFamily
+                        ? true
+                        : !LIFT_HINGE_READY.has(
+                            String(trackedSpec.nearFamily || '').toLowerCase(),
+                          ),
                     },
                   );
-                  flightState.tracking.poseLastMs = 0;
-                  // 初始姿态按当前记录判定，避免巡航机加载后先全放起落架再收起的一帧跳变。
-                  const rec0 = flightState.store.records.data.get(
-                    flightState.tracking.icao,
-                  );
-                  const alt0 = currentPos
-                    ? Math.max(
-                        0,
-                        Cesium.Cartographic.fromCartesian(currentPos).height ||
-                          0,
-                      )
-                    : 0;
-                  const ground0 = rec0?.meta?.onGround === true || alt0 < 60;
-                  const gear0 = ground0 || alt0 < 900 ? 1 : 0;
-                  flightState.tracking.gearValue = gear0;
-                  flightState.tracking.poseDriver.setState({
-                    gear: gear0,
-                    flaps: 0,
-                    onGround: ground0,
-                    altAglM: alt0,
-                    steer: 0,
-                    doors: 0,
-                  });
+                  m._gevPoseCount = flightState.tracking.poseDriver.nodeCount;
+                  initPose(flightState.tracking.poseDriver);
+                })
+                .catch((err) => {
+                  m._gevPoseError = String(err?.message || err);
+                  /* 无姿态表或解析失败：保持静置 */
+                });
+            }
+            if (hingeFlapFamily) {
+              loadNearFlapHinges()
+                .then((all) => {
+                  if (flightState.tracking.model !== m) return;
+                  const meta = nearFlapHingeMeta(nearFamily, all);
+                  if (!meta?.panels?.length) return;
+                  const hingeDriver = createFlapDriver(m, meta);
+                  if (!hingeDriver.panelCount) return;
+                  flightState.tracking.flapDriver = hingeDriver;
+                  hingeDriver.setPercent(0);
                 })
                 .catch(() => {
-                  /* 无姿态表或解析失败：保持静置 */
+                  /* 无铰链表：襟翼保持收上，不影响机体 */
                 });
             }
           }
@@ -421,9 +519,10 @@ export function createTrackedModelDriver({
           0.8,
         );
         flightState.tracking.doorsValue = doorsNow;
+        const flapsNow = grounded ? 0.6 : altM < 1500 ? 0.3 : 0;
         poseDriver.setState({
           gear: gearNow,
-          flaps: grounded ? 0.6 : altM < 1500 ? 0.3 : 0,
+          flaps: flapsNow,
           onGround: grounded,
           altAglM: altM,
           steer,
@@ -431,6 +530,10 @@ export function createTrackedModelDriver({
           reverser: reverserNow,
           doors: doorsNow,
         });
+        // B2 铰链族：pose 只负责起落架/扰流板/风扇等，襟翼与缝翼由面板驱动。
+        if (flightState.tracking.flapDriver) {
+          flightState.tracking.flapDriver.setPercent(flapsNow);
+        }
         // ADS-B 不广播 N1（发动机转速比），只能近似：地面怠速 0.25，滑跑随
         // 地速抬到 0.8（起飞推力）；空中用气压垂直速率当推力代理（爬升抬、
         // 下降收），巡航约 0.72。不是官方数据，仅用于风扇/螺旋桨视觉转速。

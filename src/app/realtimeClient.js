@@ -37,6 +37,7 @@ export function createRealtimeClient({
 } = {}) {
   const noop = {
     close() {},
+    resubscribe() {},
     get connected() {
       return false;
     },
@@ -100,6 +101,13 @@ export function createRealtimeClient({
         /* 关闭失败静默 */
       }
       socket = null;
+    },
+    resubscribe() {
+      try {
+        socket?.emit?.('subscribe', { src: getSource() });
+      } catch {
+        /* 重订阅失败静默，轮询兜底 */
+      }
     },
     get connected() {
       return Boolean(socket?.connected);

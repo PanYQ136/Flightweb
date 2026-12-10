@@ -53,18 +53,18 @@ export const EXTRA_OFFICIAL_TYPES = Object.freeze({
   }),
 });
 
-/** B78X 与 B789 同壳；官方底模是 B78X，近景沿用 787-9 的几何与姿态。 */
+/** B78X 官方底模带完整 B78X 几何；pose 由 787-9 轨道按语义节点重定基生成。 */
 export const B78X_TYPE = Object.freeze({
   family: 'b78x',
   liveryMode: 'shader',
-  base: `${ROOT}b789/b789-wide.glb`,
+  base: `${OFFICIAL}B78X.glb`,
   variants: Object.freeze({
-    wide: `${ROOT}b789/b789-wide.glb`,
-    line: `${ROOT}b789/b789-wide.glb`,
+    wide: `${OFFICIAL}B78X.glb`,
+    line: `${OFFICIAL}B78X.glb`,
   }),
   anchors: Object.freeze({ bellyM: 4.43, radiusM: 41.4 }),
   liveryReady: true,
-  poses: `${ROOT}b789/b789.poses.json`,
+  poses: `${ROOT}b78x/b78x.poses.json`,
 });
 
 /** E170 旧 wide 底模的 WHEELS 是 7–11m 占位；官方 FSLTL_E170.glb 是正常尺寸。 */
@@ -79,6 +79,20 @@ export const E170_TYPE = Object.freeze({
   anchors: Object.freeze({ bellyM: 2.67, radiusM: 21.3 }),
   liveryReady: true,
   poses: `${ROOT}e170/e170.poses.json`,
+});
+
+/** E190 与 E170 同批底模；官方 FSLTL_E190.glb + 由 E170 轨道重定基的原生 pose。 */
+export const E190_TYPE = Object.freeze({
+  family: 'e190',
+  liveryMode: 'shader',
+  base: `${OFFICIAL}E190.glb`,
+  variants: Object.freeze({
+    wide: `${OFFICIAL}E190.glb`,
+    line: `${OFFICIAL}E190.glb`,
+  }),
+  anchors: Object.freeze({ bellyM: 2.7, radiusM: 21.7 }),
+  liveryReady: true,
+  poses: `${ROOT}e190/e190.poses.json`,
 });
 
 let REG_INDEX = null;

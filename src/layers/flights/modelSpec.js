@@ -29,6 +29,8 @@ import {
   nearLiveryTexUrl,
   nearLiveryUrl,
   nearModelUrl,
+  isSf34Family,
+  nearCslSf34Url,
 } from './assets/nearAssets.js';
 import { registrationLookup } from './assets/fsltlNearExtra.js';
 
@@ -418,7 +420,7 @@ const NEAR_FAMILY_BY_MODEL = Object.freeze({ b787: 'b789' });
  */
 const NEAR_FAMILY_BY_TYPE = Object.freeze({
   B789: 'b789',
-  B78X: 'b789',
+  B78X: 'b78x',
   A320: 'a320',
   B738: 'b738',
   A20N: 'a20n',
@@ -471,6 +473,51 @@ export function nearModelSpec(farSpec, meta) {
     tier: 'near',
     nearFamily: family,
   };
+
+  // SF34 家族：FSLTL 版 glTF 节点缩放损坏（机翼不对称、风挡 117m、尾翼分离），
+  // 六机位不合格；CSL 同机型模型干净，且保留完整航司涂装。整机替换后不再走
+  // FSLTL 底模/shader，避免破损几何进入跟随态。
+  if (isSf34Family(family)) {
+    // 2026-12-10：官方 SF34 已重烘（机翼/风挡/尾翼几何正常），且 sf34.poses.json
+    // 能命中 105/105 个节点，0/100% 有 2 块襟翼矩阵变化。原生动画优先于 CSL
+    // 静态整机；只有官方底模缺失时才退回 CSL。
+    const officialSf34 = nearOfficialBaseUrl(family);
+    if (officialSf34) {
+      return {
+        ...common,
+        url: officialSf34,
+        baseUrl: officialSf34,
+        liveryMode: 'baked',
+        livery: true,
+        selectedBase: false,
+        blendAmount: 0,
+        nativeRadiusM: 11.2,
+        bellyM: 7.4,
+        trailAnchorNative:
+          trailAnchorForModel(officialSf34) || common.trailAnchorNative,
+        visualCenterNative:
+          visualCenterForModel(officialSf34) || visualCenterForModel(baseUrl),
+      };
+    }
+    const csl = nearCslSf34Url(airline);
+    if (csl) {
+      return {
+        ...common,
+        url: csl,
+        baseUrl: csl,
+        liveryMode: 'baked',
+        livery: true,
+        selectedBase: false,
+        // 贴图已烘进 GLB，不能再叠加顶点色/整体染色。
+        blendAmount: 0,
+        nativeRadiusM: 11.2,
+        bellyM: 7.4,
+        trailAnchorNative: trailAnchorForModel(csl) || common.trailAnchorNative,
+        visualCenterNative:
+          visualCenterForModel(csl) || visualCenterForModel(baseUrl),
+      };
+    }
+  }
 
   // 已烘整机涂装优先：UV 与贴图同源，避免「底模 UV 猜图集」这一层。
   // 只对清单里真实存在的 <TYPE>_<CODE>.glb 发 URL，未命中的航司继续走

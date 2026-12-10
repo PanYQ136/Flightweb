@@ -1112,6 +1112,8 @@ test('aircraft light family/axis: baked near URLs resolve, near/far axes stay di
   // 近景：+X 机头、-Y 右翼（+Y 左翼）、+Z 机顶；远景：+X 左翼、-Y 机头、+Z 机顶。
   assert.deepEqual(toLightModelSpace([10, 20, 30], true), [30, -10, 20]);
   assert.deepEqual(toLightModelSpace([10, 20, 30], false), [-10, -30, 20]);
+  // CSL SF34：灯位表已是 Cesium 模型局部坐标，轴交换必须恒等。
+  assert.deepEqual(toLightModelSpace([10, 20, 30], true, true), [10, 20, 30]);
 });
 
 test('attitude: demo aerobatic flag widens the airliner cap', () => {

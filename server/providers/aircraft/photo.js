@@ -62,13 +62,69 @@ async function fetchJson(url, timeoutMs = PHOTO_JSON_TIMEOUT_MS) {
   }
 }
 
+const PHOTO_DISK_MAX_FILES = 2000;
+const PHOTO_DISK_MAX_BYTES = 200 * 1024 * 1024;
+const PHOTO_DISK_PRUNE_INTERVAL_MS = 30_000;
+
 /**
- * @param {{ root: string }} options 工程根目录（photos 落在 <root>/data/photos）
+ * @param {{ root: string, maxFiles?: number, maxBytes?: number }} options 工程根目录（photos 落在 <root>/data/photos）
  */
-export function createPhoto({ root }) {
+export function createPhoto({
+  root,
+  maxFiles = PHOTO_DISK_MAX_FILES,
+  maxBytes = PHOTO_DISK_MAX_BYTES,
+} = {}) {
   const dir = path.join(root, 'data', 'photos');
   /** @type {Map<string, number>} */
   const negative = new Map();
+  const inFlight = new Map();
+  let lastPruneMs = 0;
+  let pruning = null;
+
+  async function pruneDiskQuota() {
+    const now = Date.now();
+    if (now - lastPruneMs < PHOTO_DISK_PRUNE_INTERVAL_MS) return;
+    if (pruning) return pruning;
+    lastPruneMs = now;
+    pruning = (async () => {
+      try {
+        const entries = await fsp.readdir(dir, { withFileTypes: true });
+        const files = [];
+        let totalBytes = 0;
+        for (const entry of entries) {
+          if (!entry.isFile() || !entry.name.endsWith('.jpg')) continue;
+          const filePath = path.join(dir, entry.name);
+          try {
+            const st = await fsp.stat(filePath);
+            totalBytes += st.size;
+            files.push({ filePath, size: st.size, mtimeMs: st.mtimeMs });
+          } catch {
+            /* ignore vanished file */
+          }
+        }
+        if (files.length <= maxFiles && totalBytes <= maxBytes) return;
+        files.sort((a, b) => a.mtimeMs - b.mtimeMs);
+        const targetFiles = Math.floor(maxFiles * 0.8);
+        const targetBytes = Math.floor(maxBytes * 0.8);
+        let remainingFiles = files.length;
+        for (const item of files) {
+          if (remainingFiles <= targetFiles && totalBytes <= targetBytes) break;
+          try {
+            await fsp.unlink(item.filePath);
+            remainingFiles -= 1;
+            totalBytes -= item.size;
+          } catch {
+            /* ignore */
+          }
+        }
+      } catch {
+        /* dir may not exist yet */
+      } finally {
+        pruning = null;
+      }
+    })();
+    return pruning;
+  }
 
   function placeholder(state) {
     return { buf: PLACEHOLDER_GIF, type: 'image/gif', state };
@@ -145,24 +201,35 @@ export function createPhoto({ root }) {
         if (negative.size > 2000) negative.clear();
       }
 
-      try {
-        const meta = await fetchJson(
-          `https://api.planespotters.net/pub/photos/hex/${id}`,
-        );
-        const first = meta?.photos?.[0];
-        const src = first?.thumbnail_large?.src || first?.src;
-        if (!src) {
+      const { promise } = coalesceProxyRequest(inFlight, id, async () => {
+        try {
+          const meta = await fetchJson(
+            `https://api.planespotters.net/pub/photos/hex/${id}`,
+          );
+          const first = meta?.photos?.[0];
+          const src = first?.thumbnail_large?.src || first?.src;
+          if (!src) {
+            negative.set(id, Date.now());
+            return placeholder('none');
+          }
+          const img = await download(src);
+          await fsp.mkdir(dir, { recursive: true });
+          await pruneDiskQuota();
+          const tmp = `${file}.tmp.${process.pid}.${Date.now()}`;
+          try {
+            await fsp.writeFile(tmp, img.buf);
+            await fsp.rename(tmp, file);
+          } catch (err) {
+            await fsp.unlink(tmp).catch(() => {});
+            throw err;
+          }
+          return { ...img, state: 'fresh' };
+        } catch {
           negative.set(id, Date.now());
-          return placeholder('none');
+          return placeholder('unavailable');
         }
-        const img = await download(src);
-        await fsp.mkdir(dir, { recursive: true });
-        await fsp.writeFile(file, img.buf);
-        return { ...img, state: 'fresh' };
-      } catch {
-        negative.set(id, Date.now());
-        return placeholder('unavailable');
-      }
+      });
+      return await promise;
     },
   };
 }
@@ -176,6 +243,11 @@ export function photoProxy(options = {}) {
     options.root ||
     path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
   const photo = createPhoto({ root });
+  const allow = makeRateLimiter({
+    windowMs: 60_000,
+    max: 60,
+    globalMax: 240,
+  });
 
   function install(server) {
     server.middlewares.use('/api/photo', async (req, res) => {
@@ -187,6 +259,17 @@ export function photoProxy(options = {}) {
           'cache-control': 'no-store',
         });
         res.end('Method Not Allowed');
+        return;
+      }
+      if (admitSameSiteKeyless(req, res)) return;
+      if (!allow(clientNetworkKey(req))) {
+        res.writeHead(429, {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          'retry-after': '10',
+        });
+        res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
         return;
       }
       try {

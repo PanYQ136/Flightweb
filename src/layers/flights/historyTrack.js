@@ -21,7 +21,10 @@ export function downsamplePath(path, max = MAX_POINTS) {
 
 export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
   const doFetch = fetchImpl || ((...a) => fetch(...a));
-  const lru = new Map(); // key → { entities, count, at }
+  const lru = new Map(); // key → { entities, positions, count, at, rows }
+  const inFlight = new Map();
+  const activeEntityByIcao = new Map();
+  const loadGenByIcao = new Map();
 
   const positionOf = async (lon, lat, alt) => {
     if (toPosition) return toPosition(lon, lat, alt);
@@ -29,18 +32,70 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
     return Cesium.Cartesian3.fromDegrees(lon, lat, alt);
   };
 
+  function removeActiveEntity(id) {
+    const prev = activeEntityByIcao.get(id);
+    if (prev) {
+      viewer.entities.remove(prev);
+      activeEntityByIcao.delete(id);
+    }
+  }
+
+  async function showEntity(id, positions) {
+    const prev = activeEntityByIcao.get(id);
+    if (prev) viewer.entities.remove(prev);
+    const Cesium = toPosition ? null : await import('cesium');
+    let entity;
+    try {
+      entity = viewer.entities.add({
+        id: `hist-${id}`,
+        polyline: {
+          positions,
+          width: 2,
+          material: toPosition
+            ? { color: 'cyan' }
+            : Cesium.Color.CYAN.withAlpha(0.7),
+          arcType: toPosition ? 'geodesic' : Cesium.ArcType.GEODESIC,
+        },
+      });
+    } catch (err) {
+      if (prev) {
+        try {
+          viewer.entities.add(prev);
+          activeEntityByIcao.set(id, prev);
+        } catch {
+          activeEntityByIcao.delete(id);
+        }
+      }
+      throw err;
+    }
+    activeEntityByIcao.set(id, entity);
+    return entity;
+  }
+
   function evictIfNeeded() {
     while (lru.size > MAX_ENTRIES) {
       const oldest = [...lru.entries()].sort((a, b) => a[1].at - b[1].at)[0];
       if (!oldest) break;
-      for (const e of oldest[1].entities) viewer.entities.remove(e);
-      lru.delete(oldest[0]);
+      const [oldKey, oldEntry] = oldest;
+      const oldId = oldKey.split(':')[0];
+      for (const e of oldEntry.entities) {
+        if (activeEntityByIcao.get(oldId) === e) activeEntityByIcao.delete(oldId);
+        viewer.entities.remove(e);
+      }
+      lru.delete(oldKey);
     }
   }
 
   function clear(icao24) {
+    if (!icao24) {
+      for (const id of [...activeEntityByIcao.keys()]) removeActiveEntity(id);
+    } else {
+      const id = String(icao24).toLowerCase();
+      loadGenByIcao.set(id, (loadGenByIcao.get(id) || 0) + 1);
+      removeActiveEntity(id);
+    }
     for (const [key, entry] of [...lru.entries()]) {
-      if (!icao24 || key.startsWith(`${icao24}:`)) {
+      if (!icao24 || key.startsWith(`${String(icao24).toLowerCase()}:`)) {
         for (const e of entry.entities) viewer.entities.remove(e);
         lru.delete(key);
       }
@@ -52,53 +107,79 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
     if (!/^[0-9a-f]{6}$/.test(id)) return { ok: false, reason: 'bad-id' };
     const h = [6, 24, 72].includes(Number(hours)) ? Number(hours) : 24;
     const key = `${id}:${h}`;
+    const gen = (loadGenByIcao.get(id) || 0) + 1;
+    loadGenByIcao.set(id, gen);
     const hit = lru.get(key);
     if (hit) {
       hit.at = Date.now();
+      if (
+        hit.positions?.length >= 2 &&
+        activeEntityByIcao.get(id) !== hit.entities[0]
+      ) {
+        const entity = await showEntity(id, hit.positions);
+        if (loadGenByIcao.get(id) !== gen) {
+          viewer.entities.remove(entity);
+          if (activeEntityByIcao.get(id) === entity) activeEntityByIcao.delete(id);
+          return { ok: false, reason: 'superseded' };
+        }
+        hit.entities = [entity];
+      }
       return { ok: true, cached: true, count: hit.count };
     }
-    let body;
-    try {
-      const res = await doFetch(
-        `/api/flights/track/local?icao24=${id}&hours=${h}`,
-        { signal: AbortSignal.timeout(8000) },
-      );
-      if (!res.ok) return { ok: false, reason: `http-${res.status}` };
-      body = await res.json();
-    } catch (err) {
-      return { ok: false, reason: err?.name || 'fetch-failed' };
+    let promise = inFlight.get(key);
+    if (!promise) {
+      promise = (async () => {
+        let body;
+        try {
+          const res = await doFetch(
+            `/api/flights/track/local?icao24=${id}&hours=${h}`,
+            { signal: AbortSignal.timeout(8000) },
+          );
+          if (!res.ok) return { ok: false, reason: `http-${res.status}` };
+          body = await res.json();
+        } catch (err) {
+          return { ok: false, reason: err?.name || 'fetch-failed' };
+        }
+        const path = Array.isArray(body?.path) ? body.path : [];
+        if (!path.length) return { ok: false, reason: 'empty' };
+        const pts = downsamplePath(path, MAX_POINTS);
+        const positions = [];
+        for (const r of pts) {
+          if (
+            !Array.isArray(r) ||
+            !Number.isFinite(r[1]) ||
+            !Number.isFinite(r[2])
+          )
+            continue;
+          positions.push(await positionOf(r[2], r[1], Number(r[3]) || 0));
+        }
+        if (positions.length < 2) return { ok: false, reason: 'too-few-points' };
+        return { ok: true, positions, pts };
+      })().finally(() => {
+        if (inFlight.get(key) === promise) inFlight.delete(key);
+      });
+      inFlight.set(key, promise);
     }
-    const path = Array.isArray(body?.path) ? body.path : [];
-    if (!path.length) return { ok: false, reason: 'empty' };
-    const pts = downsamplePath(path, MAX_POINTS);
-    const positions = [];
-    for (const r of pts) {
-      if (!Array.isArray(r) || !Number.isFinite(r[1]) || !Number.isFinite(r[2]))
-        continue;
-      positions.push(await positionOf(r[2], r[1], Number(r[3]) || 0));
+    const res = await promise;
+    if (!res.ok) return res;
+    if (loadGenByIcao.get(id) !== gen) {
+      return { ok: false, reason: 'superseded' };
     }
-    if (positions.length < 2) return { ok: false, reason: 'too-few-points' };
-    const Cesium = toPosition ? null : await import('cesium');
-    const entity = viewer.entities.add({
-      id: `hist-${id}`,
-      polyline: {
-        positions,
-        width: 2,
-        material: toPosition
-          ? { color: 'cyan' }
-          : Cesium.Color.CYAN.withAlpha(0.7),
-        arcType: toPosition ? 'geodesic' : Cesium.ArcType.GEODESIC,
-      },
-    });
+    const entity = await showEntity(id, res.positions);
+    if (loadGenByIcao.get(id) !== gen) {
+      viewer.entities.remove(entity);
+      if (activeEntityByIcao.get(id) === entity) activeEntityByIcao.delete(id);
+      return { ok: false, reason: 'superseded' };
+    }
     lru.set(key, {
       entities: [entity],
-      count: positions.length,
+      positions: res.positions,
+      count: res.positions.length,
       at: Date.now(),
-      // R8：剖面曲线复用同一份已缓存航迹（折叠态零请求）。
-      rows: pts,
+      rows: res.pts,
     });
     evictIfNeeded();
-    return { ok: true, cached: false, count: positions.length };
+    return { ok: true, cached: false, count: res.positions.length };
   }
 
   function dispose() {

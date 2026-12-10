@@ -511,17 +511,17 @@ export const AIRCRAFT_LIGHTS = {
     { id: 'landing-right', p: [2.461, -0.676, 22.477], color: [1, 0.82, 0.66], size: 1.8, pattern: 'landing' },
   ],
   sf34: [
-    { id: 'nav-left', p: [-13.762, 0.116, 0.61], color: [1, 0.12, 0.1], size: 1.3, pattern: 'steady' },
-    { id: 'nav-right', p: [13.762, 0.116, 0.61], color: [0.15, 1, 0.35], size: 1.3, pattern: 'steady' },
-    { id: 'nav-tail', p: [0.0, 1.519, -12.122], color: [1, 0.96, 0.88], size: 1.2, pattern: 'steady' },
-    { id: 'beacon-belly-l', p: [-4.555, -1.105, 0.878], color: [1, 0.08, 0.06], size: 1.8, pattern: 'beacon' },
-    { id: 'beacon-belly-r', p: [4.555, -1.105, 0.878], color: [1, 0.08, 0.06], size: 1.8, pattern: 'beacon' },
-    { id: 'beacon-tail-l', p: [-2.346, 0.747, -11.498], color: [1, 0.08, 0.06], size: 1.5, pattern: 'beacon' },
-    { id: 'beacon-tail-r', p: [2.346, 0.747, -11.498], color: [1, 0.08, 0.06], size: 1.5, pattern: 'beacon' },
-    { id: 'strobe-left', p: [-13.762, 0.113, -0.667], color: [1, 1, 1], size: 2.0, pattern: 'strobe' },
-    { id: 'strobe-right', p: [13.762, 0.113, -0.667], color: [1, 1, 1], size: 2.0, pattern: 'strobe' },
-    { id: 'landing-left', p: [-0.000, -0.578, 7.061], color: [1, 0.82, 0.66], size: 1.8, pattern: 'landing' },
-    { id: 'landing-right', p: [0.000, -0.578, 7.061], color: [1, 0.82, 0.66], size: 1.8, pattern: 'landing' },
+    { id: 'nav-left', p: [-9.87, -4.19, 0.2], color: [1, 0.12, 0.1], size: 1.3, pattern: 'steady' },
+    { id: 'nav-right', p: [9.87, -4.19, 0.2], color: [0.15, 1, 0.35], size: 1.3, pattern: 'steady' },
+    { id: 'nav-tail', p: [0.0, -1.1, -10.3], color: [1, 0.96, 0.88], size: 1.2, pattern: 'steady' },
+    { id: 'beacon-belly-l', p: [-3.4, -7.35, 1.0], color: [1, 0.08, 0.06], size: 1.8, pattern: 'beacon' },
+    { id: 'beacon-belly-r', p: [3.4, -7.35, 1.0], color: [1, 0.08, 0.06], size: 1.8, pattern: 'beacon' },
+    { id: 'beacon-tail-l', p: [-1.8, -2.4, -9.6], color: [1, 0.08, 0.06], size: 1.5, pattern: 'beacon' },
+    { id: 'beacon-tail-r', p: [1.8, -2.4, -9.6], color: [1, 0.08, 0.06], size: 1.5, pattern: 'beacon' },
+    { id: 'strobe-left', p: [-9.87, -4.19, -0.5], color: [1, 1, 1], size: 2.0, pattern: 'strobe' },
+    { id: 'strobe-right', p: [9.87, -4.19, -0.5], color: [1, 1, 1], size: 2.0, pattern: 'strobe' },
+    { id: 'landing-left', p: [0.0, -7.35, 7.4], color: [1, 0.82, 0.66], size: 1.8, pattern: 'landing' },
+    { id: 'landing-right', p: [0.0, -7.35, 7.4], color: [1, 0.82, 0.66], size: 1.8, pattern: 'landing' },
   ],
   su95: [
     { id: 'nav-left', p: [-13.958, 3.437, -3.205], color: [1, 0.12, 0.1], size: 1.3, pattern: 'steady' },
@@ -541,3 +541,4 @@ export const AIRCRAFT_LIGHTS = {
 export function anchorsForFamily(family) {
   return AIRCRAFT_LIGHTS[String(family || '').toLowerCase()] || null;
 }
+

@@ -29,16 +29,16 @@ export const FALLBACK_STREAK = 2;
 const DEFAULT_CLASSIFICATION = configureSourceClassification;
 
 function readInitialMode() {
-  const raw = new URLSearchParams(globalThis.location?.search || '').get(
-    'demo',
-  );
+  const params = new URLSearchParams(globalThis.location?.search || '');
+  const raw = params.get('demo');
   if (raw == null || raw === '0' || raw === 'false') {
-    return { mode: 'live', count: null };
+    return { mode: 'live', count: null, showcase: false };
   }
   const count = Number.parseInt(raw, 10);
   return {
     mode: 'demo',
     count: Number.isFinite(count) && count > 1 ? count : null,
+    showcase: params.get('showcase') === '1',
   };
 }
 
@@ -242,6 +242,7 @@ export function createFlightsApp({
       const initialSource = createSource(ctx.mode, {
         count: initial.count,
         feed: ctx.feed,
+        showcase: initial.showcase === true,
       });
       flights.setSource(initialSource);
       configureClassification(ctx.mode, initialSource);

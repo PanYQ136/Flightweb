@@ -20,7 +20,7 @@ const poseCache = new Map();
 /** 加载并缓存姿态映射 JSON */
 export async function loadPoseMap(url) {
   if (poseCache.has(url)) return poseCache.get(url);
-  const p = fetch(url).then((r) => {
+  const p = fetch(url, { signal: AbortSignal.timeout(8000) }).then((r) => {
     if (!r.ok) throw new Error(`poses 加载失败 ${r.status}: ${url}`);
     return r.json();
   });
@@ -558,7 +558,22 @@ function matrixVsQuatDeg(matrix, quat) {
  * 缺失节点自动跳过（轻量档/减面变体兼容）。
  */
 export function createPoseDriver(model, poseMap, options = {}) {
-  const { skipFlaps = false, family = '' } = options;
+  const {
+    skipFlaps = false,
+    skipLiftDevices = false,
+    family = '',
+    liftGroups = null,
+  } = options;
+  // 官方 GLB 用通用名承载的升力面通道：name -> 'flaps' | 'slats'。
+  // 这些通道里的节点已经是带四元数的铰链 pivot（部分为蒙皮骨），只是名字
+  // 不含 flap/slat；不能再让 onGround 整组驱动，否则地面即全展。
+  const liftAlias = new Map();
+  for (const name of liftGroups?.flaps || []) liftAlias.set(name, 'flaps');
+  for (const name of liftGroups?.slats || []) liftAlias.set(name, 'slats');
+  const isFlapName = (name) =>
+    liftAlias.get(name) === 'flaps' || isFlapChannel(name);
+  const isSlatName = (name) =>
+    liftAlias.get(name) === 'slats' || isSlatChannel(name);
   const steerBlocked = STEER_FAMILY_BLOCKLIST.has(String(family).toLowerCase());
   const retarget = buildRetargetMap(model, poseMap);
   const flapBases = planFlapRetargetBases(model, poseMap);
@@ -579,8 +594,14 @@ export function createPoseDriver(model, poseMap, options = {}) {
   const poseDropped = [];
   for (const [name, def] of Object.entries(poseMap.anims || {})) {
     const nodes = [];
+    // FSLTL 的襟翼/缝翼轨道以 MSFS 源模型为基准，转成 Cesium ModelNode 后
+    // 缺少滑轨/作动筒，也没有 FLAP_PIVOT_* 铰链元数据；任何平移/绕节点原点
+    // 的旋转都会把面板拉离机翼（A332/B788/B789 顶视实测长条悬空）。近景
+    // 跟随态默认冻结这两组升力装置在成品 rest，优先保证结构完整；起落架、
+    // 扰流板、反推、舱门、风扇等其余通道照常驱动。
+    if (skipLiftDevices && (isFlapName(name) || isSlatName(name))) continue;
     // 已挂铰链 meta 的机型由 flapDriver 接管襟翼，pose 不再绑（避免双重驱动）。
-    if (skipFlaps && isFlapChannel(name)) continue;
+    if (skipFlaps && isFlapName(name)) continue;
     // FLAPS 走 retarget 的前提是「变体组节点数逐位相等」（planFlapRetargetBases）；
     // 作动筒由下面的逐节点过滤剔除，不参与该判定。
     // 基名必须用节点名解析：动画名本身以 custom_anim_ 开头，直接解析会多切一段。
@@ -588,12 +609,12 @@ export function createPoseDriver(model, poseMap, options = {}) {
     const flapBase = sampleNode ? parseAnimNodeName(sampleNode).base : null;
     const useRetarget =
       /GEAR|(^|_)gear|N1_/i.test(name) ||
-      (isFlapChannel(name) && flapBase !== null && flapBases.has(flapBase));
+      (isFlapName(name) && flapBase !== null && flapBases.has(flapBase));
     const used = new Set();
     // 襟翼组：按源轨道的“相对首帧增量”逐节点过滤，>90° 视为作动筒/摇臂
     // （B789 node31/32 132.6°、B788 node50/51 132.6°），两条路径（retarget /
     // 精确名）都生效。过滤不重排配对索引，只丢该节点自身。
-    const isFlapAnim = isFlapChannel(name);
+    const isFlapAnim = isFlapName(name);
     for (const [nodeName, nd] of Object.entries(def.nodes)) {
       if (isFlapAnim) {
         const rot = maxTrackRotationDeg(nd.tracks);
@@ -767,8 +788,40 @@ export function createPoseDriver(model, poseMap, options = {}) {
     if (a) applyAnim(a, norm);
   }
 
+  /**
+   * 验收用：只驱动升力面（襟翼+缝翼）。
+   * 这些通道本身就是官方 GLB 的铰链 pivot 轨道，不另写矩阵。
+   */
+  function setLiftPercent(percent) {
+    const p = Math.min(1, Math.max(0, Number(percent) || 0));
+    applyGroup('flaps', p);
+    applyGroup('slats', p);
+  }
+
+  /** 验收用：当前升力面节点矩阵快照（去重，按动画顺序）。 */
+  function liftSnapshot() {
+    const seen = new Set();
+    const out = [];
+    for (const a of anims) {
+      if (!matchGroup('flaps', a.name) && !matchGroup('slats', a.name)) continue;
+      for (const nd of a.nodes) {
+        if (seen.has(nd.node)) continue;
+        seen.add(nd.node);
+        out.push({
+          node: nd.srcName || nd.node?._name || nd.node?.name || '',
+          matrix: Array.from(nd.node.matrix || []),
+        });
+      }
+    }
+    return out;
+  }
+
   /** 语义组是否命中某条动画名（选择器可以是正则数组，也可以是谓词） */
   function matchGroup(key, name) {
+    // 通用名升力通道只归 flaps/slats，绝不能同时落进 onGround，
+    // 否则地面状态会把它们整组展到 100%，襟翼收放失效。
+    const alias = liftAlias.get(name);
+    if (alias) return alias === key;
     const sel = SIMVAR_SELECTORS[key];
     if (!sel) return false;
     return typeof sel === 'function' ? sel(name) : sel.some((re) => re.test(name));
@@ -946,6 +999,8 @@ export function createPoseDriver(model, poseMap, options = {}) {
 
   return {
     setAnim,
+    setLiftPercent,
+    liftSnapshot,
     setState,
     update,
     reset,
@@ -963,6 +1018,11 @@ export function createPoseDriver(model, poseMap, options = {}) {
       return out;
     },
     // 缝翼通道绑定情况（验收用）：实际命中多少条、挂了多少节点
+    get flapChannels() {
+      return anims
+        .filter((a) => matchGroup('flaps', a.name))
+        .map((a) => ({ name: a.name, nodes: a.nodes.length, tmax: a.tmax }));
+    },
     get slatChannels() {
       return anims
         .filter((a) => matchGroup('slats', a.name))
@@ -1033,6 +1093,79 @@ export function createPoseDriver(model, poseMap, options = {}) {
     get flapPartsBound() { return flapPartsBound; },
     // 上者中靠后缀模糊匹配（非同名）绑上的部分
     get flapFuzzy() { return flapFuzzy; },
+  };
+}
+
+/**
+ * 内置 glTF 动画驱动（a388 涂装专用）。
+ *
+ * a388 的 baked 涂装 GLB 自带 17 条 glTF 动画（libxplanemp/*），直接给
+ * ModelNode.matrix 写绝对 TRS 会打坏 Cesium 的包围球（updateFrustums 抛
+ * "Invalid array length"）；改用 Cesium 官方 ModelAnimationCollection：
+ * 每条动画用 animationTime 回调把归一化状态映射成局部时间，不碰节点矩阵。
+ *
+ * 官方依据：Cesium ModelAnimation.animationTime / ModelAnimationCollection.add。
+ */
+export function createBuiltinAnimDriver(model, options = {}) {
+  const { skipFlaps = false, skipLiftDevices = false, family = '' } = options;
+  const state = { gear: 1, flaps: 0, slats: 0, spoiler: 0, reverser: 0, doors: 0 };
+  const names = model?.sceneGraph?.components?.animations?.map((a) => a.name) || [];
+  const targets = new Map();
+  const added = [];
+  const targetFor = (name) => {
+    if (isFlapChannel(name)) return state.flaps;
+    if (isSlatChannel(name)) return state.slats;
+    if (/speed_brake|spoiler/i.test(name)) return state.spoiler;
+    if (/reverser/i.test(name)) return state.reverser;
+    if (/door/i.test(name)) return state.doors;
+    // 涂装的 gear_ratio：0=放下、1=收起（与运行时 gear 语义相反）。
+    if (/gear_ratio|gear_deflection|tire_vertical/i.test(name)) return 1 - state.gear;
+    if (/tire_rotation|nws|yoke|engine_rotation/i.test(name)) return 0;
+    return 0;
+  };
+  for (const name of names) {
+    if (skipLiftDevices && (isFlapChannel(name) || isSlatChannel(name))) continue;
+    if (skipFlaps && isFlapChannel(name)) continue;
+    targets.set(name, 0);
+    try {
+      added.push(model.activeAnimations.add({
+        name,
+        animationTime: () => targets.get(name) ?? 0,
+      }));
+    } catch {
+      // 同名动画缺失时跳过，不影响其余通道
+    }
+  }
+  function setState({
+    gear = 1,
+    flaps = 0,
+    slats = null,
+    doors = 0,
+    spoiler = 0,
+    reverser = 0,
+  } = {}) {
+    state.gear = clamp01(gear);
+    state.flaps = clamp01(flaps);
+    state.slats = clamp01(slats === null ? flaps : slats);
+    state.doors = clamp01(doors);
+    state.spoiler = clamp01(spoiler);
+    state.reverser = clamp01(reverser);
+    for (const name of targets.keys()) targets.set(name, targetFor(name));
+  }
+  function reset() {
+    for (const name of targets.keys()) targets.set(name, 0);
+  }
+  return {
+    setState,
+    reset,
+    update() {},
+    get animNames() { return [...targets.keys()]; },
+    get nodeCount() {
+      return added.reduce((n, a) => n + (a.runtimeChannels ? a.runtimeChannels.length : 0), 0);
+    },
+    get animationCount() { return added.length; },
+    get builtin() { return true; },
+    get family() { return family; },
   };
 }
 

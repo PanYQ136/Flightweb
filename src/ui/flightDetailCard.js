@@ -519,7 +519,9 @@ export function createFlightDetailCard({
     }
     profileState = 'loading';
     const seq = ++profileSeq;
-    fetch(`/api/flights/track?icao24=${encodeURIComponent(icao)}`)
+    fetch(`/api/flights/track?icao24=${encodeURIComponent(icao)}`, {
+      signal: AbortSignal.timeout(8000),
+    })
       .then((r) => (r.ok ? r.json() : null))
       .then((payload) => {
         if (seq !== profileSeq) return;
@@ -568,7 +570,9 @@ export function createFlightDetailCard({
     if (metaCache.has(icao)) return;
     // 一条链：adsbdb → HexDB → adsb.fi。服务端负责主备切换，前端不再单独
     // 打 /api/adsbfi/hex，避免同一架飞机两次请求、两套字段口径。
-    fetch(`/api/adsbdb/type/${encodeURIComponent(icao)}`)
+    fetch(`/api/adsbdb/type/${encodeURIComponent(icao)}`, {
+      signal: AbortSignal.timeout(8000),
+    })
       .then((r) => (r.ok ? r.json() : null))
       .then((payload) => {
         if (!payload?.found) return;

@@ -13,6 +13,7 @@
  * at `/api/metar`.
  */
 
+import { readResponseJsonCapped } from '../common/http.js';
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { METAR_TIMEOUT_MS } from '../common/timeouts.js';
@@ -20,6 +21,7 @@ import { METAR_TIMEOUT_MS } from '../common/timeouts.js';
 const TTL_MS = 5 * 60 * 1000; // METAR observations update roughly hourly
 const NEG_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE = 512;
+const WEATHER_MAX_BYTES = 1024 * 1024;
 // B-10（同口径）：UA 不内嵌个人邮箱，改为项目名 + 项目联系 URL。
 const UA = 'flight-web/1.0 (contact: https://github.com/local/flight-web)';
 
@@ -100,7 +102,14 @@ export function createMetar({ fetchImpl = globalThis.fetch } = {}) {
         headers: { 'user-agent': UA, accept: 'application/json' },
       });
       if (!res.ok) throw new Error(`NOAA HTTP ${res.status}`);
-      const body = await res.json();
+      const body =
+        res.headers && typeof res.headers.get === 'function'
+          ? await readResponseJsonCapped(
+              res,
+              WEATHER_MAX_BYTES,
+              controller.signal,
+            )
+          : await res.json();
       const value = projectMetar(Array.isArray(body) ? body[0] : body);
       if (!value) throw new Error('NOAA empty');
       cache.set(id, { at: now, value });

@@ -60,6 +60,7 @@ node tools/fsltl-assets.mjs restore --pack D:\path\assets.7z --dest D:\FlightWeb
 
 ## 注意
 
-- 不要把 `.7z` 放进 git，也不要 `git add -f` 图集；`public/models/liveries/` 和 `public/models/fsltl/tex/` 仍保持忽略。
+- 不要把 `.7z` 放进 git，也不要 `git add -f` 图集；`public/models/liveries/`、`public/models/fsltl/tex/` 和 `public/models/fsltl/official/` 仍保持忽略。
+- 2026-12-10 补齐 6 个官方底模到 `public/models/fsltl/official/`（B78X/DHC6/E170/E190/LJ25/P28A），`npm run fsltl:assets:scan` 后 `public-fsltl` 为 3,275 文件 / 2.48 GiB；`official/` 按本地运行资产忽略，随 lock + 7z 恢复。
 - 更新资产后必须重新 `scan` + `pack`，否则 lock 与包会漂移。
 - 该包只用于本机/授权设备恢复，不对外分发。

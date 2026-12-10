@@ -7,6 +7,7 @@
  * A failure returns `{ taf: null, unavailable: true }` with HTTP 200, so the
  * weather panel can render an honest "unavailable" state without exceptions.
  */
+import { readResponseJsonCapped } from '../common/http.js';
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { METAR_TIMEOUT_MS } from '../common/timeouts.js';
@@ -15,6 +16,7 @@ import { validIcao } from './metar.js';
 const TTL_MS = 15 * 60 * 1000;
 const NEG_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE = 256;
+const WEATHER_MAX_BYTES = 1024 * 1024;
 const UA = 'flight-web/1.0 (contact: https://github.com/local/flight-web)';
 
 function clean(value) {
@@ -80,7 +82,14 @@ export function createTaf({ fetchImpl = globalThis.fetch } = {}) {
         headers: { 'user-agent': UA, accept: 'application/json' },
       });
       if (!res.ok) throw new Error(`NOAA HTTP ${res.status}`);
-      const body = await res.json();
+      const body =
+        res.headers && typeof res.headers.get === 'function'
+          ? await readResponseJsonCapped(
+              res,
+              WEATHER_MAX_BYTES,
+              controller.signal,
+            )
+          : await res.json();
       const value = projectTaf(Array.isArray(body) ? body[0] : body);
       if (!value) throw new Error('NOAA empty');
       cache.set(id, { at: now, value });

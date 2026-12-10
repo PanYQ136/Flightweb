@@ -55,7 +55,10 @@ const FAMILY_ALIASES = Object.freeze({
  *  FSLTL 近景：x 机头向前、y 右展向、z 向上；旧模型/CSL：x 左展向、
  *  y 机尾向后、z 向上。两套轴不能共用一套映射，否则灯点绕机身转 90°。
  *  用 model 上的 heading offset 判定：近景 270°，远景 180°。 */
-export function toModelSpace([x, y, z], nearModel) {
+export function toModelSpace([x, y, z], nearModel, cslSf34 = false) {
+  // CSL SF34 的灯位表已经是 Cesium 模型局部坐标（x 展向、y 垂向、z 前向），
+  // 不能再套 FSLTL 源 glTF 的轴交换，否则灯组绕机身转 90°。
+  if (cslSf34) return [x, y, z];
   // 灯位表是源 glTF 坐标：[右展向, 上, 前向]。
   // 旧模型/CSL：Cesium Z-up 后 x=左展向、y=机尾、z=上，需左右+前后翻转。
   // FSLTL 近景：模型局部 x=机头、y=左展向、z=上。
@@ -74,6 +77,10 @@ function modelCenter(model, result = new Cartesian3()) {
 }
 
 /** 从 URL 判断近景 FSLTL 烘焙模型；与 policy.modelHeadingOffsetDeg 同口径。 */
+function isCslSf34(model) {
+  return /\/sf34\/csl\//i.test(String(model?.url || model?._gevSpecKey || ''));
+}
+
 function isNearModel(model) {
   if (!model) return false;
   if (model._gevHeadingOffsetDeg === 270) return true;
@@ -188,7 +195,7 @@ export function trailAnchorWorldForModel(
   }
   const nearModel = isNearModel(model);
   const local = Cartesian3.fromArray(
-    toModelSpace(tail.p, nearModel),
+    toModelSpace(tail.p, nearModel, isCslSf34(model)),
     0,
     new Cartesian3(),
   );
@@ -234,7 +241,7 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
     const points = [];
     for (const def of anchors) {
       const local = Cartesian3.fromArray(
-        toModelSpace(def.p, nearModel),
+        toModelSpace(def.p, nearModel, isCslSf34(model)),
         0,
         _scratchLocal,
       );
@@ -311,7 +318,7 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
       // Model.scale 由 Cesium 在 modelMatrix 之后单独施加；灯点必须一起缩放，
       // 否则近景跟随时模型被缩到 0.3–0.4 倍，灯光仍按原尺寸偏移，看起来在漂。
       const local = Cartesian3.fromArray(
-        toModelSpace(def.p, nearModel),
+        toModelSpace(def.p, nearModel, isCslSf34(model)),
         0,
         _scratchLocal,
       );

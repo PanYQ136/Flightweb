@@ -72,9 +72,11 @@ export const FSLTL_NEAR_HEADING_OFFSET_DEG = 270;
 // 90° sideways. Prefer the asset URL when available so a near-tier fallback
 // to a legacy/CSL URL still gets the far offset.
 export function modelHeadingOffsetDeg(tier, modelUrl) {
-  const isNear = modelUrl
-    ? /\/models\/fsltl\//i.test(String(modelUrl))
-    : tier === 'near';
+  const url = String(modelUrl || '');
+  const isNear = modelUrl ? /\/models\/fsltl\//i.test(url) : tier === 'near';
+  // CSL 版 SF34 机头朝本地 +Z（FSLTL 家族朝 +X）；近景默认 270° 会让它横着飞，
+  // 这里单独归零。仅匹配 /sf34/csl/ 整机，不影响其他近景机型。
+  if (isNear && /\/sf34\/csl\//i.test(url)) return 0;
   return isNear ? FSLTL_NEAR_HEADING_OFFSET_DEG : MODEL_HEADING_OFFSET_DEG;
 }
 

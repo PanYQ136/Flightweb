@@ -32,31 +32,13 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGzip } from 'node:zlib';
-import { openSkyProxy } from './server/providers/aircraft/opensky.js';
-import { adsbLolProxy } from './server/providers/aircraft/adsb-lol.js';
-import { adsbFiProxy } from './server/providers/aircraft/adsbfi.js';
-import { adsbdbProxy } from './server/providers/aircraft/enrichment.js';
-import { trackBackfillProxies } from './server/providers/aircraft/tracks.js';
-import { openSkyHistoryProxies } from './server/providers/aircraft/flightHistory.js';
-import { sourceHealthProxy } from './server/providers/common/source-health.js';
-import { terrainHeightsProxy } from './server/providers/terrain.js';
-import {
-  photoProxy,
-  photoMetaProxy,
-} from './server/providers/aircraft/photo.js';
-import { trackHistoryProxy } from './server/providers/aircraft/history.js';
-import { metarProxy } from './server/providers/weather/metar.js';
-import { tafProxy } from './server/providers/weather/taf.js';
-import { openMeteoProxy } from './server/providers/weather/openMeteo.js';
-import { currentWeatherProxy } from './server/providers/weather/currentWeather.js';
+import { createApiProxyPlugins } from './server/providers/index.js';
 import { loadLocalEnv } from './server/providers/common/local-env.js';
 import { resolveFlightWebPort } from './server/port.mjs';
 import {
   isPathInside,
   resolveFsltlBakedRoot,
 } from './server/fsltl-baked.mjs';
-import { gibsImageryProxy } from './server/providers/imagery/gibs.js';
-import { tiandituImageryProxy } from './server/providers/imagery/tianditu.js';
 import { attachRealtime, internalFlightFetcher } from './server/realtime.js';
 import { admitSameSiteKeyless } from './server/providers/common/same-site.js';
 import { cacheControlFor } from './server/cache-policy.mjs';
@@ -218,11 +200,14 @@ function createMiddlewareStack() {
         process.stderr.write(`[api] ${req.url} → ${err?.stack || err}\n`);
         // P2-10：中间件 500 也要带 content-type 与可解析 body，客户端才能区分
         // "服务端坏了" 与 "空响应"。
-        if (!res.headersSent)
-          res.writeHead(500, {
-            'content-type': 'application/json; charset=utf-8',
-            'cache-control': 'no-store',
-          });
+        if (res.headersSent) {
+          if (!res.writableEnded) res.destroy?.();
+          return;
+        }
+        res.writeHead(500, {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'no-store',
+        });
         return res.end(JSON.stringify({ error: 'Internal API error' }));
       }
       if (removedRoute) {
@@ -417,28 +402,7 @@ function sendFile(req, res, abs) {
 }
 
 const proxies = createMiddlewareStack();
-for (const plugin of [
-  openSkyProxy(),
-  adsbLolProxy(),
-  adsbFiProxy(),
-  adsbdbProxy(),
-  // 本地历史库须先于在线回填注册：Connect 前缀匹配下，
-  // /api/flights/track/local 会被 /api/flights/track 抢先拦截。
-  trackHistoryProxy({ dbPath: join(ROOT, 'data', 'tracks.db') }),
-  trackBackfillProxies(),
-  openSkyHistoryProxies(),
-  sourceHealthProxy(),
-  terrainHeightsProxy(),
-  photoProxy({ root: ROOT }),
-  // 详情卡照片元数据（只转发 JSON，不落地）——与 vite.config.js 同一插件。
-  photoMetaProxy(),
-  metarProxy(),
-  tafProxy(),
-  openMeteoProxy(),
-  currentWeatherProxy(),
-  gibsImageryProxy(),
-  tiandituImageryProxy(),
-]) {
+for (const plugin of createApiProxyPlugins({ root: ROOT })) {
   // Vite hands plugins a server object with `middlewares.use`; hand it ours.
   const install = plugin.configurePreviewServer || plugin.configureServer;
   install?.({ middlewares: proxies });
@@ -451,7 +415,6 @@ if (!existsSync(join(DIST, 'index.html'))) {
 }
 
 const requestContext = new AsyncLocalStorage();
-let lastRequestContext = null;
 
 // P2-7：跨端口前端默认被同源策略挡住（刻意）。部署方确需跨域时以
 // CORS_ORIGINS 白名单显式开启；不在白名单的 Origin 一律不加 CORS 头。
@@ -618,10 +581,6 @@ function handleRequest(req, res, url) {
 
 const server = createServer((req, res) => {
   const context = { method: req.method || 'GET', url: req.url || '/' };
-  lastRequestContext = context;
-  res.once('close', () => {
-    if (lastRequestContext === context) lastRequestContext = null;
-  });
   requestContext.run(context, () => handleRequest(req, res, context.url));
 });
 
@@ -669,7 +628,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 process.on('unhandledRejection', (reason) => {
-  const context = requestContext.getStore() || lastRequestContext;
+  const context = requestContext.getStore() || null;
   const where = context ? ` (${context.method} ${context.url})` : '';
   process.stderr.write(
     `[server] unhandled rejection${where}: ${reason?.stack || reason}\n`,
@@ -681,7 +640,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 process.on('uncaughtException', (error) => {
-  const context = requestContext.getStore() || lastRequestContext;
+  const context = requestContext.getStore() || null;
   const where = context ? ` (${context.method} ${context.url})` : '';
   process.stderr.write(
     `[server] uncaught exception${where}: ${error?.stack || error}\n`,

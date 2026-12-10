@@ -147,7 +147,7 @@ export function terrainHeightsProxy(options = {}) {
   }
   /** @type {Map<string, Promise<Array<object>>>} single-flight per missing-point subset. */
   const inflight = new Map();
-  let diskLoaded = false;
+  let diskLoadPromise = null;
   /**
    * The on-disk file is a {version: 2, points: {…}} document we can append
    * to. False until the file is known to have that shape (or after a full
@@ -169,9 +169,9 @@ export function terrainHeightsProxy(options = {}) {
   const COMPACT_BYTES = Math.max(1, Math.floor(CACHE_MAX_DISK_BYTES / 2));
 
   /** Load the on-disk cache into memory once, lazily (first request only). */
-  async function loadDiskOnce() {
-    if (diskLoaded) return;
-    diskLoaded = true;
+  function loadDiskOnce() {
+    if (diskLoadPromise) return diskLoadPromise;
+    diskLoadPromise = (async () => {
     try {
       // A cache file past the ceiling is not read back into memory: loading it
       // would reinstate exactly the unbounded map the ceiling exists to stop.
@@ -244,6 +244,8 @@ export function terrainHeightsProxy(options = {}) {
     setInterval(() => {
       void flushDirtyPoints();
     }, 15_000).unref?.();
+    })();
+    return diskLoadPromise;
   }
 
   /**
@@ -317,7 +319,14 @@ export function terrainHeightsProxy(options = {}) {
       }
     }
     const obj = { version: 2, points: Object.fromEntries(mem.entries()) };
-    await fsp.writeFile(CACHE_PATH, JSON.stringify(obj), 'utf8');
+    const tmpPath = `${CACHE_PATH}.tmp.${process.pid}`;
+    try {
+      await fsp.writeFile(tmpPath, JSON.stringify(obj), 'utf8');
+      await fsp.rename(tmpPath, CACHE_PATH);
+    } catch (err) {
+      await fsp.unlink(tmpPath).catch(() => {});
+      throw err;
+    }
     appendable = true;
     rewriteAll = false;
   }

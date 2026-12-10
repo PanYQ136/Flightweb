@@ -46,6 +46,9 @@ export function internalFlightFetcher(stack) {
         constructor() {
           this.headers = {};
           this.statusCode = 200;
+          this.headersSent = false;
+          this.writableEnded = false;
+          this.chunks = [];
           this.body = '';
         }
         setHeader(k, v) {
@@ -56,13 +59,28 @@ export function internalFlightFetcher(stack) {
         }
         writeHead(status, headers = {}) {
           this.statusCode = status;
+          this.headersSent = true;
           for (const [k, v] of Object.entries(headers)) this.setHeader(k, v);
         }
         write(chunk) {
-          this.body += String(chunk);
+          this.headersSent = true;
+          if (chunk != null) {
+            this.chunks.push(
+              Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)),
+            );
+          }
+          return true;
         }
         end(chunk) {
-          if (chunk != null) this.body += String(chunk);
+          if (this.writableEnded) return;
+          this.writableEnded = true;
+          this.headersSent = true;
+          if (chunk != null) {
+            this.chunks.push(
+              Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)),
+            );
+          }
+          this.body = Buffer.concat(this.chunks).toString('utf8');
           try {
             resolve({
               status: this.statusCode,
@@ -143,11 +161,16 @@ export function attachRealtime(
   let timer = null;
   let subscribers = 0;
   let inFlight = false;
+  let pendingTick = false;
   /** @type {Set<import('socket.io').Socket>} 在线订阅者（tick 按 src 分组用）。 */
   const sockets = new Set();
 
   async function tick() {
-    if (subscribers <= 0 || inFlight) return;
+    if (subscribers <= 0) return;
+    if (inFlight) {
+      pendingTick = true;
+      return;
+    }
     inFlight = true;
     try {
       // A-8：subscribe 的 src 真正生效——按订阅源分组取快照，各组只收到
@@ -172,6 +195,10 @@ export function attachRealtime(
       /* 静默：socket 是加速通道，失败时轮询照常 */
     } finally {
       inFlight = false;
+      if (pendingTick) {
+        pendingTick = false;
+        void tick();
+      }
     }
   }
 

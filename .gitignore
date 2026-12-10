@@ -31,6 +31,9 @@ data/opensky-credentials.json
 # FSLTL 生成的涂装图集：本地运行资产（约 2.4GB），由烘焙流程重建，不入库。
 public/models/fsltl/tex/
 
+# FSLTL 官方底模（DHC6/P28A/LJ25/E170/B78X/E190）：本地运行资产，由 lock + 7z 恢复，不入库。
+public/models/fsltl/official/
+
 # Bluebell 受限涂装贴图：只允许本地存在，不得入库/推送（.git/hooks/pre-push 拦截）。
 # 只忽略这个子目录，不忽略 public/models/ 本身 —— 该目录下已有 3,406 个文件
 # 是被跟踪的普通素材，整目录忽略会把将来正常新增的模型一并藏掉。

@@ -19,10 +19,11 @@ export function createDemoFlightSource({
   now = () => Date.now(),
   count = 320,
   seed = 0x5eed,
+  showcaseTypes = null,
 } = {}) {
   // 相位锚点只取一次：同一个会话内刷新都落在同一条轨道上，不跳帧。
   const startedAt = now();
-  const fleet = createDemoFleet({ count, seed });
+  const fleet = createDemoFleet({ count, seed, showcaseTypes });
   return {
     // i18n-ignore: feed source name, replaced by the provider from each snapshot and reported to AI tools
     label: 'Demo fleet',

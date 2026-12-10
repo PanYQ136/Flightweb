@@ -1,0 +1,39 @@
+name: flightweb-ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  quality:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Static gates (eslint / tsc / i18n)
+        run: npm run verify:static
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Model registry (94 GLB headers)
+        run: npm run check:model-assets:files
+      - name: API build
+        run: npm run build:api
+      - name: Web build
+        run: npm run build
+      - name: Asset modules (only when the 4 GB FSLTL pack is mounted)
+        shell: pwsh
+        run: |
+          if (Test-Path 'public/models/fsltl') {
+            npm run verify:assets
+          } else {
+            Write-Host 'FSLTL assets absent; verify:assets skipped (restore via docs/assets/FSLTL_ASSET_PACK.md)'
+          }

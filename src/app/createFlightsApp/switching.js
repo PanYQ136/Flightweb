@@ -21,7 +21,7 @@ export function createAppSwitching({
   polling,
 }) {
   const { setReadoutError, renderReadout } = readout;
-  const { stopTimer, ensureTimer } = polling;
+  const { stopTimer, ensureTimer, startRealtime, stopRealtime } = polling;
 
   /**
    * Rebuild the whole layer when changing source. This is the only path that
@@ -34,6 +34,7 @@ export function createAppSwitching({
     // destroy: an abort during init/update must not leave the layer on `next`
     // while app.mode still points at `previous`.
     ctx.mode = next;
+    if (next === 'demo') stopRealtime?.();
     try {
       flights.destroy?.(viewer);
       ctx.initialized = false;
@@ -56,6 +57,10 @@ export function createAppSwitching({
         throw new Error(t('{source}: no data', { source: next }));
       ctx.failureStreak = 0;
       renderReadout({ clearError: true });
+      if (next === 'live') {
+        if (ctx.realtime) ctx.realtime.resubscribe?.();
+        else startRealtime?.();
+      }
       return true;
     } catch (error) {
       if (!ctx.controller.signal.aborted) ctx.mode = previous;
@@ -79,10 +84,17 @@ export function createAppSwitching({
         });
         return;
       }
-      statusBar.showBanner({
-        key: 'Live data unavailable ({reason}) · back on offline demo, click to retry live',
-        params: { reason: failureText },
-      });
+      statusBar.showBanner(
+        target === 'demo'
+          ? {
+              key: 'Live data unavailable ({reason}) · back on offline demo, click to retry live',
+              params: { reason: failureText },
+            }
+          : {
+              key: 'Switch failed ({reason}) · kept current live feed',
+              params: { reason: failureText },
+            },
+      );
     } catch {
       if (ctx.controller.signal.aborted) return;
       setReadoutError(failureText);

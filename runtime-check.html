@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>运行时装填验证</title>
+<style>
+  html,body{margin:0;height:100%;background:#e9edf2;font:13px/1.5 system-ui}
+  #c{position:absolute;inset:0}
+  #hud{position:absolute;left:12px;top:12px;background:#fff;padding:8px 10px;border-radius:8px;
+       box-shadow:0 2px 10px rgba(0,0,0,.12);max-width:70vw;white-space:pre-wrap;font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<div id="c"></div>
+<div id="hud">loading…</div>
+<script type="module">
+import * as Cesium from 'cesium';
+import { loadPoseMap, createPoseDriver, createBuiltinAnimDriver } from '/src/layers/flights/aircraftPose.js';
+import { createFlapDriver } from '/src/layers/flights/aircraftFlaps.js';
+const hud = document.getElementById('hud');
+const show = (s) => { hud.textContent = s; };
+try {
+  const q = new URLSearchParams(location.search);
+  const url = q.get('f');
+  const poseUrl = q.get('p');
+  const flaps = Number(q.get('flaps') || 1);
+  const gear = Number(q.get('gear') || 0);
+  const widget = new Cesium.CesiumWidget('c', { baseLayer: false, skyBox: false, skyAtmosphere: false, globe: false });
+  const scene = widget.scene;
+  scene.renderError.addEventListener((_s, err) => {
+    window.__renderError = String(err && (err.stack || err.message || err));
+    show('RENDER-ERR\n' + window.__renderError.slice(0, 1500));
+  });
+  const prim = scene.primitives.add(await Cesium.Model.fromGltfAsync({ url }));
+  const origin = Cesium.Cartesian3.fromDegrees(119.3, 26.1, 2000);
+  prim.modelMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(origin);
+  if (!prim.ready) await new Promise((r) => { const rm = prim.readyEvent.addEventListener(() => { rm(); r(); }); });
+  const poseMap = q.get('builtin') === '1' || q.get('nopose') === '1' ? { anims: {} } : await loadPoseMap(poseUrl);
+  const driver = q.get('nodriver') === '1' ? null
+    : q.get('builtin') === '1'
+      ? createBuiltinAnimDriver(prim, { family: q.get('fam') || '', skipFlaps: false, skipLiftDevices: false })
+      : createPoseDriver(prim, poseMap, { family: q.get('fam') || '', skipFlaps: false, skipLiftDevices: false });
+  let hinge = null;
+  if (q.get('hinge') === '1') {
+    const all = await (await fetch('/models/fsltl/flap-hinges.json')).json();
+    const meta = all[q.get('fam') || ''];
+    if (meta?.panels?.length) hinge = createFlapDriver(prim, meta);
+  }
+  if (driver && q.get('noapply') !== '1') {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (q.get('one')) driver.setAnim(q.get('one'), Number(q.get('oneval') || 1));
+      else driver.setState({ gear, flaps, slats: flaps, onGround: false, spoiler: 0 });
+      if (hinge) hinge.setPercent(flaps);
+      resolve();
+    })));
+  }
+  const bad = [];
+  for (const a of Object.values(poseMap.anims || {})) {
+    for (const name of Object.keys(a.nodes || {})) {
+      const n = prim.getNode(name);
+      if (!n || !n.matrix) continue;
+      const m = n.matrix;
+      const vals = [m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]];
+      if (vals.some((v) => !Number.isFinite(v))) bad.push(name);
+    }
+  }
+  window.__badNodes = bad;
+  // 验收用：dump 每个运行时节点的世界平移（含 _geom），供与 Python 烘焙逐节点比对。
+  window.__world = {};
+  window.__mats = {};
+  const sg = prim.sceneGraph;
+  for (const rn of sg?._runtimeNodes || []) {
+    const nm = rn?._name;
+    const mn = nm ? prim.getNode(nm) : null;
+    const m = mn?.matrix;
+    if (nm && m) window.__mats[nm] = Array.from(m, (v) => Number(v.toFixed(7)));
+    const w = rn?._transformToRoot;
+    if (nm && w) window.__world[nm] = [Number(w[12].toFixed(6)), Number(w[13].toFixed(6)), Number(w[14].toFixed(6))];
+  }
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const bs = prim.boundingSphere;
+  const num = (s, def) => (s || def).split(',').map(Number);
+  const [dx, dy, dz] = num(q.get('d'), '0.9,0.45,0.9');
+  const r = bs && Number.isFinite(bs.radius) && bs.radius > 0 ? bs.radius : 50;
+  widget.camera.lookAt(origin, new Cesium.Cartesian3(r * dx, r * dy, r * dz));
+  widget.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+  window.__dbg = { r, origin: [origin.x, origin.y, origin.z],
+    afterR: prim.boundingSphere && prim.boundingSphere.radius,
+    camNear: widget.camera.frustum.near, camFar: widget.camera.frustum.far,
+    ratio: scene.farToNearRatio, n2f: scene.nearToFarDistance, mode: scene.mode };
+  show(`${q.get('f')}\npose=${q.get('p')}\nanims=${driver ? driver.animNames.length : 0} added=${driver?.animationCount ?? 0} nodes=${driver ? driver.nodeCount : 0} active=${prim.activeAnimations ? prim.activeAnimations.length : 0} flaps=${flaps} gear=${gear}\nflapNodes=${driver && driver.flapChannels ? driver.flapChannels.reduce((s,a)=>s+a.nodes,0) : '-'} slatNodes=${driver && driver.slatChannels ? driver.slatChannels.reduce((s,a)=>s+a.nodes,0) : '-'} hingePanels=${hinge ? hinge.panelCount : '-'}`);
+  window.__ready = true;
+} catch (err) {
+  show('ERR ' + JSON.stringify({ msg: err && err.message, stack: String(err && err.stack).slice(0, 300) }));
+}
+</script>
+</body>
+</html>

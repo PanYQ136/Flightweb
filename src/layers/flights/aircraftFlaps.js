@@ -1,7 +1,7 @@
 import { Cartesian3, Matrix3, Matrix4, Quaternion } from 'cesium';
 
 export async function loadFlapHinges(url) {
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`flap hinges 加载失败 ${res.status}: ${url}`);
   return res.json();
 }
@@ -73,6 +73,13 @@ export function createFlapDriver(model, meta) {
 
   return {
     setPercent,
+    /** 验收用：当前各铰链面板的局部矩阵（Cesium Matrix4 列主序）。 */
+    snapshot() {
+      return panels.map((p) => ({
+        node: p.name,
+        matrix: Array.from(p.node.matrix || []),
+      }));
+    },
     get panelCount() { return panels.length; },
     get groups() { return [...new Set(panels.map((p) => p.group))]; },
     get restMatrices() {

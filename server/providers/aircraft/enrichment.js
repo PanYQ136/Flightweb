@@ -41,7 +41,7 @@ export function adsbdbProxy() {
   );
   let cache = { routes: {}, aircraft: {} };
   let dirty = false;
-  let loaded = false;
+  let loadPromise = null;
   const inflight = new Map();
   /**
    * Entry ceiling, applied per kind (~150 bytes/entry on disk, so 20,000 routes
@@ -59,25 +59,34 @@ export function adsbdbProxy() {
     globalMax: RATE_PER_MIN * 3,
   });
 
-  async function loadOnce() {
-    if (loaded) return;
-    loaded = true;
-    try {
-      const parsed = JSON.parse(await fsp.readFile(CACHE_PATH, 'utf8'));
-      cache = { routes: parsed.routes ?? {}, aircraft: parsed.aircraft ?? {} };
-    } catch {
-      /* first run */
+  function loadOnce() {
+    if (!loadPromise) {
+      loadPromise = (async () => {
+        try {
+          const parsed = JSON.parse(await fsp.readFile(CACHE_PATH, 'utf8'));
+          cache = {
+            routes: parsed.routes ?? {},
+            aircraft: parsed.aircraft ?? {},
+          };
+        } catch {
+          /* first run */
+        }
+        setInterval(async () => {
+          if (!dirty) return;
+          dirty = false;
+          const tmpPath = `${CACHE_PATH}.tmp.${process.pid}`;
+          try {
+            await fsp.mkdir(path.dirname(CACHE_PATH), { recursive: true });
+            await fsp.writeFile(tmpPath, JSON.stringify(cache), 'utf8');
+            await fsp.rename(tmpPath, CACHE_PATH);
+          } catch {
+            await fsp.unlink(tmpPath).catch(() => {});
+            dirty = true;
+          } // retry next tick
+        }, 15_000).unref?.();
+      })();
     }
-    setInterval(async () => {
-      if (!dirty) return;
-      dirty = false;
-      try {
-        await fsp.mkdir(path.dirname(CACHE_PATH), { recursive: true });
-        await fsp.writeFile(CACHE_PATH, JSON.stringify(cache), 'utf8');
-      } catch {
-        dirty = true;
-      } // retry next tick
-    }, 15_000).unref?.();
+    return loadPromise;
   }
 
   // P2-8：负缓存（known-missing）用短 TTL——callsign 会被下一班航班复用，

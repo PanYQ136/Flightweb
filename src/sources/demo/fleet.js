@@ -294,7 +294,7 @@ function shuffledIndices(count, rand) {
  * Build the immutable fleet definition once; positions are a pure function of
  * the frame index, so repeated polls agree with each other.
  */
-export function createDemoFleet({ count = 320, seed = 0x5eed } = {}) {
+export function createDemoFleet({ count = 320, seed = 0x5eed, showcaseTypes = null } = {}) {
   const rand = seeded(seed);
   // 落地机本身也算"地面"——每帧固定有 landingsPerFrame 架落在地面，
   // 所以固定停机位只补剩余份额，让总数精确等于 round(count*5%)。
@@ -561,6 +561,50 @@ export function createDemoFleet({ count = 320, seed = 0x5eed } = {}) {
       groundSpeedKts: 0,
     });
   });
+
+  // 机型展示机队：`?showcase=1` 时每种近景机型各一架，低空巡航便于观察
+  // 襟翼/起落架通道；不参与落地/军航调度，只用于应用内逐型实飞验收。
+  if (Array.isArray(showcaseTypes)) {
+    // A388 的底模没有独立姿态通道，原生动画在自家涂装 GLB 里；展示机队
+    // 给它挂真实航司呼号，才能让涂装与内置动画一起进入应用内验收。
+    // SU95 的 AFL_VTSM 涂装单文件 52 MB，会拖慢 63 型轮转，继续用 SHW 底模
+    // （su95.poses.json 已有 61 节点原生通道）。
+    const showcaseAirline = { A388: 'ANA' };
+    showcaseTypes.forEach((typeCode, index) => {
+      const route = fleetRoutes[index % fleetRoutes.length];
+      const routeIndex = DEMO_ROUTES.indexOf(route);
+      const lengthKm = routeMetrics[routeIndex].lengthKm;
+      const code = String(typeCode || '').toUpperCase();
+      const airline = showcaseAirline[code] || 'SHW';
+      fleet.push({
+        hex: `a1e${pad(index, 3)}`,
+        flight: `${airline}${pad(index, 3)}`,
+        typeCode,
+        registration: `B-SHW${pad(index, 2)}`,
+        operator: 'Type Showcase',
+        routeIndex,
+        route,
+        lengthKm,
+        longHaul: false,
+        speedKts: 250,
+        // 900 m 左右：进入应用内低空襟翼档位（<1500 m），又不贴地。
+        cruiseFt: 2950,
+        durationSec:
+          routeMetrics[routeIndex].durationSec ??
+          (lengthKm / (250 * KM_PER_KT_HOUR)) * 3600,
+        progress0: (index * 0.137) % 1,
+        rateFpm: 0,
+        emergency: false,
+        military: false,
+        ground: false,
+        landingRank: null,
+        standOffset: null,
+        groundTrack: 0,
+        groundSpeedKts: 0,
+        showcase: true,
+      });
+    });
+  }
 
   return fleet;
 }

@@ -9,7 +9,10 @@
  * 固定 Blue Marble 图层与 Level 0..8，路径参数严格校验，不能拿它当任意
  * URL 代理用。
  */
-import { readResponseBytesCapped } from '../common/http.js';
+import {
+  coalesceProxyRequest,
+  readResponseBytesCapped,
+} from '../common/http.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { IMAGERY_TILE_TIMEOUT_MS } from '../common/timeouts.js';
 
@@ -19,7 +22,25 @@ const GIBS_BASE =
 
 const MAX_LEVEL = 8;
 const CACHE_MAX = 600;
+const MAX_CONCURRENT_FETCH = 8;
 const cache = new Map(); // key -> { buf }
+const inFlight = new Map();
+let activeFetches = 0;
+const fetchQueue = [];
+
+async function withFetchSlot(fn) {
+  if (activeFetches >= MAX_CONCURRENT_FETCH) {
+    await new Promise((resolve) => fetchQueue.push(resolve));
+  }
+  activeFetches += 1;
+  try {
+    return await fn();
+  } finally {
+    activeFetches -= 1;
+    const next = fetchQueue.shift();
+    if (next) next();
+  }
+}
 
 function parseTile(pathname) {
   const m = /^\/(\d+)\/(\d+)\/(\d+)\.jpe?g$/.exec(pathname);
@@ -74,48 +95,58 @@ export function gibsImageryProxy() {
         else res.end(hit.buf);
         return;
       }
-      try {
-        const upstream = await fetch(`${GIBS_BASE}/${key}.jpeg`, {
-          signal: AbortSignal.timeout(IMAGERY_TILE_TIMEOUT_MS),
+      const { promise } = coalesceProxyRequest(inFlight, key, () =>
+        withFetchSlot(async () => {
+          try {
+            const upstream = await fetch(`${GIBS_BASE}/${key}.jpeg`, {
+              signal: AbortSignal.timeout(IMAGERY_TILE_TIMEOUT_MS),
+            });
+            if (!upstream.ok) {
+              return { status: 502, text: `upstream ${upstream.status}` };
+            }
+            const upstreamType = String(
+              upstream.headers.get('content-type') || '',
+            ).toLowerCase();
+            if (!upstreamType.startsWith('image/')) {
+              return { status: 502, text: 'upstream content-type not image' };
+            }
+            const buf = Buffer.from(
+              await readResponseBytesCapped(upstream, 2 * 1024 * 1024),
+            );
+            remember(key, { buf });
+            return { status: 200, buf };
+          } catch (error) {
+            if (error?.code === 'RESPONSE_TOO_LARGE') {
+              return { status: 502, text: 'upstream response too large' };
+            }
+            const isTimeout =
+              error?.name === 'TimeoutError' ||
+              error?.name === 'AbortError' ||
+              error?.code === 'ETIMEDOUT' ||
+              error?.cause?.code === 'ETIMEDOUT';
+            if (isTimeout) {
+              return { status: 504, text: 'upstream timeout' };
+            }
+            return { status: 502, text: 'upstream unavailable' };
+          }
+        }),
+      );
+      const outcome = await promise;
+      if (outcome.status !== 200) {
+        res.writeHead(outcome.status, {
+          'Content-Type': 'text/plain; charset=utf-8',
         });
-        if (!upstream.ok) {
-          res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end(`upstream ${upstream.status}`);
-          return;
-        }
-        // 上游不是图片（例如错误页 HTML）就拒绝转发：否则瓦片槽位会拿到一段
-        // HTML，被当作脚本/文档渲染。
-        const upstreamType = String(
-          upstream.headers.get('content-type') || '',
-        ).toLowerCase();
-        if (!upstreamType.startsWith('image/')) {
-          res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('upstream content-type not image');
-          return;
-        }
-        // 瓦片缓冲加字节上限：上游异常时不会把整个响应体读进内存。
-        const buf = Buffer.from(
-          await readResponseBytesCapped(upstream, 2 * 1024 * 1024),
-        );
-        remember(key, { buf });
-        res.writeHead(200, {
-          'Content-Type': 'image/jpeg',
-          'X-Content-Type-Options': 'nosniff',
-          'Content-Length': buf.length,
-          'Cache-Control': 'public, max-age=86400',
-        });
-        if (req.method === 'HEAD') res.end();
-        else res.end(buf);
-      } catch (error) {
-        if (error?.code === 'RESPONSE_TOO_LARGE') {
-          // 超过 2 MiB 的“瓦片”：拒绝转发，不占用内存也不进缓存。
-          res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('upstream response too large');
-          return;
-        }
-        res.writeHead(504, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('upstream timeout');
+        res.end(req.method === 'HEAD' ? undefined : outcome.text);
+        return;
       }
+      res.writeHead(200, {
+        'Content-Type': 'image/jpeg',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Length': outcome.buf.length,
+        'Cache-Control': 'public, max-age=86400',
+      });
+      if (req.method === 'HEAD') res.end();
+      else res.end(outcome.buf);
     });
   };
   return {

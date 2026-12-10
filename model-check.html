@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>GLB 铰链验证台</title>
+<style>
+  html,body{margin:0;height:100%;background:#e9edf2;font:13px/1.5 system-ui}
+  #c{position:absolute;inset:0}
+  #hud{position:absolute;left:12px;top:12px;background:#fff;padding:8px 10px;border-radius:8px;
+       box-shadow:0 2px 10px rgba(0,0,0,.12);max-width:70vw;white-space:pre-wrap;font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<div id="c"></div>
+<div id="hud">loading…</div>
+<script type="module">
+import * as Cesium from 'cesium';
+const hud = document.getElementById('hud');
+const show = (s) => { hud.textContent = s; };
+try {
+  const q = new URLSearchParams(location.search);
+  const f = q.get('f') || 'flaps-orig';
+  const url = '/models/_check/' + f + '.glb';
+
+  const widget = new Cesium.CesiumWidget('c', {
+    baseLayer: false,
+    skyBox: false,
+    skyAtmosphere: false,
+    globe: false
+  });
+  const scene = widget.scene;
+  scene.debugShowFramesPerSecond = true;
+
+  const prim = scene.primitives.add(await Cesium.Model.fromGltfAsync({ url }));
+  if (!prim.ready) {
+    await new Promise((resolve) => {
+      const rm = prim.readyEvent.addEventListener(() => { rm(); resolve(); });
+    });
+  }
+  const bs = prim.boundingSphere;
+  const num = (s, def) => (s || def).split(',').map(Number);
+  const [dx, dy, dz] = num(q.get('d'), '0.9,-0.75,0.45');
+  const [ox, oy, oz] = num(q.get('o'), '0,0,0');
+  if (bs) {
+    const c = Cesium.Cartesian3.clone(bs.center);
+    const t = Cesium.Cartesian3.add(c, new Cesium.Cartesian3(bs.radius * ox, bs.radius * oy, bs.radius * oz), new Cesium.Cartesian3());
+    widget.camera.lookAt(t, new Cesium.Cartesian3(bs.radius * dx, bs.radius * dy, bs.radius * dz));
+    widget.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+  }
+  show(`${f} · nodes-as-mesh · r=${bs ? bs.radius.toFixed(2) : '?'}`);
+  window.__ready = true;
+} catch (err) {
+  show('ERR ' + JSON.stringify({ msg: err && err.message, name: err && err.name, stack: String(err && err.stack).slice(0, 400) }));
+}
+</script>
+</body>
+</html>
