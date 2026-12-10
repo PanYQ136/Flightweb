@@ -353,10 +353,11 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
       for (const point of rig.points) lights.remove(point);
     }
     rigs.clear();
-    if (!scene.isDestroyed() && !lights.isDestroyed()) {
-      scene.primitives.remove(lights);
-      lights.destroy();
-    }
+    if (scene.isDestroyed() || lights.isDestroyed()) return;
+    // PrimitiveCollection.remove() 默认 destroyPrimitives=true，会顺带
+    // 销毁 lights；再显式 destroy 会触发 Cesium throwOnDestroyed。
+    if (scene.primitives.contains(lights)) scene.primitives.remove(lights);
+    else lights.destroy();
   }
 
   /** 只读诊断：某一架飞机当前灯组的世界坐标，用于核对灯点是否贴合机体。 */
