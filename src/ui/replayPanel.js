@@ -38,7 +38,11 @@ function onlinePathToSeries(body) {
       const tMs = Number(row[0]) * 1000;
       const lat = Number(row[1]);
       const lon = Number(row[2]);
-      if (!Number.isFinite(tMs) || !Number.isFinite(lat) || !Number.isFinite(lon))
+      if (
+        !Number.isFinite(tMs) ||
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lon)
+      )
         return null;
       return {
         tMs,
@@ -55,7 +59,8 @@ function onlinePathToSeries(body) {
     const a = series[i - 1];
     const b = series[i];
     const dtSec = (b.tMs - a.tMs) / 1000;
-    if (dtSec > 0) b.speedKmh = (haversineM(a.lat, a.lon, b.lat, b.lon) / dtSec) * 3.6;
+    if (dtSec > 0)
+      b.speedKmh = (haversineM(a.lat, a.lon, b.lat, b.lon) / dtSec) * 3.6;
   }
   if (series.length > 1 && series[0].speedKmh == null) {
     series[0].speedKmh = series[1].speedKmh;
@@ -65,9 +70,12 @@ function onlinePathToSeries(body) {
 
 async function fetchOnlineTrack(icao24) {
   try {
-    const res = await fetch(`/api/flights/track?icao24=${encodeURIComponent(icao24)}`, {
-      signal: AbortSignal.timeout(10_000),
-    });
+    const res = await fetch(
+      `/api/flights/track?icao24=${encodeURIComponent(icao24)}`,
+      {
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
     if (!res.ok) return null;
     const series = onlinePathToSeries(await res.json());
     return series.length >= 2 ? series : null;
@@ -113,7 +121,9 @@ function gpxFor(points, label) {
     .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))
     .map((p) => {
       const time = Number.isFinite(p.tMs) ? new Date(p.tMs).toISOString() : '';
-      const ele = Number.isFinite(p.altM) ? `<ele>${Math.round(p.altM)}</ele>` : '';
+      const ele = Number.isFinite(p.altM)
+        ? `<ele>${Math.round(p.altM)}</ele>`
+        : '';
       return `<trkpt lat="${p.lat}" lon="${p.lon}">${ele}${time ? `<time>${time}</time>` : ''}</trkpt>`;
     })
     .join('');
@@ -284,7 +294,13 @@ export function createReplayPanel({
   share.id = 'rp-share';
   actions.append(gpx, csv, share);
 
-  const foot = mk('p', 'rp-foot', t('Track data: local history first, online fallback; only loaded points are replayed.'));
+  const foot = mk(
+    'p',
+    'rp-foot',
+    t(
+      'Track data: local history first, online fallback; only loaded points are replayed.',
+    ),
+  );
   const live = mk('span', 'rp-live', '');
   live.setAttribute('role', 'status');
   live.setAttribute('aria-live', 'polite');
@@ -355,7 +371,9 @@ export function createReplayPanel({
       targetName.textContent = t('No aircraft selected');
       targetMeta.textContent = '';
     }
-    pickHint.textContent = state.targetId ? '' : t('Choose a flight to load its track');
+    pickHint.textContent = state.targetId
+      ? ''
+      : t('Choose a flight to load its track');
   };
 
   const setHours = (hours) => {
@@ -371,7 +389,10 @@ export function createReplayPanel({
 
   const showPoint = (index) => {
     if (!state.points.length) return;
-    const next = Math.max(0, Math.min(Number(index) || 0, state.points.length - 1));
+    const next = Math.max(
+      0,
+      Math.min(Number(index) || 0, state.points.length - 1),
+    );
     state.index = next;
     slider.value = String(next);
     const p = state.points[next];
@@ -388,7 +409,9 @@ export function createReplayPanel({
         orientation: {
           heading: 0,
           pitch:
-            camera.value === 'top' ? -Cesium.Math.PI_OVER_TWO : -Cesium.Math.PI_OVER_FOUR,
+            camera.value === 'top'
+              ? -Cesium.Math.PI_OVER_TWO
+              : -Cesium.Math.PI_OVER_FOUR,
           roll: 0,
         },
       });
@@ -426,7 +449,8 @@ export function createReplayPanel({
     const xOf = (i) => (i / Math.max(1, state.points.length - 1)) * width;
     const yOfAlt = (v) =>
       height - 4 - ((v - altMin) / Math.max(1, altMax - altMin)) * (height - 8);
-    const yOfSpeed = (v) => height - 4 - (v / Math.max(1, speedMax)) * (height - 8);
+    const yOfSpeed = (v) =>
+      height - 4 - (v / Math.max(1, speedMax)) * (height - 8);
 
     const altPts = [];
     const speedPts = [];
@@ -489,10 +513,7 @@ export function createReplayPanel({
       if (Number.isFinite(p.altM)) maxAlt = Math.max(maxAlt, p.altM);
     const durationMin =
       state.points.length > 1
-        ? Math.max(
-            0,
-            (state.points.at(-1).tMs - state.points[0].tMs) / 60_000,
-          )
+        ? Math.max(0, (state.points.at(-1).tMs - state.points[0].tMs) / 60_000)
         : 0;
     const bits = [
       `${formatNumber(state.points.length)} ${t('points')}`,
@@ -610,7 +631,9 @@ export function createReplayPanel({
     renderStats();
     renderChart();
     showPoint(0);
-    setHeadStatus(`${geo.length} ${t('points')} · ${h}h${source === 'online' ? ` · ${t('Online')}` : ''}`);
+    setHeadStatus(
+      `${geo.length} ${t('points')} · ${h}h${source === 'online' ? ` · ${t('Online')}` : ''}`,
+    );
     setError('');
     return true;
   };
@@ -738,7 +761,9 @@ export function createReplayPanel({
     },
     openWithTarget(id, hours = 24) {
       root.hidden = false;
-      const next = String(id || '').trim().toLowerCase();
+      const next = String(id || '')
+        .trim()
+        .toLowerCase();
       if (!/^[0-9a-f]{6}$/.test(next)) {
         state.targetId = null;
         syncTarget();
@@ -765,11 +790,14 @@ export function createReplayPanel({
       state.disposed = true;
       stopPlayback();
       clearMarker();
-      for (const b of hoursEls.values()) b.removeEventListener('click', onHours);
+      for (const b of hoursEls.values())
+        b.removeEventListener('click', onHours);
       reload.removeEventListener('click', () => void load({ force: true }));
       pick.removeEventListener('click', chooseTarget);
       play.removeEventListener('click', togglePlay);
-      close.removeEventListener('click', () => onClose?.({ restoreFocus: true }));
+      close.removeEventListener('click', () =>
+        onClose?.({ restoreFocus: true }),
+      );
       root.remove();
     },
   };

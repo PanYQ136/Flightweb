@@ -202,13 +202,22 @@ const ALIAS_POSES = Object.freeze({
  * 只需把语义接回 flaps/slats，不能再用 onGround 整组驱动。
  */
 export const LIFT_POSE_GROUPS = Object.freeze({
-  a321f: { flaps: ['custom_anim_SIM_ON_GROUND_05'], slats: ['custom_anim_SIM_ON_GROUND_09'] },
-  a21n: { flaps: ['custom_anim_SIM_ON_GROUND_05'], slats: ['custom_anim_SIM_ON_GROUND_09'] },
+  a321f: {
+    flaps: ['custom_anim_SIM_ON_GROUND_05'],
+    slats: ['custom_anim_SIM_ON_GROUND_09'],
+  },
+  a21n: {
+    flaps: ['custom_anim_SIM_ON_GROUND_05'],
+    slats: ['custom_anim_SIM_ON_GROUND_09'],
+  },
   at75f: { flaps: ['custom_anim_SIM_ON_GROUND_08'], slats: [] },
   b733f: { flaps: ['custom_anim_SIM_ON_GROUND_03'], slats: [] },
   b737f: { flaps: ['custom_anim_SIM_ON_GROUND_03'], slats: [] },
   b738f: { flaps: ['custom_anim_SIM_ON_GROUND_03'], slats: [] },
-  b763f: { flaps: ['custom_anim_SIM_ON_GROUND_06'], slats: ['custom_anim_SIM_ON_GROUND_07'] },
+  b763f: {
+    flaps: ['custom_anim_SIM_ON_GROUND_06'],
+    slats: ['custom_anim_SIM_ON_GROUND_07'],
+  },
   b748f: { flaps: ['custom_anim_SIM_ON_GROUND_05'], slats: [] },
   b77lf: {
     flaps: [
@@ -288,7 +297,9 @@ export function nearCanonicalFamily(family) {
   const type = NEAR_MODULE.types[key];
   const canonical = String(type?.aliasOf || type?.family || key).toLowerCase();
   if (!canonical || canonical === key) return key;
-  return NEAR_MODULE.types[canonical] && hasNearAssets(canonical) ? canonical : key;
+  return NEAR_MODULE.types[canonical] && hasNearAssets(canonical)
+    ? canonical
+    : key;
 }
 
 /** 机型底模；`variant: 'anim'` 取可驱动姿态版本，'wide'/'line' 取着色器版式。 */

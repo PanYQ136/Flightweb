@@ -2,7 +2,8 @@
  * R11 GPU 型号显示验收（ego 通道，真机 GPU → 期望真实型号）。
  * 走 `node scripts/run-ego.mjs scripts/verify-gpu-label-ego.mjs [url]`。
  */
-const ROOT = (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
+const ROOT =
+  (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const BASE = (
   process.argv?.[2] ||
   process.env.EGO_VERIFY_BASE ||

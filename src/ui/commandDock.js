@@ -56,17 +56,15 @@ function readSaved(key, max = MAX_SAVED) {
 
 function writeSaved(key, rows, max = MAX_SAVED) {
   try {
-    globalThis.localStorage?.setItem(
-      key,
-      JSON.stringify(rows.slice(0, max)),
-    );
+    globalThis.localStorage?.setItem(key, JSON.stringify(rows.slice(0, max)));
   } catch {
     /* 隐私模式忽略持久化 */
   }
 }
 
 function distanceKm(a, b) {
-  if (!a || !b || !Number.isFinite(a.lat) || !Number.isFinite(a.lon)) return null;
+  if (!a || !b || !Number.isFinite(a.lat) || !Number.isFinite(a.lon))
+    return null;
   if (!Number.isFinite(b.lat) || !Number.isFinite(b.lon)) return null;
   const toRad = (v) => (v * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);
@@ -390,7 +388,8 @@ export function createCommandDock({
       const b = scopeButtons.get(key);
       if (b) b.textContent = `${t(label)}${counts[key]}`;
     }
-    clearSaved.textContent = scope === 'favorites' ? t('Clear favorites') : t('Clear recent');
+    clearSaved.textContent =
+      scope === 'favorites' ? t('Clear favorites') : t('Clear recent');
   };
 
   const resolveSaved = (entry) => {
@@ -428,7 +427,11 @@ export function createCommandDock({
 
   const distanceToHit = (hit) => {
     const center = cameraPoint();
-    if (!center || !Number.isFinite(hit.latitude) || !Number.isFinite(hit.longitude))
+    if (
+      !center ||
+      !Number.isFinite(hit.latitude) ||
+      !Number.isFinite(hit.longitude)
+    )
       return null;
     return distanceKm(center, { lat: hit.latitude, lon: hit.longitude });
   };
@@ -474,7 +477,9 @@ export function createCommandDock({
     if (hit.airline) bits.push(hit.airline);
     if (Number.isFinite(hit.altitudeM))
       bits.push(
-        String(Math.round(hit.altitudeM * 3.28084 / 100)).padStart(3, '0').replace(/^/, 'FL'),
+        String(Math.round((hit.altitudeM * 3.28084) / 100))
+          .padStart(3, '0')
+          .replace(/^/, 'FL'),
       );
     if (Number.isFinite(hit.velocityMps))
       bits.push(`${Math.round(hit.velocityMps * 3.6)} km/h`);
@@ -492,7 +497,10 @@ export function createCommandDock({
     star.className = 'cd-fav';
     const isFav = favoriteIds.has(String(hit.icao24 || '').toLowerCase());
     star.textContent = isFav ? '★' : '☆';
-    star.setAttribute('aria-label', isFav ? t('Remove favorite') : t('Add favorite'));
+    star.setAttribute(
+      'aria-label',
+      isFav ? t('Remove favorite') : t('Add favorite'),
+    );
     star.setAttribute('aria-pressed', String(isFav));
     star.addEventListener('pointerdown', (event) => event.preventDefault());
     star.addEventListener('click', (event) => {
@@ -743,7 +751,8 @@ export function createCommandDock({
       renderMode();
     });
     b.addEventListener('keydown', (event) => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key))
+        return;
       const ids = [...scopeButtons.keys()];
       let i = ids.indexOf(scope);
       if (event.key === 'ArrowLeft') i = (i - 1 + ids.length) % ids.length;
@@ -850,7 +859,11 @@ export function createCommandDock({
     }, 640);
   }
 
-  function openReplayPanel(target = null, hours = 24, { preview = false } = {}) {
+  function openReplayPanel(
+    target = null,
+    hours = 24,
+    { preview = false } = {},
+  ) {
     closeSearch();
     closeWorkbench({ restoreFocus: false });
     if (target) replayPanel.openWithTarget(target, hours);
@@ -985,7 +998,8 @@ export function createCommandDock({
   if (/^[0-9a-f]{6}$/.test(deepReplay)) {
     deepTimer = globalThis.setTimeout(() => {
       const hours = Number(deep.get('hours'));
-      if (!getTrackedId?.()) flights?.trackById?.(deepReplay, { origin: 'programmatic' });
+      if (!getTrackedId?.())
+        flights?.trackById?.(deepReplay, { origin: 'programmatic' });
       openReplayPanel(deepReplay, HOURS.includes(hours) ? hours : 24);
     }, 2400);
   }
@@ -1039,7 +1053,9 @@ export function createCommandDock({
       filtersEl.setAttribute('aria-label', t('Flight filters'));
       searchBtn.title = t('Search aircraft');
       panelsBtn.title = t('Panel workbench');
-      replayBtn.title = replayPanel.isOpen() ? t('Close replay') : t('Track replay');
+      replayBtn.title = replayPanel.isOpen()
+        ? t('Close replay')
+        : t('Track replay');
       replayBtn.setAttribute('aria-label', replayBtn.title);
       searchTab.labelEl.textContent = t('Search');
       panelsTab.labelEl.textContent = t('Panels');

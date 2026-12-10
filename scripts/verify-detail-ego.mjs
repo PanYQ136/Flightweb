@@ -2,7 +2,8 @@
  * R5 详情卡验收（ego 通道）。
  * 走 `node scripts/run-ego.mjs scripts/verify-detail-ego.mjs [url]`。
  */
-const ROOT = (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
+const ROOT =
+  (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const BASE = (
   process.argv?.[2] ||
   process.env.EGO_VERIFY_BASE ||

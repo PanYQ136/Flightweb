@@ -11,7 +11,8 @@
  *   mountMs      —— DCL → 场景内 billboard 数达到全量机队规模
  * 走 `node scripts/run-ego.mjs scripts/verify-realgpu-ego.mjs`。
  */
-const ROOT = (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
+const ROOT =
+  (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const URL0 = (
   (typeof process !== 'undefined' && process.argv?.[2]) ||
   process.env.EGO_VERIFY_BASE ||

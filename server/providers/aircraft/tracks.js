@@ -284,7 +284,8 @@ export function trackBackfillProxies({
     return new Promise((resolve, reject) => {
       const onAbort = () => {
         reject(
-          signal.reason ?? new DOMException('Client disconnected', 'AbortError'),
+          signal.reason ??
+            new DOMException('Client disconnected', 'AbortError'),
         );
       };
       signal.addEventListener('abort', onAbort, { once: true });
@@ -347,7 +348,8 @@ export function trackBackfillProxies({
       const upstreamAbort = new AbortController();
       // P1-5：与 token 往返共享同一个绝对截止时间；deadlineSignal 在 token
       // 请求前创建，避免 token 耗时把上游预算悄悄拉长。
-      const timeoutSignal = deadlineSignal ?? AbortSignal.timeout(trackTimeoutMs);
+      const timeoutSignal =
+        deadlineSignal ?? AbortSignal.timeout(trackTimeoutMs);
       const sharedSignal = combineSignals(timeoutSignal, upstreamAbort.signal);
       const waiters = new Set();
       const entryRef = {
@@ -394,7 +396,8 @@ export function trackBackfillProxies({
       }
     };
     if (clientSignal?.aborted) onClientAbort();
-    else clientSignal?.addEventListener?.('abort', onClientAbort, { once: true });
+    else
+      clientSignal?.addEventListener?.('abort', onClientAbort, { once: true });
 
     try {
       upstream = await raceWithAbort(entry.promise, clientSignal);

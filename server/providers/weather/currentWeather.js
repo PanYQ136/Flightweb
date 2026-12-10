@@ -74,9 +74,10 @@ export function projectQWeather(raw, lat, lon) {
     precipitationMm: Number.isFinite(raw.precipitation?.amount?.value)
       ? raw.precipitation.amount.value
       : null,
-    precipitationUnit: String(
-      raw.precipitation?.amount?.unit || 'mm',
-    ).slice(0, 8),
+    precipitationUnit: String(raw.precipitation?.amount?.unit || 'mm').slice(
+      0,
+      8,
+    ),
     windSpeedKmh: round1(speedMps == null ? null : speedMps * 3.6),
     windDirectionDeg: Number.isFinite(raw.wind?.direction?.degree)
       ? raw.wind.direction.degree
@@ -367,7 +368,12 @@ export function createCurrentWeather({
 
   async function get(lat, lon) {
     if (!validLatLon(lat, lon))
-      return { weather: null, unavailable: false, valid: false, provider: null };
+      return {
+        weather: null,
+        unavailable: false,
+        valid: false,
+        provider: null,
+      };
     const a = Number(lat);
     const b = Number(lon);
     const cacheKey = quantKey(a, b);

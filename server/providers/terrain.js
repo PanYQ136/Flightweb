@@ -172,78 +172,78 @@ export function terrainHeightsProxy(options = {}) {
   function loadDiskOnce() {
     if (diskLoadPromise) return diskLoadPromise;
     diskLoadPromise = (async () => {
-    try {
-      // A cache file past the ceiling is not read back into memory: loading it
-      // would reinstate exactly the unbounded map the ceiling exists to stop.
-      // The next flush rewrites a bounded one.
-      //
-      // "Cannot measure it" is not "too large": if stat is unavailable, fall
-      // through and let readFile decide, so an absent file behaves exactly as
-      // it did before this guard existed.
-      let sizeBytes = null;
       try {
-        sizeBytes = (await fsp.stat(CACHE_PATH)).size;
+        // A cache file past the ceiling is not read back into memory: loading it
+        // would reinstate exactly the unbounded map the ceiling exists to stop.
+        // The next flush rewrites a bounded one.
+        //
+        // "Cannot measure it" is not "too large": if stat is unavailable, fall
+        // through and let readFile decide, so an absent file behaves exactly as
+        // it did before this guard existed.
+        let sizeBytes = null;
+        try {
+          sizeBytes = (await fsp.stat(CACHE_PATH)).size;
+        } catch {
+          sizeBytes = null;
+        }
+        if (sizeBytes !== null && sizeBytes > CACHE_MAX_DISK_BYTES)
+          throw new Error('cache file too large');
+        const parsed = JSON.parse(await fsp.readFile(CACHE_PATH, 'utf8'));
+        const pointEntries =
+          parsed?.version === 2 &&
+          parsed.points &&
+          typeof parsed.points === 'object'
+            ? parsed.points
+            : null;
+        if (pointEntries) {
+          for (const [key, entry] of Object.entries(pointEntries)) {
+            if (
+              entry &&
+              Number.isFinite(entry.at) &&
+              validTerrainResult(entry.result)
+            ) {
+              mem.set(key, entry);
+            }
+          }
+          // The file already has the {version: 2, points: {…}} shape: later
+          // flushes append their delta to it instead of rewriting it.
+          appendable = true;
+        } else if (parsed && typeof parsed === 'object') {
+          // One-time migration from the former raw-batch cache. Zip only real,
+          // positionally present results; an absent value never becomes height 0.
+          for (const [rawPoints, entry] of Object.entries(parsed)) {
+            const points = parseTerrainPoints(rawPoints);
+            if (
+              !points ||
+              !entry ||
+              !Number.isFinite(entry.at) ||
+              !Array.isArray(entry.results)
+            )
+              continue;
+            for (let i = 0; i < points.length; i += 1) {
+              const result = entry.results[i];
+              if (!validTerrainResult(result)) continue;
+              const key = terrainPointKey(points[i]);
+              const existing = mem.get(key);
+              if (!existing || entry.at > existing.at)
+                mem.set(key, { at: entry.at, result });
+            }
+          }
+          // The old document has no points object to append to: rewrite it once
+          // in the current shape.
+          rewriteAll = mem.size > 0;
+        }
+        orderByAge();
+        evictOverflow();
       } catch {
-        sizeBytes = null;
+        /* no disk cache yet */
       }
-      if (sizeBytes !== null && sizeBytes > CACHE_MAX_DISK_BYTES)
-        throw new Error('cache file too large');
-      const parsed = JSON.parse(await fsp.readFile(CACHE_PATH, 'utf8'));
-      const pointEntries =
-        parsed?.version === 2 &&
-        parsed.points &&
-        typeof parsed.points === 'object'
-          ? parsed.points
-          : null;
-      if (pointEntries) {
-        for (const [key, entry] of Object.entries(pointEntries)) {
-          if (
-            entry &&
-            Number.isFinite(entry.at) &&
-            validTerrainResult(entry.result)
-          ) {
-            mem.set(key, entry);
-          }
-        }
-        // The file already has the {version: 2, points: {…}} shape: later
-        // flushes append their delta to it instead of rewriting it.
-        appendable = true;
-      } else if (parsed && typeof parsed === 'object') {
-        // One-time migration from the former raw-batch cache. Zip only real,
-        // positionally present results; an absent value never becomes height 0.
-        for (const [rawPoints, entry] of Object.entries(parsed)) {
-          const points = parseTerrainPoints(rawPoints);
-          if (
-            !points ||
-            !entry ||
-            !Number.isFinite(entry.at) ||
-            !Array.isArray(entry.results)
-          )
-            continue;
-          for (let i = 0; i < points.length; i += 1) {
-            const result = entry.results[i];
-            if (!validTerrainResult(result)) continue;
-            const key = terrainPointKey(points[i]);
-            const existing = mem.get(key);
-            if (!existing || entry.at > existing.at)
-              mem.set(key, { at: entry.at, result });
-          }
-        }
-        // The old document has no points object to append to: rewrite it once
-        // in the current shape.
-        rewriteAll = mem.size > 0;
-      }
-      orderByAge();
-      evictOverflow();
-    } catch {
-      /* no disk cache yet */
-    }
-    // Periodic flush, same shape as adsbdbProxy: coalesce writes instead of
-    // hitting disk on every request. Only the points written since the last
-    // flush are written — the map itself stays in memory.
-    setInterval(() => {
-      void flushDirtyPoints();
-    }, 15_000).unref?.();
+      // Periodic flush, same shape as adsbdbProxy: coalesce writes instead of
+      // hitting disk on every request. Only the points written since the last
+      // flush are written — the map itself stays in memory.
+      setInterval(() => {
+        void flushDirtyPoints();
+      }, 15_000).unref?.();
     })();
     return diskLoadPromise;
   }
@@ -444,9 +444,7 @@ export function terrainHeightsProxy(options = {}) {
       const send = (status, bodyObj) => {
         if (res.headersSent) return;
         res.writeHead(status, { 'Content-Type': 'application/json' });
-        res.end(
-          req.method === 'HEAD' ? undefined : JSON.stringify(bodyObj),
-        );
+        res.end(req.method === 'HEAD' ? undefined : JSON.stringify(bodyObj));
       };
       try {
         // Key on the network, not the address: an IPv6 client keeps its /64 and

@@ -2,7 +2,8 @@
  * R9 三控件验收（ego 通道）。
  * 走 `node scripts/run-ego.mjs scripts/verify-controls-ego.mjs [url]`。
  */
-const ROOT = (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
+const ROOT =
+  (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const BASE = (
   globalThis.__EGO_PARAMS?.[0] ||
   process.argv?.[2] ||

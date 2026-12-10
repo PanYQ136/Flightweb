@@ -577,4 +577,3 @@ export function nearModelSpec(farSpec, meta) {
     visualCenterNative: visualCenterForModel(baseUrl),
   };
 }
-                                                                                                                                                                                                                                                                                                                                       

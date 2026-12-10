@@ -3,7 +3,8 @@
  * 本通道断言 5 航司涂装 / 无 UV 底漆 / 近似中性底漆，注入项记为观察。
  * 走 `node scripts/run-ego.mjs scripts/verify-livery-ego.mjs [url]`。
  */
-const ROOT = (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
+const ROOT =
+  (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const BASE = (
   process.argv?.[2] ||
   process.env.EGO_VERIFY_BASE ||

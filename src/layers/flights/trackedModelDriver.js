@@ -12,7 +12,11 @@ import {
   liveryPosesUrl,
   liftPoseGroupsFor,
 } from './assets/nearAssets.js';
-import { createPoseDriver, createBuiltinAnimDriver, loadPoseMap } from './aircraftPose.js';
+import {
+  createPoseDriver,
+  createBuiltinAnimDriver,
+  loadPoseMap,
+} from './aircraftPose.js';
 import { createFlapDriver } from './aircraftFlaps.js';
 import {
   HINGE_FLAP_FAMILIES,
@@ -32,15 +36,56 @@ import { trackedModelDisplayScale } from '../../view/trackedCamera.js';
 // 已完成 B2 铰链改造并通过网页验收的家族：翼面绕真实铰链转，可解除冻结。
 // a388/su95 的 baked 涂装是独立 GLB（节点集与底模不同），未重烘前继续冻结。
 const LIFT_HINGE_READY = new Set([
-  'a20n', 'a306', 'a30b', 'a319', 'a320', 'a321', 'a332', 'a333', 'a343',
-  'a346', 'b733', 'b734', 'b737', 'b738', 'b739', 'b744', 'b748',
-  'b763', 'b772', 'bcs1', 'bcs3', 'dh8c', 'dh8d', 'a388', 'su95', 'sf34',
-  'b78x', 'e190', 'e290',
+  'a20n',
+  'a306',
+  'a30b',
+  'a319',
+  'a320',
+  'a321',
+  'a332',
+  'a333',
+  'a343',
+  'a346',
+  'b733',
+  'b734',
+  'b737',
+  'b738',
+  'b739',
+  'b744',
+  'b748',
+  'b763',
+  'b772',
+  'bcs1',
+  'bcs3',
+  'dh8c',
+  'dh8d',
+  'a388',
+  'su95',
+  'sf34',
+  'b78x',
+  'e190',
+  'e290',
   // 派生型别（货运/子型）各自用官方 GLB 的 rest + 本型 poses，
   // 既保留自身几何，也解除升力面冻结。
-  'a306f', 'a30bf', 'a321f', 'at75f', 'b734f', 'b737f', 'b763f',
-  'b77l', 'b77wf', 'sf34f', 'a21n', 'b77w', 'b77lf', 'b748f',
-  'b744f', 'b733f', 'b738f', 'a332f', 'a333f',
+  'a306f',
+  'a30bf',
+  'a321f',
+  'at75f',
+  'b734f',
+  'b737f',
+  'b763f',
+  'b77l',
+  'b77wf',
+  'sf34f',
+  'a21n',
+  'b77w',
+  'b77lf',
+  'b748f',
+  'b744f',
+  'b733f',
+  'b738f',
+  'a332f',
+  'a333f',
 ]);
 
 // 官方底模自带完整 glTF 动画集合的机型。实测 B78X/E190 的官方 GLB 没有
@@ -287,7 +332,9 @@ export function createTrackedModelDriver({
               /\/liveries\//i.test(trackedSpec.url || '');
             const useBuiltinAnim =
               isA388Livery ||
-              BUILTIN_ANIM_READY.has(String(trackedSpec.nearFamily || '').toLowerCase());
+              BUILTIN_ANIM_READY.has(
+                String(trackedSpec.nearFamily || '').toLowerCase(),
+              );
             if (useBuiltinAnim) {
               const builtin = createBuiltinAnimDriver(m, {
                 family: trackedSpec.nearFamily,
@@ -305,7 +352,12 @@ export function createTrackedModelDriver({
                 flightState.tracking.poseDriver = null;
               }
             }
-            if (!useBuiltinAnim && !flightState.tracking.poseDriver && poseUrl && flightState.tracking.poseSpecKey !== trackedKey) {
+            if (
+              !useBuiltinAnim &&
+              !flightState.tracking.poseDriver &&
+              poseUrl &&
+              flightState.tracking.poseSpecKey !== trackedKey
+            ) {
               flightState.tracking.poseSpecKey = trackedKey;
               flightState.tracking.poseDriver = null;
               loadPoseMap(poseUrl)

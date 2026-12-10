@@ -294,7 +294,11 @@ function shuffledIndices(count, rand) {
  * Build the immutable fleet definition once; positions are a pure function of
  * the frame index, so repeated polls agree with each other.
  */
-export function createDemoFleet({ count = 320, seed = 0x5eed, showcaseTypes = null } = {}) {
+export function createDemoFleet({
+  count = 320,
+  seed = 0x5eed,
+  showcaseTypes = null,
+} = {}) {
   const rand = seeded(seed);
   // 落地机本身也算"地面"——每帧固定有 landingsPerFrame 架落在地面，
   // 所以固定停机位只补剩余份额，让总数精确等于 round(count*5%)。

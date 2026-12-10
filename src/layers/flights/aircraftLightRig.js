@@ -172,8 +172,7 @@ export function trailAnchorWorldForModel(
   // URL 只作兜底，避免模型 URL 与 specKey 不一致时把 B77W 尾点套到 B789 上。
   const code =
     modelTypeCodeFromUrl(model._gevSpecKey) || modelTypeCodeFromUrl(modelUrl);
-  const override =
-    family === 'b772' && code && TRAIL_TAIL_OVERRIDES[code];
+  const override = family === 'b772' && code && TRAIL_TAIL_OVERRIDES[code];
   const tail = override
     ? { p: override }
     : anchors && anchors.find((def) => def.id === 'nav-tail');
@@ -182,11 +181,7 @@ export function trailAnchorWorldForModel(
     // 推到机尾方向，不能退回模型原点停在机身中间。
     const sphere = model.boundingSphere;
     if (!sphere) return null;
-    const axis = Matrix4.getColumn(
-      model.modelMatrix,
-      0,
-      new Cartesian4(),
-    );
+    const axis = Matrix4.getColumn(model.modelMatrix, 0, new Cartesian4());
     const back = new Cartesian3(-axis.x, -axis.y, -axis.z);
     if (Cartesian3.magnitudeSquared(back) < 1e-12) return null;
     Cartesian3.normalize(back, back);

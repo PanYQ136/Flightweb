@@ -3,7 +3,8 @@
  * 与 verify-interaction.mjs 判定逻辑逐字一致，仅换 ego page API 驱动。
  * 走 `node scripts/run-ego.mjs scripts/verify-interaction-ego.mjs`。
  */
-const ROOT = (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
+const ROOT =
+  (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const URL0 = (
   globalThis.__EGO_PARAMS?.[0] ||
   process.env.EGO_VERIFY_BASE ||

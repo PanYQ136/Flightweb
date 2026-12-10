@@ -223,7 +223,9 @@ export function trackHistoryProxy(options = {}) {
       const clientAbort = new AbortController();
       const onClose = () => {
         if (!res.writableEnded) {
-          clientAbort.abort(new DOMException('Client disconnected', 'AbortError'));
+          clientAbort.abort(
+            new DOMException('Client disconnected', 'AbortError'),
+          );
         }
       };
       res.on?.('close', onClose);

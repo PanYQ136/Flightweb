@@ -784,7 +784,7 @@ export function createQueries({
         slatNodes: pose?.slatChannels?.reduce((s, a) => s + a.nodes, 0) ?? 0,
         flapBound: pose?.flapBound ?? 0,
         flapDropped: pose?.flapDropped?.slice(0, 12) ?? [],
-        flapChannelNames:[
+        flapChannelNames: [
           ...(pose?.flapChannels || []).map((a) => a.name),
           ...(pose?.slatChannels || []).map((a) => a.name),
         ],
@@ -947,7 +947,11 @@ export function createQueries({
       const entity = flightState.tracking.entity;
       if (!entity || !flightState._viewer) return false;
       const range = Math.max(8, Number(rangeM) || 60);
-      const offset = new Cesium.Cartesian3(-range * 0.9, -range * 0.9, range * 0.55);
+      const offset = new Cesium.Cartesian3(
+        -range * 0.9,
+        -range * 0.9,
+        range * 0.55,
+      );
       flightState.tracking.cameraFrameStop?.();
       flightState._viewer.trackedEntity = entity;
       flightState.tracking.cameraFrameStop =

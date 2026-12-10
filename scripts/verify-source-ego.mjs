@@ -4,7 +4,8 @@
  * 判定：菜单四项可达；逐源切换后 requested/actual/degraded 口径自洽；
  * demo 往返不串味；跟随目标在新快照仍存在时必须保留；interval 零孤儿。
  */
-const ROOT = (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
+const ROOT =
+  (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const BASE = (
   process.argv?.[2] ||
   process.env.EGO_VERIFY_BASE ||

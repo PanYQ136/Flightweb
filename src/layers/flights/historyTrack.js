@@ -80,7 +80,8 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
       const [oldKey, oldEntry] = oldest;
       const oldId = oldKey.split(':')[0];
       for (const e of oldEntry.entities) {
-        if (activeEntityByIcao.get(oldId) === e) activeEntityByIcao.delete(oldId);
+        if (activeEntityByIcao.get(oldId) === e)
+          activeEntityByIcao.delete(oldId);
         viewer.entities.remove(e);
       }
       lru.delete(oldKey);
@@ -122,7 +123,8 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
         const entity = await showEntity(id, hit.positions);
         if (clearGen !== cGen || loadGenByIcao.get(id) !== gen) {
           viewer.entities.remove(entity);
-          if (activeEntityByIcao.get(id) === entity) activeEntityByIcao.delete(id);
+          if (activeEntityByIcao.get(id) === entity)
+            activeEntityByIcao.delete(id);
           return { ok: false, reason: 'superseded' };
         }
         hit.entities = [entity];
@@ -156,7 +158,8 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
             continue;
           positions.push(await positionOf(r[2], r[1], Number(r[3]) || 0));
         }
-        if (positions.length < 2) return { ok: false, reason: 'too-few-points' };
+        if (positions.length < 2)
+          return { ok: false, reason: 'too-few-points' };
         return { ok: true, positions, pts };
       })().finally(() => {
         if (inFlight.get(key) === promise) inFlight.delete(key);

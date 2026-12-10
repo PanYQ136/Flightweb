@@ -36,7 +36,7 @@ export function createFlapDriver(model, meta) {
       node,
       rest,
       sign: p.sign ?? 1,
-      maxRad: (p.maxDeg ?? 25) * Math.PI / 180,
+      maxRad: ((p.maxDeg ?? 25) * Math.PI) / 180,
       maxTranslate: p.maxTranslate ?? 0,
       group: p.group,
       side: p.side,
@@ -80,10 +80,17 @@ export function createFlapDriver(model, meta) {
         matrix: Array.from(p.node.matrix || []),
       }));
     },
-    get panelCount() { return panels.length; },
-    get groups() { return [...new Set(panels.map((p) => p.group))]; },
+    get panelCount() {
+      return panels.length;
+    },
+    get groups() {
+      return [...new Set(panels.map((p) => p.group))];
+    },
     get restMatrices() {
-      return panels.map((p) => ({ node: p.name, t: Matrix4.getTranslation(p.rest, new Cartesian3()) }));
+      return panels.map((p) => ({
+        node: p.name,
+        t: Matrix4.getTranslation(p.rest, new Cartesian3()),
+      }));
     },
   };
 }

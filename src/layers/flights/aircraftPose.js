@@ -13,7 +13,13 @@
  *   driver.setState({ gear: 1, flaps: 0.3, onGround: true, altAglM: 0 });
  *   viewer.scene.preUpdate.addEventListener((_, dt) => driver.update(dt, { n1: 0.8, groundSpeedMs: 60 }));
  */
-import { Matrix3, Matrix4, Quaternion, Cartesian3, TranslationRotationScale } from 'cesium';
+import {
+  Matrix3,
+  Matrix4,
+  Quaternion,
+  Cartesian3,
+  TranslationRotationScale,
+} from 'cesium';
 
 const poseCache = new Map();
 
@@ -37,7 +43,8 @@ export async function loadPoseMap(url) {
 function sampleTrack(track, t, isRot, result) {
   const keys = track.keys;
   if (t <= keys[0][0]) return copyKey(keys[0], isRot, result);
-  if (t >= keys[keys.length - 1][0]) return copyKey(keys[keys.length - 1], isRot, result);
+  if (t >= keys[keys.length - 1][0])
+    return copyKey(keys[keys.length - 1], isRot, result);
   let i = 1;
   while (keys[i][0] < t) i++;
   const a = keys[i - 1];
@@ -48,7 +55,8 @@ function sampleTrack(track, t, isRot, result) {
     const qb = new Quaternion(b[1], b[2], b[3], b[4]);
     return Quaternion.slerp(qa, qb, f, result);
   }
-  for (let c = 0; c < result.length; c++) result[c] = a[c + 1] + (b[c + 1] - a[c + 1]) * f;
+  for (let c = 0; c < result.length; c++)
+    result[c] = a[c + 1] + (b[c + 1] - a[c + 1]) * f;
   return result;
 }
 
@@ -128,10 +136,17 @@ function buildRetargetMap(model, poseMap) {
     const sVariants = [...sourceVariants.keys()].sort(variantSort);
     const pVariants = [...prodVariants.keys()].sort(variantSort);
     for (let i = 0; i < sVariants.length && i < pVariants.length; i += 1) {
-      const sourceNodes = sourceVariants.get(sVariants[i]).slice().sort((a, b) => a.num - b.num);
-      const prodNodes = prodVariants.get(pVariants[i]).slice().sort((a, b) => a.num - b.num);
+      const sourceNodes = sourceVariants
+        .get(sVariants[i])
+        .slice()
+        .sort((a, b) => a.num - b.num);
+      const prodNodes = prodVariants
+        .get(pVariants[i])
+        .slice()
+        .sort((a, b) => a.num - b.num);
       const count = Math.min(sourceNodes.length, prodNodes.length);
-      for (let j = 0; j < count; j += 1) map.set(sourceNodes[j].nodeName, prodNodes[j].name);
+      for (let j = 0; j < count; j += 1)
+        map.set(sourceNodes[j].nodeName, prodNodes[j].name);
     }
   }
   return map;
@@ -155,7 +170,10 @@ function resolveNode(model, nodeName, used = new Set()) {
   const suffix = `_anim_${semantic}`;
   for (const runtimeNode of runtimeNodes) {
     const name = runtimeNode && runtimeNode._name;
-    if (typeof name === 'string' && (name === nodeName || name.endsWith(suffix) || name.endsWith(semantic))) {
+    if (
+      typeof name === 'string' &&
+      (name === nodeName || name.endsWith(suffix) || name.endsWith(semantic))
+    ) {
       candidates.push(name);
     }
   }
@@ -163,7 +181,9 @@ function resolveNode(model, nodeName, used = new Set()) {
   if (semantic.includes('GEAR_ANIMATION_POSITION')) {
     const base = semantic.replace(/_\d+$/, '');
     if (base !== semantic) {
-      const re = new RegExp(`_anim_${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}_\\d+$`);
+      const re = new RegExp(
+        `_anim_${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}_\\d+$`,
+      );
       for (const runtimeNode of runtimeNodes) {
         const name = runtimeNode && runtimeNode._name;
         if (typeof name === 'string' && re.test(name)) candidates.push(name);
@@ -221,7 +241,9 @@ function isDoorChannel(name) {
  * 行程很小（约 0.02，机翼上下 1° 左右）。0 = 地面下垂，1 = 空中上拱。
  */
 function isWingFlexChannel(name) {
-  return typeof name === 'string' && /wing[\s_-]?flex|wing[\s_-]?bend/i.test(name);
+  return (
+    typeof name === 'string' && /wing[\s_-]?flex|wing[\s_-]?bend/i.test(name)
+  );
 }
 
 const SIMVAR_SELECTORS = {
@@ -229,7 +251,8 @@ const SIMVAR_SELECTORS = {
   // GEAR_left/GEAR_ANIMATION_POSITION…），旧的四条正则只覆盖 Asobo 命名，
   // 导致 25 个族（e170/e190/sf34/b744/b78x/md11f…）起落架从未被驱动。
   // steer 是前轮转向（steer 输入驱动），不能跟着 gear 0..1 走，排除。
-  gear: (name) => typeof name === 'string' && /gear/i.test(name) && !/steer/i.test(name),
+  gear: (name) =>
+    typeof name === 'string' && /gear/i.test(name) && !/steer/i.test(name),
   // 谓词而非正则数组：见 isFlapChannel 的说明。
   flaps: isFlapChannel,
   slats: isSlatChannel,
@@ -255,7 +278,9 @@ const STEER_SELECTORS = [
 ];
 
 function isSteerChannel(name) {
-  return typeof name === 'string' && STEER_SELECTORS.some((re) => re.test(name));
+  return (
+    typeof name === 'string' && STEER_SELECTORS.some((re) => re.test(name))
+  );
 }
 
 // 转向通道族级黑名单（视觉复测实测，见 D:\System\文档\Doubao\FSLTL-steer-视觉复测.md）：
@@ -268,27 +293,31 @@ function isSteerChannel(name) {
 // 前轮偏转——a306 绑 node57/58/60_GEAR_ANIMATION_POSITION（转向段内 yaw 恒 0）、
 // at75/at76 绑 node15_..._GEAR_ANIMATION_POSITION_0_06（180° 收放）。
 const STEER_FAMILY_BLOCKLIST = new Set([
-  'e170', 'bcs1',
-  'a306', 'at75', 'at76',
+  'e170',
+  'bcs1',
+  'a306',
+  'at75',
+  'at76',
 ]);
 
 // 源轨道绑错了节点、但资产里有官方转向空节点可用的族：改绑到官方节点，
 // 并把轨道里的绝对四元数换算成相对目标 rest 的增量（否则会被目标 rest 的
 // 180° 差异翻转，e290 的 c_gear_Steering rest 是 [1,0,0,0]，源 NoseGear.008
 // 是 [0,0.707,0,0.707]）。官方节点是转向柱，绕它转才是前轮偏转而不是轮轴自转。
-const STEER_NODE_OVERRIDE = new Map([
-  ['e290', 'c_gear_Steering'],
-]);
+const STEER_NODE_OVERRIDE = new Map([['e290', 'c_gear_Steering']]);
 
 // 风扇通道绑到空节点、但资产里有独立风扇盘网格的族：改绑到真实网格。
 // e290 的 ENG_SPIN_SLOW_left/right 分别指向 engine0_Fan / engine01_Fan（无 mesh），
 // 而同族有 FanBlades_L / FanBlades_R（0.16×1.98×1.98 的盘，三轴里 X 最薄）。
 // 其余 9 个缺 N1 的喷气族没有可分风扇盘（只找到轮组网格），属资产未烘，代码补不了。
 const FAN_NODE_OVERRIDE = new Map([
-  ['e290', new Map([
-    ['engine0_Fan', 'FanBlades_L'],
-    ['engine01_Fan', 'FanBlades_R'],
-  ])],
+  [
+    'e290',
+    new Map([
+      ['engine0_Fan', 'FanBlades_L'],
+      ['engine01_Fan', 'FanBlades_R'],
+    ]),
+  ],
 ]);
 
 /**
@@ -301,7 +330,12 @@ const FAN_NODE_OVERRIDE = new Map([
 function steerTrackShape(a) {
   let rot = null;
   for (const nd of a.nodes) {
-    if (nd.tracks && nd.tracks.rotation && nd.tracks.rotation.keys && nd.tracks.rotation.keys.length > 1) {
+    if (
+      nd.tracks &&
+      nd.tracks.rotation &&
+      nd.tracks.rotation.keys &&
+      nd.tracks.rotation.keys.length > 1
+    ) {
       rot = nd.tracks.rotation;
       break;
     }
@@ -312,7 +346,9 @@ function steerTrackShape(a) {
   const t1 = ks[ks.length - 1][0];
   const q0 = ks[0];
   const angTo = (q) => {
-    const d = Math.abs(q0[1] * q[1] + q0[2] * q[2] + q0[3] * q[3] + q0[4] * q[4]);
+    const d = Math.abs(
+      q0[1] * q[1] + q0[2] * q[2] + q0[3] * q[3] + q0[4] * q[4],
+    );
     return (2 * Math.acos(Math.min(1, d)) * 180) / Math.PI;
   };
   const tm = t0 + (t1 - t0) * 0.5;
@@ -320,7 +356,10 @@ function steerTrackShape(a) {
   let bd = Infinity;
   for (const k of ks) {
     const dd = Math.abs(k[0] - tm);
-    if (dd < bd) { bd = dd; qMid = k; }
+    if (dd < bd) {
+      bd = dd;
+      qMid = k;
+    }
   }
   const endDeg = angTo(ks[ks.length - 1]);
   const midDeg = angTo(qMid);
@@ -328,7 +367,8 @@ function steerTrackShape(a) {
   const span = t1 - t0 || 1;
   // 与运行时 applyNode 走同一条 slerp 采样路径，避免"最近关键帧"估算与实际插值不符
   const qAt = (f) => {
-    const ff = mode === 'loop' ? (((f % 1) + 1) % 1) : Math.max(0, Math.min(1, f));
+    const ff =
+      mode === 'loop' ? ((f % 1) + 1) % 1 : Math.max(0, Math.min(1, f));
     return sampleTrack(rot, t0 + ff * span, true, new Quaternion());
   };
   const angBetween = (qa, qb) => {
@@ -346,7 +386,10 @@ function steerTrackShape(a) {
     for (let i = 0; i <= 128; i++) {
       const f = i / 128;
       const ang = angBetween(rq, qAt(f));
-      if (ang < bestAng) { bestAng = ang; neutral = f; }
+      if (ang < bestAng) {
+        bestAng = ang;
+        neutral = f;
+      }
     }
     restGapDeg = bestAng;
   }
@@ -358,8 +401,10 @@ function steerTrackShape(a) {
   let negNorm = 0;
   for (let i = 1; i <= 128; i++) {
     const d = i / 128;
-    if (!posNorm && angBetween(qN, qAt(neutral + d)) >= MAX_STEER_DEG) posNorm = d;
-    if (!negNorm && angBetween(qN, qAt(neutral - d)) >= MAX_STEER_DEG) negNorm = d;
+    if (!posNorm && angBetween(qN, qAt(neutral + d)) >= MAX_STEER_DEG)
+      posNorm = d;
+    if (!negNorm && angBetween(qN, qAt(neutral - d)) >= MAX_STEER_DEG)
+      negNorm = d;
     if (posNorm && negNorm) break;
   }
   if (!posNorm) posNorm = mode === 'loop' ? 0.5 : 1 - neutral;
@@ -408,20 +453,33 @@ const SPINNER_SELECTORS = [
 ];
 
 // 轮组的空节点/转向/舱门/支柱不能按滚动轨道转，否则会甩出去或撕裂。
-const TIRE_EXCLUDE = /contactpoint|wheel_rpm|steer|door|strut|shock|gear_leg|suspension/i;
+const TIRE_EXCLUDE =
+  /contactpoint|wheel_rpm|steer|door|strut|shock|gear_leg|suspension/i;
 
 // 扰流板 / 反推：都是 0..tmax 的单调短行程（实测各族 rot0=0°→rot1=30..64°、
 // 反推平移 0→0.4..0.5 m），t=0 就是收上姿态，可以直接用 0..1 归一驱动。
 // 与轮/桨不同，它们没有周期相位，只需要状态量（接地+减速时展开）。
-const SPOILER_SELECTORS = [/SPOILER/i, /SPEED[\s_-]?BRAKE/i, /AIR[\s_-]?BRAKE/i];
-const REVERSER_SELECTORS = [/REVERSER/i, /REVERSE[\s_-]?THRUST/i, /THRUST[\s_-]?REVERS/i];
+const SPOILER_SELECTORS = [
+  /SPOILER/i,
+  /SPEED[\s_-]?BRAKE/i,
+  /AIR[\s_-]?BRAKE/i,
+];
+const REVERSER_SELECTORS = [
+  /REVERSER/i,
+  /REVERSE[\s_-]?THRUST/i,
+  /THRUST[\s_-]?REVERS/i,
+];
 
 function isSpoilerChannel(name) {
-  return typeof name === 'string' && SPOILER_SELECTORS.some((re) => re.test(name));
+  return (
+    typeof name === 'string' && SPOILER_SELECTORS.some((re) => re.test(name))
+  );
 }
 
 function isReverserChannel(name) {
-  return typeof name === 'string' && REVERSER_SELECTORS.some((re) => re.test(name));
+  return (
+    typeof name === 'string' && REVERSER_SELECTORS.some((re) => re.test(name))
+  );
 }
 
 // e170 的 spoilers 轨道起点就比静止姿态偏 45–57°，驱动 0 会常驻翘起——整族不接。
@@ -447,7 +505,9 @@ function rotationAxisOf(nd) {
   let bestAng = -1;
   for (let i = 0; i < keys.length; i += 1) {
     const k = keys[i];
-    const dot = Math.abs(k0[1] * k[1] + k0[2] * k[2] + k0[3] * k[3] + k0[4] * k[4]);
+    const dot = Math.abs(
+      k0[1] * k[1] + k0[2] * k[2] + k0[3] * k[3] + k0[4] * k[4],
+    );
     const ang = 2 * Math.acos(Math.min(1, dot));
     if (ang > bestAng) {
       bestAng = ang;
@@ -456,8 +516,14 @@ function rotationAxisOf(nd) {
   }
   if (!best || bestAng < 0.03) return null;
   // dq = q1 * q0^-1（q0^-1 = [-x,-y,-z,w]）
-  const q0x = k0[1], q0y = k0[2], q0z = k0[3], q0w = k0[4];
-  const bx = best[1], by = best[2], bz = best[3], bw = best[4];
+  const q0x = k0[1],
+    q0y = k0[2],
+    q0z = k0[3],
+    q0w = k0[4];
+  const bx = best[1],
+    by = best[2],
+    bz = best[3],
+    bw = best[4];
   const x = bw * -q0x + bx * q0w + by * -q0z - bz * -q0y;
   const y = bw * -q0y - bx * -q0z + by * q0w + bz * -q0x;
   const z = bw * -q0z + bx * -q0y - by * -q0x + bz * q0w;
@@ -465,7 +531,6 @@ function rotationAxisOf(nd) {
   if (s < 1e-6) return null;
   return [x / s, y / s, z / s];
 }
-
 
 /** 一条 rotation 轨道相对首帧的最大转角（度）。 */
 function maxTrackRotationDeg(tracks) {
@@ -548,8 +613,12 @@ function matrixVsQuatDeg(matrix, quat) {
   // 注意：Cesium 的 Matrix4.getRotation(matrix, result) 写入的是 Matrix3，
   // 直接传 Quaternion 会得到一个空四元数（实测 0,0,0,0），dot 恒为 0、
   // 夹角恒为 180°，结果每一块襟翼都会被判成"朝向不符"而丢弃。
-  const q = Quaternion.fromRotationMatrix(Matrix4.getRotation(matrix, new Matrix3()));
-  const dot = Math.abs(q.x * quat[0] + q.y * quat[1] + q.z * quat[2] + q.w * quat[3]);
+  const q = Quaternion.fromRotationMatrix(
+    Matrix4.getRotation(matrix, new Matrix3()),
+  );
+  const dot = Math.abs(
+    q.x * quat[0] + q.y * quat[1] + q.z * quat[2] + q.w * quat[3],
+  );
   return (2 * Math.acos(Math.min(1, dot)) * 180) / Math.PI;
 }
 
@@ -619,7 +688,11 @@ export function createPoseDriver(model, poseMap, options = {}) {
       if (isFlapAnim) {
         const rot = maxTrackRotationDeg(nd.tracks);
         if (rot > 90) {
-          flapDropped.push({ anim: name, node: nodeName, deg: Number(rot.toFixed(1)) });
+          flapDropped.push({
+            anim: name,
+            node: nodeName,
+            deg: Number(rot.toFixed(1)),
+          });
           continue;
         }
       }
@@ -650,7 +723,8 @@ export function createPoseDriver(model, poseMap, options = {}) {
         }
       }
       if (!node) {
-        if (isFlapAnim) flapDropped.push({ anim: name, node: nodeName, reason: 'noNode' });
+        if (isFlapAnim)
+          flapDropped.push({ anim: name, node: nodeName, reason: 'noNode' });
         continue;
       }
       if (isFlapAnim) {
@@ -659,7 +733,12 @@ export function createPoseDriver(model, poseMap, options = {}) {
         // 表现为常驻错位而不是动画。超过 10° 判为不可用，宁可不转。
         const delta = matrixVsQuatDeg(node.matrix, nd.rest && nd.rest.r);
         if (delta > 10) {
-          flapDropped.push({ anim: name, node: nodeName, deg: Number(delta.toFixed(1)), reason: 'rest' });
+          flapDropped.push({
+            anim: name,
+            node: nodeName,
+            deg: Number(delta.toFixed(1)),
+            reason: 'rest',
+          });
           continue;
         }
         flapBound += 1;
@@ -677,21 +756,39 @@ export function createPoseDriver(model, poseMap, options = {}) {
         const srcRest = Quaternion.unpack(src.rest.r, 0, new Quaternion());
         const invSrc = Quaternion.inverse(srcRest, new Quaternion());
         const tgtM = Matrix4.clone(target.matrix, new Matrix4());
-        const tgtQ = Quaternion.fromRotationMatrix(Matrix4.getMatrix3(tgtM, new Matrix3()), new Quaternion());
+        const tgtQ = Quaternion.fromRotationMatrix(
+          Matrix4.getMatrix3(tgtM, new Matrix3()),
+          new Quaternion(),
+        );
         // 源/目标静止朝向不同（风扇盘常差 90°）时，源轴直接搬过去会转错面——
         // 先把增量旋转共轭到目标局部系：d' = rel ⊗ d ⊗ rel⁻¹，rel = tgtQ⁻¹ ⊗ srcRest。
-        const rel = conjugate ? Quaternion.multiply(Quaternion.inverse(tgtQ, new Quaternion()), srcRest, new Quaternion()) : null;
+        const rel = conjugate
+          ? Quaternion.multiply(
+              Quaternion.inverse(tgtQ, new Quaternion()),
+              srcRest,
+              new Quaternion(),
+            )
+          : null;
         const invRel = rel ? Quaternion.inverse(rel, new Quaternion()) : null;
         const keys = rot.keys.map((k) => {
           const q = new Quaternion(k[1], k[2], k[3], k[4]);
           let d = Quaternion.multiply(invSrc, q, new Quaternion());
-          if (rel) d = Quaternion.multiply(Quaternion.multiply(rel, d, new Quaternion()), invRel, new Quaternion());
+          if (rel)
+            d = Quaternion.multiply(
+              Quaternion.multiply(rel, d, new Quaternion()),
+              invRel,
+              new Quaternion(),
+            );
           const n = Quaternion.multiply(tgtQ, d, new Quaternion());
           return [k[0], n.x, n.y, n.z, n.w];
         });
         return {
           node: target,
-          rest: { t: [tgtM[12], tgtM[13], tgtM[14]], r: [tgtQ.x, tgtQ.y, tgtQ.z, tgtQ.w], s: [1, 1, 1] },
+          rest: {
+            t: [tgtM[12], tgtM[13], tgtM[14]],
+            r: [tgtQ.x, tgtQ.y, tgtQ.z, tgtQ.w],
+            s: [1, 1, 1],
+          },
           tracks: { ...src.tracks, rotation: { ...rot, keys } },
           srcName: src.srcName,
         };
@@ -708,27 +805,41 @@ export function createPoseDriver(model, poseMap, options = {}) {
           const tgt = model.getNode(tgtName);
           if (!tgt) continue;
           const tgtM = Matrix4.clone(tgt.matrix, new Matrix4());
-          const tgtQ = Quaternion.fromRotationMatrix(Matrix4.getMatrix3(tgtM, new Matrix3()), new Quaternion());
+          const tgtQ = Quaternion.fromRotationMatrix(
+            Matrix4.getMatrix3(tgtM, new Matrix3()),
+            new Quaternion(),
+          );
           const axis = new Cartesian3(1, 0, 0);
           const tmax = def.tmax || 1;
           const SEG = 4;
           const keys = [];
           for (let s = 0; s <= SEG; s += 1) {
-            const step = Quaternion.fromAxisAngle(axis, (s / SEG) * Math.PI * 2, new Quaternion());
+            const step = Quaternion.fromAxisAngle(
+              axis,
+              (s / SEG) * Math.PI * 2,
+              new Quaternion(),
+            );
             const q = Quaternion.multiply(tgtQ, step, new Quaternion());
             keys.push([(s / SEG) * tmax, q.x, q.y, q.z, q.w]);
           }
           nodes[i] = {
             node: tgt,
-            rest: { t: [tgtM[12], tgtM[13], tgtM[14]], r: [tgtQ.x, tgtQ.y, tgtQ.z, tgtQ.w], s: [1, 1, 1] },
+            rest: {
+              t: [tgtM[12], tgtM[13], tgtM[14]],
+              r: [tgtQ.x, tgtQ.y, tgtQ.z, tgtQ.w],
+              s: [1, 1, 1],
+            },
             tracks: { ...nodes[i].tracks, rotation: { keys } },
             srcName: nodes[i].srcName,
           };
         }
       }
       // 绑错转向节点的纠正（e290）
-      const ovName = isSteerChannel(name) ? STEER_NODE_OVERRIDE.get(String(family).toLowerCase()) : null;
-      const ovNode = ovName && nodes.length === 1 ? model.getNode(ovName) : null;
+      const ovName = isSteerChannel(name)
+        ? STEER_NODE_OVERRIDE.get(String(family).toLowerCase())
+        : null;
+      const ovNode =
+        ovName && nodes.length === 1 ? model.getNode(ovName) : null;
       if (ovNode) {
         const reb = rebaseOnto(nodes[0], ovNode);
         if (reb) nodes[0] = reb;
@@ -748,13 +859,17 @@ export function createPoseDriver(model, poseMap, options = {}) {
       poseDropped.push({
         anim: name,
         src: Object.keys(def.nodes || {}).slice(0, 3),
-        sample: sampleNode ? { res: !!resolveNode(model, sampleNode, new Set()) } : null,
+        sample: sampleNode
+          ? { res: !!resolveNode(model, sampleNode, new Set()) }
+          : null,
       });
     }
   }
   const byName = new Map(anims.map((a) => [a.name, a]));
   // 扰流板/反推通道（状态量驱动，见 SPOILER_SELECTORS 注释）
-  const spoilerAnims = SPOILER_FAMILY_BLOCKLIST.has(String(family).toLowerCase())
+  const spoilerAnims = SPOILER_FAMILY_BLOCKLIST.has(
+    String(family).toLowerCase(),
+  )
     ? []
     : anims.filter((a) => isSpoilerChannel(a.name));
   const reverserAnims = anims.filter((a) => isReverserChannel(a.name));
@@ -766,9 +881,15 @@ export function createPoseDriver(model, poseMap, options = {}) {
 
   function applyNode(nd, t) {
     const { tracks, rest } = nd;
-    const tv = tracks.translation ? sampleTrack(tracks.translation, t, false, [0, 0, 0]) : rest.t;
-    const rv = tracks.rotation ? sampleTrack(tracks.rotation, t, true, q4) : Quaternion.unpack(rest.r, 0, q4);
-    const sv = tracks.scale ? sampleTrack(tracks.scale, t, false, [1, 1, 1]) : rest.s;
+    const tv = tracks.translation
+      ? sampleTrack(tracks.translation, t, false, [0, 0, 0])
+      : rest.t;
+    const rv = tracks.rotation
+      ? sampleTrack(tracks.rotation, t, true, q4)
+      : Quaternion.unpack(rest.r, 0, q4);
+    const sv = tracks.scale
+      ? sampleTrack(tracks.scale, t, false, [1, 1, 1])
+      : rest.s;
     Cartesian3.fromArray(tv, 0, t3);
     Cartesian3.fromArray(sv, 0, s3);
     trs.translation = t3;
@@ -803,7 +924,8 @@ export function createPoseDriver(model, poseMap, options = {}) {
     const seen = new Set();
     const out = [];
     for (const a of anims) {
-      if (!matchGroup('flaps', a.name) && !matchGroup('slats', a.name)) continue;
+      if (!matchGroup('flaps', a.name) && !matchGroup('slats', a.name))
+        continue;
       for (const nd of a.nodes) {
         if (seen.has(nd.node)) continue;
         seen.add(nd.node);
@@ -824,7 +946,9 @@ export function createPoseDriver(model, poseMap, options = {}) {
     if (alias) return alias === key;
     const sel = SIMVAR_SELECTORS[key];
     if (!sel) return false;
-    return typeof sel === 'function' ? sel(name) : sel.some((re) => re.test(name));
+    return typeof sel === 'function'
+      ? sel(name)
+      : sel.some((re) => re.test(name));
   }
 
   /** 按语义组批量驱动（匹配 poses 中实际存在的动画名，跨机型通用） */
@@ -834,7 +958,8 @@ export function createPoseDriver(model, poseMap, options = {}) {
 
   /** 按语义组驱动 simvar 原始值（每条动画按自己的 tmax 归一） */
   function applyGroupRaw(key, raw) {
-    for (const a of anims) if (matchGroup(key, a.name)) applyAnim(a, raw / (a.tmax || 1));
+    for (const a of anims)
+      if (matchGroup(key, a.name)) applyAnim(a, raw / (a.tmax || 1));
   }
 
   /**
@@ -900,7 +1025,12 @@ export function createPoseDriver(model, poseMap, options = {}) {
     const nodes = [];
     for (const nd of a.nodes) {
       if (claimedNodes.has(nd.node)) {
-        if (/wheel|tire/i.test(a.name)) spinnerDropped.push({ anim: a.name, node: nd.node._name, why: 'claimed' });
+        if (/wheel|tire/i.test(a.name))
+          spinnerDropped.push({
+            anim: a.name,
+            node: nd.node._name,
+            why: 'claimed',
+          });
         continue;
       }
       const nodeName = nd.node._name || nd.node.name || '';
@@ -909,7 +1039,11 @@ export function createPoseDriver(model, poseMap, options = {}) {
         nodes.push({ ...nd, spinnerKind: kind });
         claimedNodes.add(nd.node);
       } else if (/wheel|tire/i.test(a.name)) {
-        spinnerDropped.push({ anim: a.name, node: nodeName, why: 'class-none' });
+        spinnerDropped.push({
+          anim: a.name,
+          node: nodeName,
+          why: 'class-none',
+        });
       }
     }
     if (nodes.length) {
@@ -941,7 +1075,8 @@ export function createPoseDriver(model, poseMap, options = {}) {
   for (const kind of new Set(spinners.map((s) => s.kind))) {
     if (spinners.some((s) => s.kind === kind && !s.slow)) {
       for (let i = spinners.length - 1; i >= 0; i--) {
-        if (spinners[i].kind === kind && spinners[i].slow) spinners.splice(i, 1);
+        if (spinners[i].kind === kind && spinners[i].slow)
+          spinners.splice(i, 1);
       }
     }
   }
@@ -1004,12 +1139,22 @@ export function createPoseDriver(model, poseMap, options = {}) {
     setState,
     update,
     reset,
-    get animNames() { return [...byName.keys()]; },
-    get nodeCount() { return anims.reduce((s, a) => s + a.nodes.length, 0); },
-    get spinnerCount() { return spinners.reduce((s, sp) => s + sp.nodes.length, 0); },
+    get animNames() {
+      return [...byName.keys()];
+    },
+    get nodeCount() {
+      return anims.reduce((s, a) => s + a.nodes.length, 0);
+    },
+    get spinnerCount() {
+      return spinners.reduce((s, sp) => s + sp.nodes.length, 0);
+    },
     // 旋转类诊断：tire/fan/prop 各自绑定的通道数与节点数（验收脚本用）
     get spinnerStats() {
-      const out = { tire: { anims: 0, nodes: 0 }, fan: { anims: 0, nodes: 0 }, prop: { anims: 0, nodes: 0 } };
+      const out = {
+        tire: { anims: 0, nodes: 0 },
+        fan: { anims: 0, nodes: 0 },
+        prop: { anims: 0, nodes: 0 },
+      };
       for (const sp of spinners) {
         if (!out[sp.kind]) continue;
         out[sp.kind].anims += 1;
@@ -1042,7 +1187,12 @@ export function createPoseDriver(model, poseMap, options = {}) {
     },
     // 每条旋转通道的明细：名称、类型、节点数、是否慢车兜底
     get spinnerNames() {
-      return spinners.map((sp) => ({ name: sp.name, kind: sp.kind, nodes: sp.nodes.length, slow: !!sp.slow }));
+      return spinners.map((sp) => ({
+        name: sp.name,
+        kind: sp.kind,
+        nodes: sp.nodes.length,
+        slow: !!sp.slow,
+      }));
     },
     // 旋转通道绑定的节点名（验收定位用；pos 为 glTF 模型空间坐标）
     get spinnerDetail() {
@@ -1057,7 +1207,13 @@ export function createPoseDriver(model, poseMap, options = {}) {
           const p = m ? Matrix4.getTranslation(m, new Cartesian3()) : null;
           return {
             name: nd.node._name || nd.node.name || '',
-            pos: p ? [Number(p.x.toFixed(2)), Number(p.y.toFixed(2)), Number(p.z.toFixed(2))] : null,
+            pos: p
+              ? [
+                  Number(p.x.toFixed(2)),
+                  Number(p.y.toFixed(2)),
+                  Number(p.z.toFixed(2)),
+                ]
+              : null,
           };
         }),
       }));
@@ -1067,32 +1223,47 @@ export function createPoseDriver(model, poseMap, options = {}) {
       return spoilerAnims.map((a) => ({ name: a.name, nodes: a.nodes.length }));
     },
     get reverserChannels() {
-      return reverserAnims.map((a) => ({ name: a.name, nodes: a.nodes.length }));
+      return reverserAnims.map((a) => ({
+        name: a.name,
+        nodes: a.nodes.length,
+      }));
     },
     // 转向通道明细：模式（loop/span）与轨道时间窗（验收用）
     get steerShapes() {
-      return anims.filter((a) => a.steerShape).map((a) => ({
-        name: a.name,
-        mode: a.steerShape.mode,
-        t0: a.steerShape.t0,
-        t1: a.steerShape.t1,
-        nodes: a.nodes.length,
-        neutral: a.steerShape.neutral,
-        posNorm: a.steerShape.posNorm,
-        negNorm: a.steerShape.negNorm,
-        restGapDeg: a.steerShape.restGapDeg,
-        disabled: a.steerShape.disabled,
-        disabledReason: a.steerShape.disabledReason || null,
-      }));
+      return anims
+        .filter((a) => a.steerShape)
+        .map((a) => ({
+          name: a.name,
+          mode: a.steerShape.mode,
+          t0: a.steerShape.t0,
+          t1: a.steerShape.t1,
+          nodes: a.nodes.length,
+          neutral: a.steerShape.neutral,
+          posNorm: a.steerShape.posNorm,
+          negNorm: a.steerShape.negNorm,
+          restGapDeg: a.steerShape.restGapDeg,
+          disabled: a.steerShape.disabled,
+          disabledReason: a.steerShape.disabledReason || null,
+        }));
     },
-    get poseDropped() { return poseDropped; },
+    get poseDropped() {
+      return poseDropped;
+    },
     // 襟翼诊断：被剔除的作动筒节点、实际绑定数（验收脚本用）
-    get flapDropped() { return flapDropped; },
-    get flapBound() { return flapBound; },
+    get flapDropped() {
+      return flapDropped;
+    },
+    get flapBound() {
+      return flapBound;
+    },
     // 上者中节点名自带 FLAPS 的部分，即真正的襟翼/后缘件
-    get flapPartsBound() { return flapPartsBound; },
+    get flapPartsBound() {
+      return flapPartsBound;
+    },
     // 上者中靠后缀模糊匹配（非同名）绑上的部分
-    get flapFuzzy() { return flapFuzzy; },
+    get flapFuzzy() {
+      return flapFuzzy;
+    },
   };
 }
 
@@ -1108,8 +1279,16 @@ export function createPoseDriver(model, poseMap, options = {}) {
  */
 export function createBuiltinAnimDriver(model, options = {}) {
   const { skipFlaps = false, skipLiftDevices = false, family = '' } = options;
-  const state = { gear: 1, flaps: 0, slats: 0, spoiler: 0, reverser: 0, doors: 0 };
-  const names = model?.sceneGraph?.components?.animations?.map((a) => a.name) || [];
+  const state = {
+    gear: 1,
+    flaps: 0,
+    slats: 0,
+    spoiler: 0,
+    reverser: 0,
+    doors: 0,
+  };
+  const names =
+    model?.sceneGraph?.components?.animations?.map((a) => a.name) || [];
   const targets = new Map();
   const added = [];
   const targetFor = (name) => {
@@ -1119,19 +1298,23 @@ export function createBuiltinAnimDriver(model, options = {}) {
     if (/reverser/i.test(name)) return state.reverser;
     if (/door/i.test(name)) return state.doors;
     // 涂装的 gear_ratio：0=放下、1=收起（与运行时 gear 语义相反）。
-    if (/gear_ratio|gear_deflection|tire_vertical/i.test(name)) return 1 - state.gear;
+    if (/gear_ratio|gear_deflection|tire_vertical/i.test(name))
+      return 1 - state.gear;
     if (/tire_rotation|nws|yoke|engine_rotation/i.test(name)) return 0;
     return 0;
   };
   for (const name of names) {
-    if (skipLiftDevices && (isFlapChannel(name) || isSlatChannel(name))) continue;
+    if (skipLiftDevices && (isFlapChannel(name) || isSlatChannel(name)))
+      continue;
     if (skipFlaps && isFlapChannel(name)) continue;
     targets.set(name, 0);
     try {
-      added.push(model.activeAnimations.add({
-        name,
-        animationTime: () => targets.get(name) ?? 0,
-      }));
+      added.push(
+        model.activeAnimations.add({
+          name,
+          animationTime: () => targets.get(name) ?? 0,
+        }),
+      );
     } catch {
       // 同名动画缺失时跳过，不影响其余通道
     }
@@ -1159,13 +1342,23 @@ export function createBuiltinAnimDriver(model, options = {}) {
     setState,
     reset,
     update() {},
-    get animNames() { return [...targets.keys()]; },
-    get nodeCount() {
-      return added.reduce((n, a) => n + (a.runtimeChannels ? a.runtimeChannels.length : 0), 0);
+    get animNames() {
+      return [...targets.keys()];
     },
-    get animationCount() { return added.length; },
-    get builtin() { return true; },
-    get family() { return family; },
+    get nodeCount() {
+      return added.reduce(
+        (n, a) => n + (a.runtimeChannels ? a.runtimeChannels.length : 0),
+        0,
+      );
+    },
+    get animationCount() {
+      return added.length;
+    },
+    get builtin() {
+      return true;
+    },
+    get family() {
+      return family;
+    },
   };
 }
-

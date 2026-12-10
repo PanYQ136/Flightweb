@@ -13,7 +13,8 @@
  * 用法：
  *   node scripts/run-ego.mjs scripts/verify-dock-consistency-ego.mjs http://127.0.0.1:4301/
  */
-const ROOT = (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
+const ROOT =
+  (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const BASE = (
   globalThis.__EGO_PARAMS?.[0] ||
   process.env.EGO_VERIFY_BASE ||

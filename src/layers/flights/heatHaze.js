@@ -18,7 +18,12 @@
  *
  *   旧用法仍兼容：只传 centerWorld + radiusWorld，会以单热源模式运行。
  */
-import { Cartesian2, Cartesian3, PostProcessStage, SceneTransforms } from 'cesium';
+import {
+  Cartesian2,
+  Cartesian3,
+  PostProcessStage,
+  SceneTransforms,
+} from 'cesium';
 
 const HEAT_FRAGMENT = `
 uniform sampler2D colorTexture;
@@ -77,18 +82,12 @@ void main() {
  *   radiusScale?: number,               遮罩半径系数，默认 0.28
  * }
  */
-export function createEngineHeatHaze(scene, {
-  centerWorld,
-  centersWorld,
-  radiusWorld,
-  radiusWorlds,
-  radiusScale = 0.28,
-}) {
+export function createEngineHeatHaze(
+  scene,
+  { centerWorld, centersWorld, radiusWorld, radiusWorlds, radiusScale = 0.28 },
+) {
   const win = new Cartesian2();
-  const centersUv = [
-    new Cartesian2(-1e6, -1e6),
-    new Cartesian2(-1e6, -1e6),
-  ];
+  const centersUv = [new Cartesian2(-1e6, -1e6), new Cartesian2(-1e6, -1e6)];
   const radiiPx = [0, 0];
   let strength = 0;
 
@@ -117,17 +116,27 @@ export function createEngineHeatHaze(scene, {
       Cartesian3.multiplyByScalar(Cartesian3.UNIT_Z, r, new Cartesian3()),
       new Cartesian3(),
     );
-    const q = SceneTransforms.worldToWindowCoordinates(scene, offset, new Cartesian2());
+    const q = SceneTransforms.worldToWindowCoordinates(
+      scene,
+      offset,
+      new Cartesian2(),
+    );
     radiiPx[index] = q
       ? Math.max(18, Math.hypot(q.x - p.x, q.y - p.y) * radiusScale)
       : 36;
   }
 
   function update() {
-    const worlds = centersWorld ? centersWorld() : (centerWorld ? [centerWorld()] : []);
+    const worlds = centersWorld
+      ? centersWorld()
+      : centerWorld
+        ? [centerWorld()]
+        : [];
     const radii = radiusWorlds
       ? radiusWorlds()
-      : (radiusWorld ? [radiusWorld()] : []);
+      : radiusWorld
+        ? [radiusWorld()]
+        : [];
     projectCenter(worlds[0], radii[0], 0);
     projectCenter(worlds[1], radii[1], 1);
   }
@@ -136,9 +145,13 @@ export function createEngineHeatHaze(scene, {
     name: 'engine_heat_haze',
     fragmentShader: HEAT_FRAGMENT,
     uniforms: {
-      u_center0: () => { update(); return centersUv[0]; },
+      u_center0: () => {
+        update();
+        return centersUv[0];
+      },
       u_center1: () => centersUv[1],
-      u_viewport: () => new Cartesian2(scene.canvas.clientWidth, scene.canvas.clientHeight),
+      u_viewport: () =>
+        new Cartesian2(scene.canvas.clientWidth, scene.canvas.clientHeight),
       u_radius0: () => radiiPx[0],
       u_radius1: () => radiiPx[1],
       u_strength: () => strength,
@@ -149,13 +162,19 @@ export function createEngineHeatHaze(scene, {
 
   return {
     stage,
-    setStrength(v) { strength = Math.max(0, Math.min(1, v)); },
-    get strength() { return strength; },
+    setStrength(v) {
+      strength = Math.max(0, Math.min(1, v));
+    },
+    get strength() {
+      return strength;
+    },
     debug: () => ({
       strength,
       centers: centersUv.map((c) => [c.x, c.y]),
       radiiPx: radiiPx.slice(),
     }),
-    destroy() { scene.postProcessStages.remove(stage); },
+    destroy() {
+      scene.postProcessStages.remove(stage);
+    },
   };
 }

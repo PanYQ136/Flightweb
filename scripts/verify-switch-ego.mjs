@@ -3,7 +3,8 @@
  * 与 verify-switch.mjs 判定逻辑逐字一致，仅换 ego page API 驱动。
  * 走 `node scripts/run-ego.mjs scripts/verify-switch-ego.mjs`。
  */
-const ROOT = (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
+const ROOT =
+  (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const BASE = (
   (typeof process !== 'undefined' && process.argv?.[2]) ||
   process.env.EGO_VERIFY_BASE ||

@@ -54,8 +54,7 @@ export function createEnrichment({
     if (flightState.store.feed?._source?.mode === 'demo') {
       flightState.enrichment.seen.add(key);
       flightState.enrichment.status.set(key, 'done');
-      if (icao24 === flightState.tracking?.icao)
-        _emitDetailEnrichment(icao24);
+      if (icao24 === flightState.tracking?.icao) _emitDetailEnrichment(icao24);
       return false;
     }
     if (flightState.enrichment.seen.has(key)) {
@@ -204,10 +203,7 @@ export function createEnrichment({
       parts.rendering.refreshModelSpec(targetIcao);
     if (data.origin && data.destination)
       meta.route = { origin: data.origin, destination: data.destination };
-    if (
-      targetIcao === flightState.tracking.icao &&
-      flightState.tracking.entity
-    )
+    if (targetIcao === flightState.tracking.icao && flightState.tracking.entity)
       parts.tracking._updateTrackedLabelModel(targetIcao);
   }
 

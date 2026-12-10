@@ -141,9 +141,8 @@ export function createDockExtras({
       panel.querySelector('#sp-mobile-preset').textContent = t(
         'Mobile power saving',
       );
-      panel.querySelector('#sp-restore-render').textContent = t(
-        'Restore rendering',
-      );
+      panel.querySelector('#sp-restore-render').textContent =
+        t('Restore rendering');
       panel.querySelector('.sp-health').textContent = t('Data source health');
       panel.querySelector('.sp-advanced-note').textContent = t(
         'Config export includes basemap, terrain, quality and feed diagnostics; imports only known keys.',

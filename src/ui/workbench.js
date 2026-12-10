@@ -12,7 +12,11 @@
 
 export const WORKBENCH_PANELS = [
   { key: 'flight-status', label: 'Flight status', note: 'Left status stack' },
-  { key: 'flight-detail', label: 'Flight detail', note: 'Selected aircraft card' },
+  {
+    key: 'flight-detail',
+    label: 'Flight detail',
+    note: 'Selected aircraft card',
+  },
   { key: 'status-bar', label: 'Status bar', note: 'Bottom feed readout' },
   { key: 'map-controls', label: 'Map controls', note: 'Compass / home / 3D' },
   { key: 'map-tools', label: 'Map tools', note: 'Right-side quick tools' },
@@ -168,9 +172,7 @@ export function createWorkbench({
 
   root.append(header, summary, presets, list, footer);
 
-  const state = Object.fromEntries(
-    WORKBENCH_PANELS.map((p) => [p.key, true]),
-  );
+  const state = Object.fromEntries(WORKBENCH_PANELS.map((p) => [p.key, true]));
   let activePreset = 'analysis';
 
   const apply = () => {
@@ -196,7 +198,9 @@ export function createWorkbench({
 
   const syncPresetFromState = () => {
     for (const preset of PRESETS) {
-      if (WORKBENCH_PANELS.every((p) => state[p.key] === preset.panels[p.key])) {
+      if (
+        WORKBENCH_PANELS.every((p) => state[p.key] === preset.panels[p.key])
+      ) {
         activePreset = preset.key;
         apply();
         return;
@@ -260,8 +264,7 @@ export function createWorkbench({
   };
 
   list.addEventListener('change', onToggle);
-  for (const b of presetButtons.values())
-    b.addEventListener('click', onPreset);
+  for (const b of presetButtons.values()) b.addEventListener('click', onPreset);
   showAll.addEventListener('click', showAllPanels);
   hideAll.addEventListener('click', hideAllPanels);
   refreshBtn.addEventListener('click', refresh);

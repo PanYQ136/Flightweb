@@ -35,10 +35,7 @@ import { createGzip } from 'node:zlib';
 import { createApiProxyPlugins } from './server/providers/index.js';
 import { loadLocalEnv } from './server/providers/common/local-env.js';
 import { resolveFlightWebPort } from './server/port.mjs';
-import {
-  isPathInside,
-  resolveFsltlBakedRoot,
-} from './server/fsltl-baked.mjs';
+import { isPathInside, resolveFsltlBakedRoot } from './server/fsltl-baked.mjs';
 import { attachRealtime, internalFlightFetcher } from './server/realtime.js';
 import { admitSameSiteKeyless } from './server/providers/common/same-site.js';
 import { cacheControlFor } from './server/cache-policy.mjs';

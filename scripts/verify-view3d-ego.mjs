@@ -2,7 +2,8 @@
  * R4 视野 3D 化验收（ego 通道，真机 GPU）。
  * 走 `node scripts/run-ego.mjs scripts/verify-view3d-ego.mjs [url]`。
  */
-const ROOT = (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
+const ROOT =
+  (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const BASE = (
   process.argv?.[2] ||
   process.env.EGO_VERIFY_BASE ||

@@ -105,8 +105,7 @@ export function createFlightsApp({
         : null,
     onAirport: (code) => globalThis.__variflight?.airport?.(code),
     onReplay: (icao) => globalThis.__variflight?.replay?.(icao, 24),
-    onSelect: (icao) =>
-      flights.trackById?.(icao, { origin: 'user' }) ?? false,
+    onSelect: (icao) => flights.trackById?.(icao, { origin: 'user' }) ?? false,
   });
   pageLifecycle.add(() => detailCard.dispose());
   // 验收专用：允许脚本直接投喂合成描述符，验证详情卡纯展示分支（不触达数据层）。

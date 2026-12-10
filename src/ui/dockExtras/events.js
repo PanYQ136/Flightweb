@@ -144,7 +144,8 @@ export function wireDockExtrasEvents({
   };
   const updateAdvanced = () => {
     if (!healthEl) return;
-    const stats = flights?.getStats?.() || globalThis.__flights?.getStats?.() || {};
+    const stats =
+      flights?.getStats?.() || globalThis.__flights?.getStats?.() || {};
     const source = stats.source || t('Unknown source');
     const count = Number.isFinite(stats.count) ? stats.count : 0;
     const state = stats.stale
@@ -194,14 +195,17 @@ export function wireDockExtrasEvents({
       viewer?.__getBaseImageryState?.()?.mode ||
       globalThis.localStorage?.getItem(BASEMAP_MODE_STORAGE_KEY) ||
       null;
-    downloadJson(`flightweb-config-${new Date().toISOString().slice(0, 10)}.json`, {
-      schema: 'flightweb-config/v1',
-      exportedAt: new Date().toISOString(),
-      basemap,
-      terrain: viewer?.__terrain?.state?.mode ?? null,
-      quality: viewer?.__quality?.state ?? null,
-      diagnostics: globalThis.__flights?.getStats?.() ?? null,
-    });
+    downloadJson(
+      `flightweb-config-${new Date().toISOString().slice(0, 10)}.json`,
+      {
+        schema: 'flightweb-config/v1',
+        exportedAt: new Date().toISOString(),
+        basemap,
+        terrain: viewer?.__terrain?.state?.mode ?? null,
+        quality: viewer?.__quality?.state ?? null,
+        diagnostics: globalThis.__flights?.getStats?.() ?? null,
+      },
+    );
     notify(t('Config exported'));
   };
   const onImportConfig = async () => {
@@ -515,7 +519,9 @@ export function wireDockExtrasEvents({
       return;
     }
     const open =
-      id === 'settings' ? !panel.hidden : Boolean(weatherEl() && !weatherEl().hidden);
+      id === 'settings'
+        ? !panel.hidden
+        : Boolean(weatherEl() && !weatherEl().hidden);
     // 悬停驻留 140ms 才摊开：快速点击不会被悬停抢先，点击保持开关语义。
     clearHoverTimer();
     if (open) return;

@@ -24,7 +24,12 @@ const srgbToLinear = (c) => {
   return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 };
 
-const vec3 = (rgb) => new Cesium.Cartesian3(srgbToLinear(rgb[0]), srgbToLinear(rgb[1]), srgbToLinear(rgb[2]));
+const vec3 = (rgb) =>
+  new Cesium.Cartesian3(
+    srgbToLinear(rgb[0]),
+    srgbToLinear(rgb[1]),
+    srgbToLinear(rgb[2]),
+  );
 
 const VERTEX_SHADER = /* glsl */ `
   void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
@@ -56,8 +61,11 @@ function rememberLru(map, key, value, maxSize) {
 export function liveryShaderFor(palette) {
   const p = palette || {};
   const key = [
-    (p.body || []).join(','), (p.tail || []).join(','), (p.accent || []).join(','),
-    (p.neutral || []).join(','), (p.glass || []).join(','),
+    (p.body || []).join(','),
+    (p.tail || []).join(','),
+    (p.accent || []).join(','),
+    (p.neutral || []).join(','),
+    (p.glass || []).join(','),
   ].join('|');
   const hit = cache.get(key);
   if (hit) {
@@ -66,11 +74,26 @@ export function liveryShaderFor(palette) {
   }
   const shader = new Cesium.CustomShader({
     uniforms: {
-      u_body: { type: Cesium.UniformType.VEC3, value: vec3(p.body || [246, 248, 251]) },
-      u_tail: { type: Cesium.UniformType.VEC3, value: vec3(p.tail || [140, 148, 158]) },
-      u_accent: { type: Cesium.UniformType.VEC3, value: vec3(p.accent || [140, 148, 158]) },
-      u_neutral: { type: Cesium.UniformType.VEC3, value: vec3(p.neutral || [232, 235, 240]) },
-      u_glass: { type: Cesium.UniformType.VEC3, value: vec3(p.glass || [32, 44, 60]) },
+      u_body: {
+        type: Cesium.UniformType.VEC3,
+        value: vec3(p.body || [246, 248, 251]),
+      },
+      u_tail: {
+        type: Cesium.UniformType.VEC3,
+        value: vec3(p.tail || [140, 148, 158]),
+      },
+      u_accent: {
+        type: Cesium.UniformType.VEC3,
+        value: vec3(p.accent || [140, 148, 158]),
+      },
+      u_neutral: {
+        type: Cesium.UniformType.VEC3,
+        value: vec3(p.neutral || [232, 235, 240]),
+      },
+      u_glass: {
+        type: Cesium.UniformType.VEC3,
+        value: vec3(p.glass || [32, 44, 60]),
+      },
     },
     varyings: { v_tag: Cesium.VaryingType.VEC4 },
     vertexShaderText: VERTEX_SHADER,

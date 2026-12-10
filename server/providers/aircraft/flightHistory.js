@@ -153,10 +153,7 @@ export function openSkyHistoryProxies({
   }
 
   async function fetchHistory(url, clientSignal) {
-    const signal = combineSignals(
-      AbortSignal.timeout(timeoutMs),
-      clientSignal,
-    );
+    const signal = combineSignals(AbortSignal.timeout(timeoutMs), clientSignal);
     const token = await tokenProvider({ signal });
     if (!token) throw new Error('OpenSky credentials unavailable');
     const upstream = await fetchImpl(url, {
@@ -271,7 +268,9 @@ export function openSkyHistoryProxies({
     const clientAbort = new AbortController();
     const onClose = () => {
       if (!res.writableEnded) {
-        clientAbort.abort(new DOMException('Client disconnected', 'AbortError'));
+        clientAbort.abort(
+          new DOMException('Client disconnected', 'AbortError'),
+        );
       }
     };
     res.on?.('close', onClose);
