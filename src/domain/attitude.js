@@ -16,11 +16,11 @@ const GRAVITY_MPS2 = 9.81;
 export const ATTITUDE_TURN_DEADBAND_DPS = 0.25;
 /** First-order smoothing time constant, seconds (legacy smoothAttitude default). */
 export const ATTITUDE_SMOOTH_TAU_S = 0.7;
-/** Faster follow time constant when tracking interpolated time-series targets. */
-export const ATTITUDE_FOLLOW_TAU_S = 0.35;
-/** Rate limits (deg/s) so segment-boundary steps never snap the 3D airframe. */
-export const ATTITUDE_MAX_PITCH_RATE_DPS = 6;
-export const ATTITUDE_MAX_ROLL_RATE_DPS = 12;
+/** Rate limits (deg/s) for a pure linear 2.5–3.5 s attitude ramp. */
+export const ATTITUDE_MAX_PITCH_RATE_DPS = 3;
+export const ATTITUDE_MAX_ROLL_RATE_DPS = 6;
+/** Blend window (s) when coasting past the newest fix so fallback never jumps. */
+const COAST_BLEND_SEC = 10;
 
 const MIN_TURN_DT_SEC = 2;
 const MAX_TURN_DT_SEC = 120;
@@ -52,6 +52,14 @@ function clamp(value, min, max) {
 function norm180(deg) {
   const n = ((deg % 360) + 360) % 360;
   return n > 180 ? n - 360 : n;
+}
+
+function lerpNum(a, b, t, fallback) {
+  const va = Number.isFinite(a) ? a : fallback;
+  const vb = Number.isFinite(b) ? b : va;
+  return Number.isFinite(va) && Number.isFinite(vb)
+    ? va + (vb - va) * t
+    : fallback;
 }
 
 /** Local fix-pair turn rate at `index` (deg/s), with the same noise and
@@ -136,8 +144,9 @@ export function targetAttitude(meta) {
 /**
  * Time-series target pose at `renderEpochMs` from the delayed fix history.
  * Interpolates speed, vertical rate, and local fix-pair turn rate across the
- * bracketing `[a, b]` pair so roll-in, roll-out, climb, and descent animate
- * continuously between polls instead of holding a 30 s step constant.
+ * bracketing `[a, b]` pair. Outside the bracket (warm-up or coasting), holds
+ * C0 continuity at the boundary fix and blends gradually toward `meta` so
+ * exiting a bracket never causes a step jump.
  */
 export function sampleHistoryAttitude(history, renderEpochMs, meta) {
   if (!meta || meta.onGround === true) return { ...ZERO_ATTITUDE };
@@ -156,22 +165,13 @@ export function sampleHistoryAttitude(history, renderEpochMs, meta) {
       const spanMs = b.epochMs - a.epochMs;
       const t =
         spanMs > 0 ? clamp((renderEpochMs - a.epochMs) / spanMs, 0, 1) : 1;
-      const vA = Number.isFinite(a.velocity)
-        ? a.velocity
-        : Number(meta.velocity);
-      const vB = Number.isFinite(b.velocity) ? b.velocity : vA;
-      const velocity =
-        Number.isFinite(vA) && Number.isFinite(vB)
-          ? vA + (vB - vA) * t
-          : meta.velocity;
-      const vrA = Number.isFinite(a.verticalRate)
-        ? a.verticalRate
-        : Number(meta.verticalRate);
-      const vrB = Number.isFinite(b.verticalRate) ? b.verticalRate : vrA;
-      const verticalRate =
-        Number.isFinite(vrA) && Number.isFinite(vrB)
-          ? vrA + (vrB - vrA) * t
-          : meta.verticalRate;
+      const velocity = lerpNum(a.velocity, b.velocity, t, Number(meta.velocity));
+      const verticalRate = lerpNum(
+        a.verticalRate,
+        b.verticalRate,
+        t,
+        Number(meta.verticalRate),
+      );
       const wA = fixTurnRateDps(history, i - 1);
       const wB = fixTurnRateDps(history, i);
       const turnRateDps = wA + (wB - wA) * t;
@@ -185,6 +185,55 @@ export function sampleHistoryAttitude(history, renderEpochMs, meta) {
       });
     }
   }
+
+  // Warm-up (before oldest fix): match oldest fix's boundary pose (C0 at first.epochMs).
+  const first = history[0];
+  if (Number.isFinite(first?.epochMs) && renderEpochMs < first.epochMs) {
+    return targetAttitude({
+      onGround: false,
+      klass: meta.klass,
+      aerobatic: meta.aerobatic,
+      velocity: Number.isFinite(first.velocity)
+        ? first.velocity
+        : meta.velocity,
+      verticalRate: Number.isFinite(first.verticalRate)
+        ? first.verticalRate
+        : meta.verticalRate,
+      turnRateDps: fixTurnRateDps(history, 0),
+    });
+  }
+
+  // Coasting (past newest fix): start at newest fix's boundary pose (C0 at last.epochMs)
+  // and blend smoothly toward `meta` over COAST_BLEND_SEC.
+  const lastIdx = history.length - 1;
+  const last = history[lastIdx];
+  if (Number.isFinite(last?.epochMs) && renderEpochMs > last.epochMs) {
+    const elapsedSec = Math.max(0, (renderEpochMs - last.epochMs) / 1000);
+    const blend = clamp(elapsedSec / COAST_BLEND_SEC, 0, 1);
+    const wLast = fixTurnRateDps(history, lastIdx);
+    const wMeta = Number.isFinite(meta.turnRateDps)
+      ? meta.turnRateDps
+      : wLast;
+    return targetAttitude({
+      onGround: false,
+      klass: meta.klass,
+      aerobatic: meta.aerobatic,
+      velocity: lerpNum(
+        last.velocity,
+        meta.velocity,
+        blend,
+        Number(meta.velocity),
+      ),
+      verticalRate: lerpNum(
+        last.verticalRate,
+        meta.verticalRate,
+        blend,
+        Number(meta.verticalRate),
+      ),
+      turnRateDps: wLast + (wMeta - wLast) * blend,
+    });
+  }
+
   return targetAttitude(meta);
 }
 
@@ -220,14 +269,20 @@ export function smoothAttitude(
 }
 
 /**
- * Fast first-order follow + slew-rate limiter for time-series attitude targets.
+ * Pure linear, frame-rate-independent attitude ramp.
+ *
+ * The target can change every frame (time-series fix interpolation), so this
+ * does not use an exponential tail: it moves toward the target at a constant
+ * capped rate, which reads as one continuous roll-in/out and still reaches a
+ * fixed 15° bank in 2.5 s (roll cap 6°/s) or an 8° pitch in 2.7 s (pitch cap
+ * 3°/s). Works identically whether driven at 60 Hz or 12.5 Hz because the step
+ * is `rate * dtSec`.
  */
 export function stepAttitude(
   previous,
   target,
   dtSec,
   {
-    tauSec = ATTITUDE_FOLLOW_TAU_S,
     maxPitchRateDps = ATTITUDE_MAX_PITCH_RATE_DPS,
     maxRollRateDps = ATTITUDE_MAX_ROLL_RATE_DPS,
   } = {},
@@ -244,13 +299,18 @@ export function stepAttitude(
   ) {
     return { pitchDeg: toPitch, rollDeg: toRoll };
   }
-  const alpha = 1 - Math.exp(-dtSec / Math.max(tauSec, 0.01));
-  const rawPitchStep = (toPitch - fromPitch) * alpha;
-  const rawRollStep = (toRoll - fromRoll) * alpha;
+  const dPitch = toPitch - fromPitch;
+  const dRoll = toRoll - fromRoll;
   const maxPitchStep = maxPitchRateDps * dtSec;
   const maxRollStep = maxRollRateDps * dtSec;
   return {
-    pitchDeg: fromPitch + clamp(rawPitchStep, -maxPitchStep, maxPitchStep),
-    rollDeg: fromRoll + clamp(rawRollStep, -maxRollStep, maxRollStep),
+    pitchDeg:
+      Math.abs(dPitch) <= maxPitchStep
+        ? toPitch
+        : fromPitch + Math.sign(dPitch) * maxPitchStep,
+    rollDeg:
+      Math.abs(dRoll) <= maxRollStep
+        ? toRoll
+        : fromRoll + Math.sign(dRoll) * maxRollStep,
   };
 }

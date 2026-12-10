@@ -10,6 +10,10 @@ import {
 } from './modelSpec.js';
 import { isEmergency } from '../../domain/aircraftEmergency.js';
 import { sampleHistoryAttitude, stepAttitude } from '../../domain/attitude.js';
+import {
+  rollModelSample,
+  stepVisibleFleetModels,
+} from '../../domain/modelInterpolation.js';
 import { cockpitContactDotImage } from '../../render/cockpitContactDot.js';
 import {
   aircraftIcon,
@@ -434,6 +438,38 @@ export function createRendering({
       : flightState.fleetView.models3dMode;
   }
 
+  /** Per-model 12.5 Hz [from, to] sample cache for C0-continuous per-frame transforms. */
+  const _modelSamples = new Map();
+  /** Incrementally maintained subset of _modelSamples that is actually visible. */
+  const _visibleModelSamples = new Map();
+  /** Smoothed observed tick period; keeps t from clamping at 1 before the next tick. */
+  let _emaTickDtMs = FLEET_DR_INTERVAL_MS;
+  const _scratchInterpPos = new Cesium.Cartesian3();
+
+  function _updateVisibleFleetModelsPerFrame(nowMs) {
+    stepVisibleFleetModels(
+      _visibleModelSamples,
+      flightState.fleetView.models,
+      flightState.tracking.icao,
+      nowMs,
+      _scratchInterpPos,
+      (_icao24, model, pose) => {
+        _modelMatrix(
+          pose.position,
+          pose.courseDeg,
+          model.modelMatrix,
+          pose.pitchDeg,
+          pose.rollDeg,
+          model._gevHeadingOffsetDeg,
+        );
+        model._gevLightPosition = Cesium.Cartesian3.clone(
+          pose.position,
+          model._gevLightPosition ?? new Cesium.Cartesian3(),
+        );
+      },
+    );
+  }
+
   /** Current smoothed pose for one contact. Uses the SAME delayed fix
    *  bracket as motion._deadReckon() and interpolates speed, vertical rate and
    *  local fix-pair turn rate across it, so attitude does not freeze for the
@@ -568,6 +604,7 @@ export function createRendering({
 
   function _driveFleetModelHandoff(icao24, model, bb, pos, course, beforeShow) {
     if (!model) {
+      _visibleModelSamples.delete(icao24);
       bb.show = true;
       return false;
     }
@@ -577,6 +614,7 @@ export function createRendering({
       flightState._scratchGroundPos,
     );
     if (!displayPos) {
+      _visibleModelSamples.delete(icao24);
       model.show = false; // no ground evidence → nothing safe to place a depth-tested model at
       bb.show = true;
       return false;
@@ -585,28 +623,42 @@ export function createRendering({
     // `ready` during scene update after this tick, and a first rendered frame on a
     // stale load-start matrix is the one-frame jump this ordering prevents.
     const attitude = _attitudeFor(icao24);
-    _modelMatrix(
+    const sampleNowMs = focusNowMs(Date.now());
+    const sample = rollModelSample(
+      _modelSamples.get(icao24),
+      sampleNowMs,
+      _emaTickDtMs,
       displayPos,
       course,
-      model.modelMatrix,
       attitude.pitchDeg,
       attitude.rollDeg,
+      Cesium.Cartesian3.clone,
+    );
+    _modelSamples.set(icao24, sample);
+    _modelMatrix(
+      sample.fromPos,
+      sample.fromCourse,
+      model.modelMatrix,
+      sample.fromPitch,
+      sample.fromRoll,
       model._gevHeadingOffsetDeg,
     );
     // 灯组原点必须与机体实际落点一致：modelMatrix 的原点会被 Cesium 的
-    // 包围球居中改写，直接取矩阵平移会落到地下几十米。这里把渲染用的
-    // displayPos 原样留给灯光系统。
+    // 包围球居中改写，直接取矩阵平移会落到地下几十米。这里把插值起点坐标
+    // 原样留给灯光系统。
     model._gevLightPosition = Cesium.Cartesian3.clone(
-      displayPos,
+      sample.fromPos,
       model._gevLightPosition ?? new Cesium.Cartesian3(),
     );
     if (!model.ready) {
+      _visibleModelSamples.delete(icao24);
       model.show = false; // not loaded yet → keep the 2D icon, no half-model flash
       bb.show = true;
       return false;
     }
     beforeShow?.();
     if (!model.show) model.show = true;
+    _visibleModelSamples.set(icao24, sample);
     if (bb.show) bb.show = false; // hand off ONLY once the model renders
     return true;
   }
@@ -949,6 +1001,8 @@ export function createRendering({
    *  Bumps the load generation so any in-flight load for this icao is rejected on completion. */
 
   function _releaseModel(icao24) {
+    _modelSamples.delete(icao24);
+    _visibleModelSamples.delete(icao24);
     const m = flightState.fleetView.models.get(icao24);
     const pending = flightState.fleetView.modelPending.has(icao24);
     // Only bump the generation when there's something to invalidate (an in-flight load or a
@@ -994,6 +1048,8 @@ export function createRendering({
   /** Remove all live models (toggle-off / zoom-out); billboards take back over next tick. */
 
   function _releaseModels() {
+    _modelSamples.clear();
+    _visibleModelSamples.clear();
     flightState._irReloadQueue = null; // a full release supersedes any pending boost-flip drain
     // Invalidate in-flight loads so a completion after this bulk release can't add a model.
     for (const icao of flightState.fleetView.modelPending)
@@ -1175,7 +1231,20 @@ export function createRendering({
     // (The tracked trail head is now the per-frame _trailHeadEntity segment — no 1 Hz
     // primitive rebuild needed here anymore.)
 
-    if (nowMs - flightState._lastFleetTickMs < FLEET_DR_INTERVAL_MS) return;
+    if (nowMs - flightState._lastFleetTickMs < FLEET_DR_INTERVAL_MS) {
+      _updateVisibleFleetModelsPerFrame(nowMs);
+      return;
+    }
+    const rawTickDtMs = flightState._lastFleetTickMs
+      ? nowMs - flightState._lastFleetTickMs
+      : FLEET_DR_INTERVAL_MS;
+    // At <60 fps the real tick gap can exceed 80 ms. Feeding the observed gap
+    // into the interpolation window keeps t just short of 1 at the next tick
+    // instead of clamping at 1 for the last few frames (the slow/fast sawtooth).
+    _emaTickDtMs = Math.min(
+      160,
+      Math.max(FLEET_DR_INTERVAL_MS, _emaTickDtMs * 0.7 + rawTickDtMs * 0.3),
+    );
     const tickDtSec = flightState._lastFleetTickMs
       ? Math.min(
           COURSE_SLEW_DT_MAX_SEC,
@@ -1393,6 +1462,7 @@ export function createRendering({
         if (bb.show !== desiredShow) bb.show = desiredShow;
       }
       if (beyondHorizon) {
+        _visibleModelSamples.delete(icao24);
         // Also hide any 3D model — otherwise a model that crossed the limb would keep
         // rendering through the hidden globe at its last matrix.
         const m = flightState.fleetView.models.get(icao24);
@@ -1533,6 +1603,7 @@ export function createRendering({
         if (ownsVisual) continue; // skip billboard rotation
       } else if (useModels) {
         // R10：不在本轮预算/半径内的保留模型必须让位回 2D（隐藏模型而非留双影）。
+        _visibleModelSamples.delete(icao24);
         const stale = flightState.fleetView.models.get(icao24);
         if (stale && stale.show) stale.show = false;
       }

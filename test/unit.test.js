@@ -37,6 +37,11 @@ import {
   stepAttitude,
   targetAttitude,
 } from '../src/domain/attitude.js';
+import {
+  evaluateModelSample,
+  rollModelSample,
+  stepVisibleFleetModels,
+} from '../src/domain/modelInterpolation.js';
 import { createQueries } from '../src/layers/flights/queries.js';
 import { normalizeOverlayEntry } from '../src/overlays/worldOverlay.js';
 import { openSkySnapshot } from '../src/sources/live/aircraft.js';
@@ -1120,8 +1125,8 @@ test('attitude: follow step honors pitch and roll slew limits', () => {
     { pitchDeg: 10, rollDeg: 20 },
     0.1,
   );
-  assert.ok(Math.abs(pose.pitchDeg - 0.6) < 1e-9, 'pitch capped at 6 deg/s');
-  assert.ok(Math.abs(pose.rollDeg - 1.2) < 1e-9, 'roll capped at 12 deg/s');
+  assert.ok(Math.abs(pose.pitchDeg - 0.3) < 1e-9, 'pitch capped at 3 deg/s');
+  assert.ok(Math.abs(pose.rollDeg - 0.6) < 1e-9, 'roll capped at 6 deg/s');
 });
 
 test('model heading offset: near FSLTL 270, far/CSL 180, URL wins on fallback', () => {
@@ -1334,4 +1339,130 @@ test('extreme scenarios expose six waypoint routes and fixed probes', () => {
   assert.ok(rows.every((row) => row.emergency === 'general'));
   assert.ok(rows.every((row) => typeof row.phase === 'string'));
   assert.ok(rows.every((row) => typeof row.event === 'string'));
+});
+
+test('fleet model per-frame interpolation: t=0/0.5/1 and shortest-arc heading', () => {
+  const cloneVec = (v, out = { x: 0, y: 0, z: 0 }) => {
+    out.x = v.x;
+    out.y = v.y;
+    out.z = v.z;
+    return out;
+  };
+  const s = rollModelSample(
+    null,
+    1000,
+    80,
+    { x: 0, y: 0, z: 0 },
+    350,
+    0,
+    0,
+    cloneVec,
+  );
+  rollModelSample(s, 1000, 80, { x: 100, y: 200, z: 40 }, 10, 4, 8, cloneVec);
+  const p0 = evaluateModelSample(s, 1000);
+  const pMid = evaluateModelSample(s, 1040);
+  const p1 = evaluateModelSample(s, 1080);
+  assert.equal(p0.position.x, 0);
+  assert.equal(p0.courseDeg, 350);
+  assert.equal(pMid.position.x, 50);
+  assert.equal(pMid.position.y, 100);
+  assert.equal(pMid.courseDeg, 0);
+  assert.equal(pMid.pitchDeg, 2);
+  assert.equal(pMid.rollDeg, 4);
+  assert.equal(p1.position.x, 100);
+  assert.equal(p1.courseDeg, 10);
+});
+
+test('fleet model tick rollover: C0 continuous across 80ms tick boundary', () => {
+  const cloneVec = (v, out = { x: 0, y: 0, z: 0 }) => {
+    out.x = v.x;
+    out.y = v.y;
+    out.z = v.z;
+    return out;
+  };
+  const s = rollModelSample(
+    null,
+    1000,
+    80,
+    { x: 0, y: 0, z: 0 },
+    0,
+    0,
+    0,
+    cloneVec,
+  );
+  rollModelSample(s, 1000, 80, { x: 80, y: 0, z: 0 }, 10, 4, 8, cloneVec);
+  const before = evaluateModelSample(s, 1070);
+  rollModelSample(s, 1070, 80, { x: 200, y: 40, z: 0 }, 20, 6, 12, cloneVec);
+  const after = evaluateModelSample(s, 1070);
+  assert.ok(Math.abs(after.position.x - before.position.x) < 1e-9);
+  assert.ok(Math.abs(after.courseDeg - before.courseDeg) < 1e-9);
+  assert.ok(Math.abs(after.pitchDeg - before.pitchDeg) < 1e-9);
+  assert.ok(Math.abs(after.rollDeg - before.rollDeg) < 1e-9);
+});
+
+test('fleet model per-frame pass: skips tracked, hidden, unready, and avoids full-fleet scan', () => {
+  const cloneVec = (v, out = { x: 0, y: 0, z: 0 }) => {
+    out.x = v.x;
+    out.y = v.y;
+    out.z = v.z;
+    return out;
+  };
+  const s = rollModelSample(
+    null,
+    1000,
+    80,
+    { x: 1, y: 2, z: 3 },
+    90,
+    2,
+    5,
+    cloneVec,
+  );
+  const models = new Map([
+    ['tracked', { show: true, ready: true }],
+    ['hidden', { show: false, ready: true }],
+    ['loading', { show: true, ready: false }],
+    ['visible', { show: true, ready: true }],
+  ]);
+  const samples = new Map([
+    ['tracked', s],
+    ['hidden', s],
+    ['loading', s],
+    ['visible', s],
+  ]);
+  const touched = [];
+  const count = stepVisibleFleetModels(
+    samples,
+    models,
+    'tracked',
+    1040,
+    { x: 0, y: 0, z: 0 },
+    (id) => touched.push(id),
+  );
+  assert.deepEqual(touched, ['visible']);
+  assert.equal(count, 1);
+});
+
+test('attitude: fix boundary C0 continuity and 2.5-4s smooth roll transition', () => {
+  const history = [
+    { epochMs: 0, velocity: 200, verticalRate: 0, track: 0 },
+    { epochMs: 15000, velocity: 200, verticalRate: 0, track: 0 },
+    { epochMs: 30000, velocity: 200, verticalRate: 10, track: 30 },
+  ];
+  const meta = {
+    onGround: false,
+    klass: 'airliner',
+    velocity: 200,
+    verticalRate: 15,
+    turnRateDps: 0.2,
+  };
+  const atEnd = sampleHistoryAttitude(history, 30000, meta);
+  const justPast = sampleHistoryAttitude(history, 30001, meta);
+  assert.ok(Math.abs(justPast.pitchDeg - atEnd.pitchDeg) < 0.05);
+  assert.ok(Math.abs(justPast.rollDeg - atEnd.rollDeg) < 0.05);
+
+  let pose = { pitchDeg: 0, rollDeg: 0 };
+  const target = { pitchDeg: 8, rollDeg: 15 };
+  for (let i = 0; i < 180; i++) pose = stepAttitude(pose, target, 1 / 60);
+  assert.ok(Math.abs(pose.rollDeg - 15) < 0.01, 'linear ramp reaches 15° in 2.5 s');
+  assert.ok(Math.abs(pose.pitchDeg - 8) < 0.01, 'linear ramp reaches 8° in 2.67 s');
 });
