@@ -116,10 +116,10 @@ const COMPRESSIBLE = new Set([
   '.gltf',
 ]);
 
-function notFound(res) {
+function notFound(res, req = res.req) {
   if (res.headersSent) return res.end();
   res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-  res.end('Not found');
+  res.end(req?.method === 'HEAD' ? undefined : 'Not found');
 }
 
 function methodNotAllowed(req, res) {

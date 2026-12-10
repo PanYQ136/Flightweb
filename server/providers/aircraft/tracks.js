@@ -109,7 +109,7 @@ export function trackBackfillProxies({
   const cache = new Map();
   /** @type {Map<string, {at:number,body:string}>} */
   const lastGoodTracks = new Map();
-  /** @type {Map<string, { promise: Promise<Response>, waiters: Set<symbol>, upstreamAbort: AbortController, timeoutSignal: AbortSignal }>} */
+  /** @type {Map<string, { promise: Promise<{ ok: boolean, status: number, headers: Headers, tooLarge: boolean, text: string }>, waiters: Set<symbol>, upstreamAbort: AbortController, timeoutSignal: AbortSignal, reported: boolean }>} */
   const sharedFetches = new Map();
 
   /**
@@ -240,12 +240,21 @@ export function trackBackfillProxies({
     if (!b) return a;
     if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b]);
     const controller = new AbortController();
-    const forward = (src) => () => controller.abort(src.reason);
-    if (a.aborted) controller.abort(a.reason);
-    else if (b.aborted) controller.abort(b.reason);
-    else {
-      a.addEventListener('abort', forward(a), { once: true });
-      b.addEventListener('abort', forward(b), { once: true });
+    if (a.aborted) {
+      controller.abort(a.reason);
+    } else if (b.aborted) {
+      controller.abort(b.reason);
+    } else {
+      const onA = () => {
+        b.removeEventListener('abort', onB);
+        controller.abort(a.reason);
+      };
+      const onB = () => {
+        a.removeEventListener('abort', onA);
+        controller.abort(b.reason);
+      };
+      a.addEventListener('abort', onA, { once: true });
+      b.addEventListener('abort', onB, { once: true });
     }
     return controller.signal;
   }
@@ -298,7 +307,6 @@ export function trackBackfillProxies({
     icao24,
     upstreamUrl,
     headers = {},
-    budgetSignal,
     clientSignal,
     deadlineSignal = null,
   ) {
@@ -328,6 +336,13 @@ export function trackBackfillProxies({
     const started = Date.now();
     let upstream;
     let entry = sharedFetches.get(key);
+    if (
+      entry &&
+      (entry.upstreamAbort.signal.aborted || entry.timeoutSignal.aborted)
+    ) {
+      sharedFetches.delete(key);
+      entry = null;
+    }
     if (!entry) {
       const upstreamAbort = new AbortController();
       // P1-5：与 token 往返共享同一个绝对截止时间；deadlineSignal 在 token
@@ -335,13 +350,35 @@ export function trackBackfillProxies({
       const timeoutSignal = deadlineSignal ?? AbortSignal.timeout(trackTimeoutMs);
       const sharedSignal = combineSignals(timeoutSignal, upstreamAbort.signal);
       const waiters = new Set();
-      const promise = fetchImpl(upstreamUrl, {
-        headers,
-        signal: sharedSignal,
-      }).finally(() => {
-        if (sharedFetches.get(key) === entry) sharedFetches.delete(key);
+      const entryRef = {
+        promise: null,
+        waiters,
+        upstreamAbort,
+        timeoutSignal,
+        reported: false,
+      };
+      entryRef.promise = (async () => {
+        const response = await fetchImpl(upstreamUrl, {
+          headers,
+          signal: sharedSignal,
+        });
+        const { tooLarge, text } = await readCappedResponseText(
+          response,
+          RESPONSE_CAP_BYTES,
+          sharedSignal,
+        );
+        return {
+          ok: Boolean(response.ok),
+          status: response.status,
+          headers: response.headers,
+          tooLarge: Boolean(tooLarge),
+          text,
+        };
+      })().finally(() => {
+        if (sharedFetches.get(key) === entryRef) sharedFetches.delete(key);
       });
-      entry = { promise, waiters, upstreamAbort, timeoutSignal };
+      entryRef.promise.catch(() => {});
+      entry = entryRef;
       sharedFetches.set(key, entry);
     }
     const waiterToken = Symbol('track-waiter');
@@ -349,6 +386,7 @@ export function trackBackfillProxies({
     const onClientAbort = () => {
       entry.waiters.delete(waiterToken);
       if (entry.waiters.size === 0) {
+        if (sharedFetches.get(key) === entry) sharedFetches.delete(key);
         entry.upstreamAbort.abort(
           clientSignal?.reason ??
             new DOMException('Client disconnected', 'AbortError'),
@@ -362,12 +400,17 @@ export function trackBackfillProxies({
       upstream = await raceWithAbort(entry.promise, clientSignal);
     } catch (error) {
       if (clientSignal?.aborted) return;
-      reportSourceResult('track', 'opensky', {
-        ok: false,
-        error:
-          error?.name === 'TimeoutError' ? 'timeout' : error?.message || error,
-        ms: Date.now() - started,
-      });
+      if (!entry.reported) {
+        entry.reported = true;
+        reportSourceResult('track', 'opensky', {
+          ok: false,
+          error:
+            error?.name === 'TimeoutError'
+              ? 'timeout'
+              : error?.message || error,
+          ms: Date.now() - started,
+        });
+      }
       if (await serveTrackFallback(res, icao24, 'network_error', key)) return;
       sendJson(
         res,
@@ -384,39 +427,18 @@ export function trackBackfillProxies({
     if (upstream.status === 429) {
       cooldownUntil = Date.now() + upstreamCooldownMs(upstream);
     }
-    let tooLarge;
-    let text;
-    try {
-      ({ tooLarge, text } = await readCappedResponseText(
-        upstream,
-        RESPONSE_CAP_BYTES,
-        combineSignals(entry.timeoutSignal, clientSignal) ?? budgetSignal,
-      ));
-    } catch (error) {
-      if (clientSignal?.aborted) return;
-      reportSourceResult('track', 'opensky', {
-        ok: false,
-        error:
-          error?.name === 'TimeoutError' ? 'timeout' : error?.message || error,
-        ms: Date.now() - started,
-      });
-      if (await serveTrackFallback(res, icao24, 'network_error', key)) return;
-      sendJson(
-        res,
-        502,
-        JSON.stringify({ error: 'OpenSky track fetch failed' }),
-      );
-      return;
-    }
-    if (clientSignal?.aborted) return;
+    const { tooLarge, text } = upstream;
     const elapsed = Date.now() - started;
 
     if (tooLarge) {
-      reportSourceResult('track', 'opensky', {
-        ok: false,
-        error: 'response too large',
-        ms: elapsed,
-      });
+      if (!entry.reported) {
+        entry.reported = true;
+        reportSourceResult('track', 'opensky', {
+          ok: false,
+          error: 'response too large',
+          ms: elapsed,
+        });
+      }
       if (await serveTrackFallback(res, icao24, 'response_too_large', key))
         return;
       sendJson(
@@ -435,13 +457,16 @@ export function trackBackfillProxies({
         (upstream.status >= 400 &&
           upstream.status < 500 &&
           upstream.status !== 429);
-      reportSourceResult('track', 'opensky', {
-        ok: reachable,
-        error: reachable ? null : `HTTP ${upstream.status}`,
-        ms: elapsed,
-        cooldownMs:
-          upstream.status === 429 ? upstreamCooldownMs(upstream) : undefined,
-      });
+      if (!entry.reported) {
+        entry.reported = true;
+        reportSourceResult('track', 'opensky', {
+          ok: reachable,
+          error: reachable ? null : `HTTP ${upstream.status}`,
+          ms: elapsed,
+          cooldownMs:
+            upstream.status === 429 ? upstreamCooldownMs(upstream) : undefined,
+        });
+      }
       if (await serveTrackFallback(res, icao24, `http_${upstream.status}`, key))
         return;
       sendJson(
@@ -475,20 +500,26 @@ export function trackBackfillProxies({
       // OpenSky answered successfully but has not accumulated a usable track
       // yet (or reports an empty current flight). Prefer a remembered body or
       // the local archive rather than forcing the client to restart its trail.
-      reportSourceResult('track', 'opensky', { ok: true, ms: elapsed });
+      if (!entry.reported) {
+        entry.reported = true;
+        reportSourceResult('track', 'opensky', { ok: true, ms: elapsed });
+      }
       if (await serveTrackFallback(res, icao24, 'empty_path', key)) return;
       sendJson(res, 200, text, { 'X-Track-Source': 'opensky' });
       return;
     }
 
-    reportSourceResult('track', 'opensky', { ok: true, ms: elapsed });
-    rememberLastGood(icao24, text);
-    cachePut(key, {
-      at: Date.now(),
-      status: 200,
-      body: text,
-      source: 'opensky',
-    });
+    if (!entry.reported) {
+      entry.reported = true;
+      reportSourceResult('track', 'opensky', { ok: true, ms: elapsed });
+      rememberLastGood(icao24, text);
+      cachePut(key, {
+        at: Date.now(),
+        status: 200,
+        body: text,
+        source: 'opensky',
+      });
+    }
     sendJson(res, 200, text, { 'X-Track-Source': 'opensky' });
   }
 
@@ -554,7 +585,6 @@ export function trackBackfillProxies({
             icao24,
             `https://opensky-network.org/api/tracks/all?icao24=${icao24}&time=0`,
             token ? { Authorization: `Bearer ${token}` } : {},
-            budget,
             disconnect.signal,
             deadline,
           );

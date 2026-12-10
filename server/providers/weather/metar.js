@@ -156,7 +156,11 @@ export function metarProxy(options = {}) {
           'x-content-type-options': 'nosniff',
           'retry-after': '10',
         });
-        res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
+        res.end(
+          req.method === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'Rate limit exceeded' }),
+        );
         return;
       }
       req.resume?.();
@@ -179,7 +183,7 @@ export function metarProxy(options = {}) {
         'cache-control': 'no-store',
         'x-content-type-options': 'nosniff',
       });
-      res.end(body);
+      res.end(req.method === 'HEAD' ? undefined : body);
     });
   }
 

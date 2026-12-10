@@ -125,7 +125,11 @@ export function tafProxy(options = {}) {
           'x-content-type-options': 'nosniff',
           'retry-after': '10',
         });
-        res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
+        res.end(
+          req.method === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'Rate limit exceeded' }),
+        );
         return;
       }
       req.resume?.();
@@ -144,11 +148,13 @@ export function tafProxy(options = {}) {
         'x-content-type-options': 'nosniff',
       });
       res.end(
-        JSON.stringify({
-          ...result,
-          valid: validIcao(icao),
-          generatedAt: new Date().toISOString(),
-        }),
+        req.method === 'HEAD'
+          ? undefined
+          : JSON.stringify({
+              ...result,
+              valid: validIcao(icao),
+              generatedAt: new Date().toISOString(),
+            }),
       );
     });
   }

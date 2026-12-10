@@ -1,0 +1,283 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { trackBackfillProxies } from '../server/providers/aircraft/tracks.js';
+import { adsbFiProxy } from '../server/providers/aircraft/adsbfi.js';
+import { trackHistoryProxy } from '../server/providers/aircraft/history.js';
+import { metarProxy } from '../server/providers/weather/metar.js';
+import { tafProxy } from '../server/providers/weather/taf.js';
+import { openMeteoProxy } from '../server/providers/weather/openMeteo.js';
+import { currentWeatherProxy } from '../server/providers/weather/currentWeather.js';
+import { terrainHeightsProxy } from '../server/providers/terrain.js';
+import {
+  admitSameSite,
+  admitSameSiteKeyless,
+} from '../server/providers/common/same-site.js';
+import {
+  sourceHealthSnapshot,
+  resetSourceHealth,
+} from '../server/providers/common/source-chain.js';
+
+function makeMockRes() {
+  const res = new EventEmitter();
+  res.statusCode = 0;
+  res.headers = {};
+  res.writableEnded = false;
+  res.body = null;
+  res.setHeader = (k, v) => {
+    res.headers[k.toLowerCase()] = v;
+  };
+  res.writeHead = (status, headers = {}) => {
+    res.statusCode = status;
+    for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
+  };
+  res.end = (chunk) => {
+    res.body = chunk ?? null;
+    res.writableEnded = true;
+  };
+  return res;
+}
+
+function makeFakeServer() {
+  const routes = new Map();
+  return {
+    middlewares: {
+      use(path, handler) {
+        routes.set(path, handler);
+      },
+    },
+    get(path) {
+      return routes.get(path);
+    },
+  };
+}
+
+test('1. tracks.js coalesces body read so concurrent waiters do not throw ReadableStream is locked', async () => {
+  resetSourceHealth();
+  let readerCalls = 0;
+  let resolveFetch;
+  const payload = JSON.stringify({
+    icao24: 'aa1122',
+    path: [
+      [1000, 1.0, 103.0, 1000, 90, 0],
+      [1060, 1.1, 103.1, 1100, 90, 0],
+    ],
+  });
+  const encoded = new globalThis.TextEncoder().encode(payload);
+  const server = makeFakeServer();
+  const plugin = trackBackfillProxies({
+    tokenProvider: async () => 'tok',
+    fetchImpl: () =>
+      new Promise((resolve) => {
+        resolveFetch = resolve;
+      }),
+  });
+  plugin.configureServer(server);
+  const handler = server.get('/api/flights/track');
+
+  const reqA = {
+    method: 'GET',
+    url: '/api/flights/track?icao24=aa1122',
+    headers: { host: 'localhost:4325' },
+  };
+  const resA = makeMockRes();
+  const reqB = {
+    method: 'GET',
+    url: '/api/flights/track?icao24=aa1122',
+    headers: { host: 'localhost:4325' },
+  };
+  const resB = makeMockRes();
+
+  const pA = handler(reqA, resA);
+  const pB = handler(reqB, resB);
+  await new Promise((r) => setTimeout(r, 15));
+
+  resolveFetch({
+    ok: true,
+    status: 200,
+    headers: new globalThis.Headers({}),
+    body: {
+      getReader() {
+        readerCalls += 1;
+        if (readerCalls > 1) {
+          throw new TypeError('ReadableStream is locked');
+        }
+        let done = false;
+        return {
+          async read() {
+            if (done) return { done: true, value: undefined };
+            done = true;
+            return { done: false, value: encoded };
+          },
+          releaseLock() {},
+          async cancel() {},
+        };
+      },
+    },
+  });
+
+  await Promise.all([pA, pB]);
+  assert.equal(readerCalls, 1);
+  assert.equal(resA.statusCode, 200);
+  assert.equal(resB.statusCode, 200);
+  assert.equal(resA.body, payload);
+  assert.equal(resB.body, payload);
+  const health = sourceHealthSnapshot().find(
+    (entry) => entry.capability === 'track' && entry.source === 'opensky',
+  );
+  assert.equal(health?.ok, true);
+});
+
+test('2. tracks.js evicts aborted sharedFetches entry immediately so new request does not reuse it', async () => {
+  let fetchCalls = 0;
+  let secondResolve;
+  const server = makeFakeServer();
+  const plugin = trackBackfillProxies({
+    tokenProvider: async () => 'tok',
+    fetchImpl: () => {
+      fetchCalls += 1;
+      if (fetchCalls === 1) {
+        return new Promise(() => {});
+      }
+      return new Promise((resolve) => {
+        secondResolve = resolve;
+      });
+    },
+  });
+  plugin.configureServer(server);
+  const handler = server.get('/api/flights/track');
+
+  const reqA = {
+    method: 'GET',
+    url: '/api/flights/track?icao24=bb3344',
+    headers: { host: 'localhost:4325' },
+  };
+  const resA = makeMockRes();
+  const pA = handler(reqA, resA);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(fetchCalls, 1);
+
+  resA.emit('close');
+  await pA;
+
+  const reqC = {
+    method: 'GET',
+    url: '/api/flights/track?icao24=bb3344',
+    headers: { host: 'localhost:4325' },
+  };
+  const resC = makeMockRes();
+  const pC = handler(reqC, resC);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(fetchCalls, 2);
+
+  const payload = JSON.stringify({
+    icao24: 'bb3344',
+    path: [
+      [1000, 1.0, 103.0, 1000, 90, 0],
+      [1060, 1.1, 103.1, 1100, 90, 0],
+    ],
+  });
+  secondResolve(new globalThis.Response(payload, { status: 200 }));
+  await pC;
+  assert.equal(resC.statusCode, 200);
+  assert.equal(resC.body, payload);
+});
+
+test('3. HEAD requests omit response bodies on previously missed routes', async () => {
+  const server = makeFakeServer();
+  const fi = adsbFiProxy({
+    fetchImpl: async () => {
+      throw new Error('upstream down');
+    },
+  });
+  fi.configureServer(server);
+  trackHistoryProxy().configureServer(server);
+  metarProxy().configureServer(server);
+  tafProxy().configureServer(server);
+  openMeteoProxy().configureServer(server);
+  currentWeatherProxy().configureServer(server);
+  terrainHeightsProxy().configureServer(server);
+
+  const fiHexRes = makeMockRes();
+  fiHexRes.requestMethod = 'HEAD';
+  await fi.metaHandler(
+    {
+      method: 'HEAD',
+      url: '/?hex=abc123',
+      headers: { host: 'localhost:4325' },
+    },
+    fiHexRes,
+  );
+  assert.equal(fiHexRes.statusCode, 502);
+  assert.equal(fiHexRes.body, null);
+
+  const histRes = makeMockRes();
+  await server.get('/api/flights/track/local')(
+    { method: 'HEAD', url: '/?icao24=bad', headers: { host: 'localhost:4325' } },
+    histRes,
+  );
+  assert.equal(histRes.statusCode, 400);
+  assert.equal(histRes.body, null);
+
+  for (const [path, url] of [
+    ['/api/metar', '/?icao=BAD'],
+    ['/api/taf', '/?icao=BAD'],
+    ['/api/open-meteo', '/?lat=bad&lon=bad'],
+    ['/api/weather-current', '/?lat=bad&lon=bad'],
+  ]) {
+    const res = makeMockRes();
+    await server.get(path)(
+      { method: 'HEAD', url, headers: { host: 'localhost:4325' } },
+      res,
+    );
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body, null);
+  }
+
+  const terrainRes = makeMockRes();
+  await server.get('/api/terrain/heights')(
+    { method: 'HEAD', url: '/?points=bad', headers: { host: 'localhost:4325' } },
+    terrainRes,
+  );
+  assert.equal(terrainRes.statusCode, 400);
+  assert.equal(terrainRes.body, null);
+
+  const gateReq = {
+    method: 'HEAD',
+    headers: { host: 'localhost:4325', origin: 'https://evil.example' },
+  };
+  const gateRes1 = makeMockRes();
+  assert.equal(admitSameSite(gateReq, gateRes1), true);
+  assert.equal(gateRes1.statusCode, 403);
+  assert.equal(gateRes1.body, null);
+
+  const gateRes2 = makeMockRes();
+  assert.equal(admitSameSiteKeyless(gateReq, gateRes2), true);
+  assert.equal(gateRes2.statusCode, 403);
+  assert.equal(gateRes2.body, null);
+});
+
+test('4. tracks.js combineSignals fallback cleans up sibling listener without AbortSignal.any', async () => {
+  const origAny = AbortSignal.any;
+  AbortSignal.any = undefined;
+  try {
+    const server = makeFakeServer();
+    const plugin = trackBackfillProxies({
+      tokenProvider: async () => 'tok',
+      fetchImpl: async () => new globalThis.Response('{"path":[]}', { status: 200 }),
+    });
+    plugin.configureServer(server);
+    const res = makeMockRes();
+    await server.get('/api/flights/track')(
+      {
+        method: 'GET',
+        url: '/api/flights/track?icao24=cc5566',
+        headers: { host: 'localhost:4325' },
+      },
+      res,
+    );
+    assert.equal(res.statusCode, 200);
+  } finally {
+    AbortSignal.any = origAny;
+  }
+});

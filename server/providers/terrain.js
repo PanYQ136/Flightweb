@@ -444,7 +444,9 @@ export function terrainHeightsProxy(options = {}) {
       const send = (status, bodyObj) => {
         if (res.headersSent) return;
         res.writeHead(status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(bodyObj));
+        res.end(
+          req.method === 'HEAD' ? undefined : JSON.stringify(bodyObj),
+        );
       };
       try {
         // Key on the network, not the address: an IPv6 client keeps its /64 and
@@ -455,7 +457,11 @@ export function terrainHeightsProxy(options = {}) {
             'Content-Type': 'application/json',
             'Retry-After': '10',
           });
-          res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
+          res.end(
+            req.method === 'HEAD'
+              ? undefined
+              : JSON.stringify({ error: 'Rate limit exceeded' }),
+          );
           return;
         }
         const parsedUrl = new URL(req.url || '', 'http://internal');

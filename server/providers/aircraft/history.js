@@ -153,7 +153,11 @@ export function trackHistoryProxy(options = {}) {
         res.writeHead(400, {
           'content-type': 'application/json; charset=utf-8',
         });
-        res.end(JSON.stringify({ error: 'icao24 必须是 6 位十六进制' }));
+        res.end(
+          req.method === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'icao24 必须是 6 位十六进制' }),
+        );
         return;
       }
       const hours = Math.min(
@@ -195,7 +199,11 @@ export function trackHistoryProxy(options = {}) {
           'cache-control': 'no-store',
           'retry-after': '10',
         });
-        res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
+        res.end(
+          req.method === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'Rate limit exceeded' }),
+        );
         return;
       }
       // 并发信号量：同时最多 maxConcurrent 个 python3 子进程，超出即 429。
@@ -206,7 +214,9 @@ export function trackHistoryProxy(options = {}) {
           'retry-after': '2',
         });
         res.end(
-          JSON.stringify({ error: 'Too many concurrent history queries' }),
+          req.method === 'HEAD'
+            ? undefined
+            : JSON.stringify({ error: 'Too many concurrent history queries' }),
         );
         return;
       }

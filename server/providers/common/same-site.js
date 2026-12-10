@@ -24,7 +24,11 @@ export function admitSameSite(req, res) {
   res.statusCode = verdict.status;
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify({ error: verdict.error }));
+  res.end(
+    req.method === 'HEAD'
+      ? undefined
+      : JSON.stringify({ error: verdict.error }),
+  );
   return true;
 }
 
@@ -83,6 +87,10 @@ export function admitSameSiteKeyless(req, res) {
   res.statusCode = verdict.status;
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify({ error: verdict.error }));
+  res.end(
+    req.method === 'HEAD'
+      ? undefined
+      : JSON.stringify({ error: verdict.error }),
+  );
   return true;
 }

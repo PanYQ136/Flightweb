@@ -321,7 +321,11 @@ export function adsbFiProxy() {
     } catch (e) {
       console.error('[adsb.fi hex]', e.message);
       res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'adsb.fi hex proxy error' }));
+      res.end(
+        res.requestMethod === 'HEAD'
+          ? undefined
+          : JSON.stringify({ error: 'adsb.fi hex proxy error' }),
+      );
     }
   };
   const install = (server) => {
