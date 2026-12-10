@@ -602,7 +602,15 @@ export function createRendering({
    * `beforeShow` runs only on the committing path — the per-tick model treatment
    * belongs to a model that is about to draw, not to one still waiting. */
 
-  function _driveFleetModelHandoff(icao24, model, bb, pos, course, beforeShow) {
+  function _driveFleetModelHandoff(
+    icao24,
+    model,
+    bb,
+    pos,
+    course,
+    nowMs,
+    beforeShow,
+  ) {
     if (!model) {
       _visibleModelSamples.delete(icao24);
       bb.show = true;
@@ -623,7 +631,7 @@ export function createRendering({
     // `ready` during scene update after this tick, and a first rendered frame on a
     // stale load-start matrix is the one-frame jump this ordering prevents.
     const attitude = _attitudeFor(icao24);
-    const sampleNowMs = focusNowMs(Date.now());
+    const sampleNowMs = nowMs;
     const sample = rollModelSample(
       _modelSamples.get(icao24),
       sampleNowMs,
@@ -1241,9 +1249,13 @@ export function createRendering({
     // At <60 fps the real tick gap can exceed 80 ms. Feeding the observed gap
     // into the interpolation window keeps t just short of 1 at the next tick
     // instead of clamping at 1 for the last few frames (the slow/fast sawtooth).
+    const emaAlpha = rawTickDtMs > _emaTickDtMs ? 0.6 : 0.2;
     _emaTickDtMs = Math.min(
-      160,
-      Math.max(FLEET_DR_INTERVAL_MS, _emaTickDtMs * 0.7 + rawTickDtMs * 0.3),
+      200,
+      Math.max(
+        FLEET_DR_INTERVAL_MS,
+        _emaTickDtMs * (1 - emaAlpha) + rawTickDtMs * emaAlpha,
+      ),
     );
     const tickDtSec = flightState._lastFleetTickMs
       ? Math.min(
@@ -1397,6 +1409,16 @@ export function createRendering({
     // its individual billboard. Cluster membership still gates the pass below.
     _rebuildFleetClusters(nowMs, scene, camera, occluder, renderTime);
 
+    // BillboardCollection.position writes upload the whole vertex buffer. At
+    // global zoom one pixel spans kilometres, so sub-kilometre motion is
+    // invisible while still forcing that upload every tick. Keep the historical
+    // 1 m gate near the ground and scale it with camera height above 10 km.
+    const cameraHeightM = camera.positionCartographic?.height || 0;
+    const minMoveSq =
+      cameraHeightM > 10000
+        ? Math.min(1e6, (cameraHeightM * 1e-4) ** 2)
+        : 1.0;
+
     for (const [icao24, bb] of flightState.fleetView.billboards) {
       if (icao24 === flightState.tracking.icao) continue; // tracked entity owns its own motion
 
@@ -1412,6 +1434,23 @@ export function createRendering({
       }
 
       const info = flightState.store.records.data.get(icao24);
+
+      // A hidden, already-backside contact has no visible billboard to move and
+      // no model to feed. Refresh its cull point roughly once a second (staggered
+      // by ICAO) so a camera swing still brings it back promptly; otherwise skip
+      // the dead-reckon + vertex-buffer write for the whole back hemisphere.
+      // Loaded/loading models are deliberately exempt so their handoff never
+      // waits on this cache.
+      const prevCullPt =
+        flightState.fleetView.cullPositions.get(icao24) || bb.position;
+      if (
+        !bb.show &&
+        !flightState.fleetView.models.has(icao24) &&
+        !occluder.isPointVisible(prevCullPt) &&
+        ((nowMs >> 7) & 7) !== (icao24.charCodeAt(0) & 7)
+      ) {
+        continue;
+      }
 
       const dr = parts.motion._deadReckon(
         icao24,
@@ -1433,7 +1472,7 @@ export function createRendering({
       // collection's vertex buffer, so skip sub-meter moves.
       if (
         display &&
-        Cesium.Cartesian3.distanceSquared(display, bb.position) > 1.0
+        Cesium.Cartesian3.distanceSquared(display, bb.position) > minMoveSq
       ) {
         bb.position = display;
       }
@@ -1585,6 +1624,7 @@ export function createRendering({
           bb,
           dr,
           course,
+          nowMs,
           () => {
             applyAircraftModelTreatment({
               model,

@@ -1440,6 +1440,7 @@ test('fleet model per-frame pass: skips tracked, hidden, unready, and avoids ful
   );
   assert.deepEqual(touched, ['visible']);
   assert.equal(count, 1);
+  assert.equal(samples.size, 1, 'lazy prune leaves only the live visible sample');
 });
 
 test('attitude: fix boundary C0 continuity and 2.5-4s smooth roll transition', () => {
@@ -1465,4 +1466,15 @@ test('attitude: fix boundary C0 continuity and 2.5-4s smooth roll transition', (
   for (let i = 0; i < 180; i++) pose = stepAttitude(pose, target, 1 / 60);
   assert.ok(Math.abs(pose.rollDeg - 15) < 0.01, 'linear ramp reaches 15° in 2.5 s');
   assert.ok(Math.abs(pose.pitchDeg - 8) < 0.01, 'linear ramp reaches 8° in 2.67 s');
+});
+
+test('attitude: linear ramp follows a slow moving target without tail lag', () => {
+  let pose = { pitchDeg: 0, rollDeg: 0 };
+  for (let i = 1; i <= 600; i++) {
+    // 1.2°/s roll and 0.6°/s pitch: both targets move slower than the 6/3°/s caps.
+    const target = { pitchDeg: i * 0.01, rollDeg: i * 0.02 };
+    pose = stepAttitude(pose, target, 1 / 60);
+    assert.ok(Math.abs(pose.rollDeg - target.rollDeg) < 1e-9);
+    assert.ok(Math.abs(pose.pitchDeg - target.pitchDeg) < 1e-9);
+  }
 });
