@@ -65,5 +65,7 @@ export const OPEN_METEO_TIMEOUT_MS = 8_000;
 export const QWEATHER_TIMEOUT_MS = 6_000;
 /** Seniverse current-weather fallback budget (free account, city/coordinates). */
 export const SENIVERSE_TIMEOUT_MS = 5_000;
+/** WeatherCN (华风爱科) current-weather fallback budget; location lookup + observation share one signal. */
+export const WEATHERCN_TIMEOUT_MS = 6_000;
 /** NASA GIBS / 天地图 tile fetch budget (both imagery proxies). */
 export const IMAGERY_TILE_TIMEOUT_MS = 15_000;

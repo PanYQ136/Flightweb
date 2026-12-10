@@ -28,7 +28,9 @@ import {
   validQWeatherHost,
   projectQWeather,
   projectSeniverse,
+  projectWeatherCN,
   createQWeather,
+  createWeatherCN,
   createSeniverse,
   createCurrentWeather,
 } from '../server/providers/weather/currentWeather.js';
@@ -200,11 +202,16 @@ test('R13 Open-Meteo：坐标校验、真实投影、缓存与降级', async () 
 
 test('R13 和风/心知天气投影与国内优先链', async () => {
   assert.equal(validQWeatherHost('mk5u9ym9a8.re.qweatherapi.com'), true);
-  assert.equal(validQWeatherHost('https://mk5u9ym9a8.re.qweatherapi.com'), true);
+  assert.equal(
+    validQWeatherHost('https://mk5u9ym9a8.re.qweatherapi.com'),
+    true,
+  );
   assert.equal(validQWeatherHost('evil.example.com'), false);
 
   const qraw = {
-    metadata: { attributions: ['https://developer.qweather.com/attribution.html'] },
+    metadata: {
+      attributions: ['https://developer.qweather.com/attribution.html'],
+    },
     validTime: '2026-11-28T07:30Z',
     condition: { text: '晴', code: '100' },
     temperature: { value: 14.06, unit: '°C' },
@@ -234,7 +241,10 @@ test('R13 和风/心知天气投影与国内优先链', async () => {
   });
   const qa = await q.get(31.14, 121.8);
   assert.equal(qa.weather.source, '和风天气');
-  assert.match(qUrl, /^https:\/\/abc\.re\.qweatherapi\.com\/weather\/v1\/current\/31\.1400\/121\.8000$/);
+  assert.match(
+    qUrl,
+    /^https:\/\/abc\.re\.qweatherapi\.com\/weather\/v1\/current\/31\.1400\/121\.8000$/,
+  );
   assert.equal(qHeader, 'test-key');
   await q.get(31.15, 121.81);
   assert.equal(qCalls, 1, '0.1° 量化缓存命中');
@@ -296,4 +306,62 @@ test('R13 和风/心知天气投影与国内优先链', async () => {
   assert.equal(dr.weather, null);
   assert.equal(dr.unavailable, true);
   assert.equal((await dead.get('../../etc', 0)).valid, false);
+});
+
+test('R13b 华风爱科天气投影、位置键缓存与国内链降级', async () => {
+  const raw = {
+    LocalObservationDateTime: '2026-12-10T23:40:28+08:00',
+    WeatherText: '多云',
+    Temperature: { Metric: { Value: 15.0, Unit: 'C' } },
+    Precip1hr: { Metric: { Value: 0.0, Unit: 'mm' } },
+    Wind: {
+      Direction: { Degrees: 45 },
+      Speed: { Metric: { Value: 19.4, Unit: 'km/h' } },
+    },
+    Link: 'https://m.weathercn.com/zh/cn/gulou-district/2332499/current-weather/2332499',
+  };
+  const p = projectWeatherCN(raw, 26.0745, 119.2965);
+  assert.equal(p.condition, '多云');
+  assert.equal(p.tempC, 15);
+  assert.equal(p.windSpeedKmh, 19.4);
+  assert.equal(p.windDirectionDeg, 45);
+  assert.equal(p.precipitationMm, 0);
+  assert.equal(p.source, '华风爱科');
+  assert.equal(p.observedAt, raw.LocalObservationDateTime);
+  assert.equal(projectWeatherCN([raw], 26, 119)?.condition, '多云');
+  assert.equal(projectWeatherCN({}, 26, 119), null);
+
+  const urls = [];
+  const provider = createWeatherCN({
+    key: 'test-key',
+    fetchImpl: async (url) => {
+      urls.push(url);
+      if (url.includes('/locations/'))
+        return { ok: true, json: async () => ({ Key: '2332499' }) };
+      return { ok: true, json: async () => raw };
+    },
+  });
+  const a = await provider.get(26.0745, 119.2965);
+  assert.equal(a.weather.source, '华风爱科');
+  assert.match(urls[0], /geoposition\/search\?q=26\.0745,119\.2965/);
+  assert.match(urls[0], /apikey=test-key/);
+  assert.match(urls[1], /currentconditions\/v1\/2332499\.json/);
+  await provider.get(26.0801, 119.3001);
+  assert.equal(urls.length, 2, '0.1°量化缓存命中，不再打上游');
+
+  const chain = createCurrentWeather({
+    qweather: { host: '', key: '' },
+    weathercn: { key: 'test-key' },
+    seniverse: { key: '' },
+    openMeteo: { get: async () => ({ weather: null }) },
+    fetchImpl: async (url) => {
+      urls.push(url);
+      if (url.includes('/locations/'))
+        return { ok: true, json: async () => ({ Key: '2332499' }) };
+      return { ok: true, json: async () => raw };
+    },
+  });
+  const c = await chain.get(26.0745, 119.2965);
+  assert.equal(c.weather.source, '华风爱科', 'QWeather 未配置时降级到华风爱科');
+  assert.equal(c.provider, '华风爱科');
 });
