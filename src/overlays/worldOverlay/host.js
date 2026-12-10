@@ -39,15 +39,27 @@ export function ensureOverlayDom() {
     state._canvas.id = CANVAS_ID;
     state._root.appendChild(state._canvas);
   }
+  // 2026-12-11：新建 canvas 的默认 backing store 是 300×150。若宿主尚无
+  // overlay 工作，这块未初始化的表面在 Chromium/Windows 上会先以不透明
+  // 黑色合成到 WebGL 之上（左上角黑块，正好 300×150 CSS px）。先钉成
+  // 0×0，等 drawWorldOverlay 第一次真正有绘制任务时再由 ensureCanvasSize
+  // 扩到视口并 clear；这样休眠宿主不会留下任何可见像素。
+  if (!state._canvas.style.width && !state._canvas.style.height) {
+    state._canvas.width = 0;
+    state._canvas.height = 0;
+    state._canvas.style.width = '0px';
+    state._canvas.style.height = '0px';
+  }
   state._root.setAttribute('aria-hidden', 'true');
   state._canvas.setAttribute('aria-hidden', 'true');
   // Each host owns its action list; a click from an earlier host's list is
   // ignored.
   if (!state._actions)
     presentActions({ owner: {}, items: [], status: '', announced: 0 });
+  // 不启用 desynchronized：低延迟 2D 表面在首帧 clear 前可能把未初始化
+  // 缓冲直接合成成黑块，且本层的标签绘制不需要亚帧延迟。
   state._ctx = state._canvas.getContext('2d', {
     alpha: true,
-    desynchronized: true,
   });
 }
 

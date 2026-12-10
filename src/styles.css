@@ -85,6 +85,15 @@ body {
   pointer-events: none;
 }
 
+/* 2026-12-11：overlay 画布在 JS 产生第一帧前保持 0×0，避免 canvas 默认
+   300×150 的未初始化表面在 Chromium/Windows 上被合成成黑块。首次真正
+   绘制时由 sizeCanvasSurface() 写入内联宽高覆盖此规则。 */
+#world-overlay-canvas {
+  width: 0;
+  height: 0;
+  background: transparent;
+}
+
 /* 跟随 + 三维模型时页面滚动条每帧翻转的根因修复。
    实测：412 帧里滚动条状态翻转 411 次，视口在 1600x900 与 1585x885 之间跳。
    #world-overlay-root 此前在 CSS 里一条规则都没有，是普通流里的裸 div，内部
@@ -129,10 +138,8 @@ canvas {
   border-radius: var(--hud-radius-lg);
   background: var(--hud-surface-translucent);
   box-shadow: var(--hud-shadow);
-  /* 2026-12-11：HUD 面板不再使用 backdrop-filter。
-     Chromium 在 Cesium WebGL 画布上重建合成层时可能取不到背景纹理，把整块面板
-     绘成纯黑（窗口遮挡、截屏、高 DPI 缩放时可见）；该底色已 92% 不透明，去掉
-     blur 的视觉差异很小，换取稳定的合成结果。 */
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   /* 折叠/展开：只动宽度与内边距，高度交给 .status-fold 的网格行。
      350ms + easeOutBack（--ease-overshoot）＝轻微回弹的果冻感。 */
   transition:
@@ -705,6 +712,7 @@ canvas {
   border: 1px solid var(--gev-border, rgba(255, 255, 255, 0.18));
   border-radius: 10px;
   background: var(--gev-panel, rgba(16, 20, 26, 0.92));
+  backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1749,6 +1757,8 @@ canvas {
   border-radius: var(--hud-radius-md);
   background: var(--hud-surface-translucent);
   box-shadow: var(--hud-shadow);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 #map-controls .mc-btn {
   height: 30px;
@@ -1895,6 +1905,7 @@ body.panels-hidden #view3d-badge {
   box-shadow:
     0 14px 36px rgba(0, 0, 0, 0.46),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(16px);
 }
 #command-dock .dock-tabs {
   display: flex;
@@ -2208,6 +2219,8 @@ body.panels-hidden #view3d-badge {
   border-radius: var(--hud-radius-md);
   background: var(--hud-surface-translucent);
   box-shadow: 0 10px 28px rgb(0 0 0 / 32%);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 #map-tools .mt-btn {
   width: 30px;
