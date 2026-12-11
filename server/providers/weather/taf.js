@@ -9,6 +9,7 @@
  */
 import { readResponseJsonCapped } from '../common/http.js';
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
+import { admitReadMethod } from '../common/method.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { METAR_TIMEOUT_MS } from '../common/timeouts.js';
 import { validIcao } from './metar.js';
@@ -117,6 +118,7 @@ export function tafProxy(options = {}) {
 
   function install(server) {
     server.middlewares.use('/api/taf', async (req, res) => {
+      if (admitReadMethod(req, res)) return;
       if (admitSameSiteKeyless(req, res)) return;
       if (!allow(clientNetworkKey(req))) {
         res.writeHead(429, {

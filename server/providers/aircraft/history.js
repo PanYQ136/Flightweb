@@ -5,10 +5,12 @@
  * 本模块读的是随工程分发的 30 天本地历史库 data/tracks.db（31,140 行），
  * 走独立路径 /api/flights/track/local，绝不覆盖或干扰在线回填链路。
  *
- * Node 22 无内置 sqlite、工程坚持零第三方 npm 依赖，故用系统 python3 子进程
+ * Node 22 无内置 sqlite、工程坚持零第三方 npm 依赖，故用系统 Python 子进程
  * 只读查询。hex 严格白名单校验，参数经 argv 传给同目录的 track_query.py，
- * 无 SQL 拼接，杜绝注入。Windows 下 python3 不接受 -c 内联脚本作为首参，
- * 因此查询逻辑落在独立 .py 文件（历史上曾因此返回 available:false）。
+ * 无 SQL 拼接，杜绝注入。Windows 下 python3 常是应用商店别名或根本不存在，
+ * 因此启动时按 FLIGHTWEB_PYTHON / PYTHON / python3 / python / py -3 探测一次，
+ * 选中真正能执行的解释器并缓存；查询逻辑落在独立 .py 文件，避免内联脚本
+ * 在 Windows 下被 python3 拒绝。
  */
 
 import { execFile } from 'node:child_process';
@@ -28,16 +30,71 @@ const QUERY_PY = join(
   'track_query.py',
 );
 
+/**
+ * Windows 上 `python3` 经常只是微软商店的占位别名，execFile 返回 9009 而不
+ * 是真正的 Python。这里按优先级探测一次并缓存，避免每个请求都 fork 失败。
+ * 显式配置 FLIGHTWEB_PYTHON / PYTHON 时优先使用，便于用户指向 venv。
+ */
+const PYTHON_CANDIDATES = [
+  process.env.FLIGHTWEB_PYTHON,
+  process.env.PYTHON,
+  'python3',
+  'python',
+  'py',
+].filter(Boolean);
+
+/** @type {Promise<{command:string,prefix:string[]}>|null} */
+let pythonCommandPromise = null;
+
+async function probePython(command) {
+  const prefix = command === 'py' ? ['-3'] : [];
+  await execFileAsync(command, [...prefix, '--version'], { timeout: 3000 });
+  return { command, prefix };
+}
+
+export async function resolvePythonCommand() {
+  if (!pythonCommandPromise) {
+    pythonCommandPromise = (async () => {
+      for (const command of PYTHON_CANDIDATES) {
+        try {
+          return await probePython(command);
+        } catch {
+          // 继续尝试下一个候选；应用商店别名会以 9009 失败。
+        }
+      }
+      throw new Error(
+        'no usable Python interpreter (tried FLIGHTWEB_PYTHON, PYTHON, python3, python, py -3)',
+      );
+    })();
+    // 所有候选都失败时清空缓存，修好 PATH 后下一次调用可重新探测。
+    pythonCommandPromise.catch(() => {
+      pythonCommandPromise = null;
+    });
+  }
+  return pythonCommandPromise;
+}
+
+function pythonInvocation(python, args) {
+  return [python.command, [...python.prefix, ...args]];
+}
+
 /** 判断本地历史库是否可用（有库文件 + python3 可读）。P2-2：尊重 options.dbPath。 */
 export async function historyStatus(options = {}) {
   const dbPath = options.dbPath || DB_PATH;
   if (!existsSync(dbPath)) return { available: false, reason: 'no-db' };
   try {
-    const { stdout } = await execFileAsync(
-      'python3',
-      [QUERY_PY, dbPath, 'count'],
-      { timeout: HISTORY_QUERY_TIMEOUT_MS },
-    );
+    const python = options.execImpl
+      ? { command: 'python3', prefix: [] }
+      : await resolvePythonCommand();
+    const exec = options.execImpl || execFileAsync;
+    const [command, args] = pythonInvocation(python, [
+      QUERY_PY,
+      dbPath,
+      'count',
+    ]);
+    const { stdout } = await exec(command, args, {
+      timeout: HISTORY_QUERY_TIMEOUT_MS,
+    });
     return { available: true, db: dbPath, ...JSON.parse(stdout.trim()) };
   } catch (err) {
     return { available: false, reason: String(err?.message || err) };
@@ -78,15 +135,22 @@ export async function queryLocalTrack(hex, options = {}) {
       ? Math.floor(options.since)
       : Math.floor(Date.now() / 1000) - hours * 3600;
   const exec = options.execImpl || execFileAsync;
-  const { stdout } = await exec(
-    'python3',
-    [QUERY_PY, dbPath, 'track', hex, String(since), String(maxPoints)],
-    {
-      timeout: options.timeoutMs || HISTORY_QUERY_TIMEOUT_MS,
-      maxBuffer: 4 * 1024 * 1024,
-      signal: options.signal,
-    },
-  );
+  const python = options.execImpl
+    ? { command: 'python3', prefix: [] }
+    : await resolvePythonCommand();
+  const [command, args] = pythonInvocation(python, [
+    QUERY_PY,
+    dbPath,
+    'track',
+    hex,
+    String(since),
+    String(maxPoints),
+  ]);
+  const { stdout } = await exec(command, args, {
+    timeout: options.timeoutMs || HISTORY_QUERY_TIMEOUT_MS,
+    maxBuffer: 4 * 1024 * 1024,
+    signal: options.signal,
+  });
   const body = JSON.parse(stdout.trim());
   return {
     ...empty,

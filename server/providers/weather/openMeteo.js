@@ -14,6 +14,7 @@
 
 import { readResponseJsonCapped } from '../common/http.js';
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
+import { admitReadMethod } from '../common/method.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { OPEN_METEO_TIMEOUT_MS } from '../common/timeouts.js';
 
@@ -178,6 +179,7 @@ export function openMeteoProxy(options = {}) {
 
   function install(server) {
     server.middlewares.use('/api/open-meteo', async (req, res) => {
+      if (admitReadMethod(req, res)) return;
       // 同站校验：拒绝跨站浏览器请求，防止外站页面借访客的浏览器消耗
       // Open-Meteo 的免费额度、并占掉访客自己的限流额度。Keyless 路由，
       // 反向代理的转发头照常放行。

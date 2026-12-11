@@ -550,6 +550,11 @@ function handleRequest(req, res, url) {
     }
     const isPhotos = rel.startsWith('photos/');
     const isTools = rel.startsWith('tools/');
+    // 生产默认不暴露 tools/：里面是构建脚本、PowerShell/VBS 与说明文档，
+    // 绑定 0.0.0.0 时等于把本机工具链公开成静态站点。确有需要时显式设置
+    // FLIGHTWEB_EXPOSE_TOOLS=1，或改用独立静态服务器。
+    if (isTools && process.env.FLIGHTWEB_EXPOSE_TOOLS !== '1')
+      return notFound(res);
     const base = isPhotos
       ? join(ROOT, 'data', 'photos')
       : isTools

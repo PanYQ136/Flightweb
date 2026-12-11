@@ -165,7 +165,12 @@ export function sampleHistoryAttitude(history, renderEpochMs, meta) {
       const spanMs = b.epochMs - a.epochMs;
       const t =
         spanMs > 0 ? clamp((renderEpochMs - a.epochMs) / spanMs, 0, 1) : 1;
-      const velocity = lerpNum(a.velocity, b.velocity, t, Number(meta.velocity));
+      const velocity = lerpNum(
+        a.velocity,
+        b.velocity,
+        t,
+        Number(meta.velocity),
+      );
       const verticalRate = lerpNum(
         a.verticalRate,
         b.verticalRate,
@@ -211,9 +216,7 @@ export function sampleHistoryAttitude(history, renderEpochMs, meta) {
     const elapsedSec = Math.max(0, (renderEpochMs - last.epochMs) / 1000);
     const blend = clamp(elapsedSec / COAST_BLEND_SEC, 0, 1);
     const wLast = fixTurnRateDps(history, lastIdx);
-    const wMeta = Number.isFinite(meta.turnRateDps)
-      ? meta.turnRateDps
-      : wLast;
+    const wMeta = Number.isFinite(meta.turnRateDps) ? meta.turnRateDps : wLast;
     return targetAttitude({
       onGround: false,
       klass: meta.klass,

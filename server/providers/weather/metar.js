@@ -15,6 +15,7 @@
 
 import { readResponseJsonCapped } from '../common/http.js';
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
+import { admitReadMethod } from '../common/method.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { METAR_TIMEOUT_MS } from '../common/timeouts.js';
 
@@ -144,6 +145,7 @@ export function metarProxy(options = {}) {
 
   function install(server) {
     server.middlewares.use('/api/metar', async (req, res) => {
+      if (admitReadMethod(req, res)) return;
       // 同站校验：跨站浏览器请求一律拒绝，防止外站页面借访客的浏览器打爆
       // NOAA 上游、并占掉访客自己的限流额度。Keyless 路由，反向代理的转发
       // 头照常放行（与 terrain/adsbdb 同一口径）。

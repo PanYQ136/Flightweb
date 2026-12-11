@@ -17,6 +17,7 @@
  */
 
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
+import { admitReadMethod } from '../common/method.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { readResponseJsonCapped } from '../common/http.js';
 import {
@@ -651,6 +652,7 @@ export function currentWeatherProxy(options = {}) {
 
   function install(server) {
     server.middlewares.use('/api/weather-current', async (req, res) => {
+      if (admitReadMethod(req, res)) return;
       if (admitSameSiteKeyless(req, res)) return;
       if (!allow(clientNetworkKey(req))) {
         res.writeHead(429, {

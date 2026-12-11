@@ -1415,9 +1415,7 @@ export function createRendering({
     // 1 m gate near the ground and scale it with camera height above 10 km.
     const cameraHeightM = camera.positionCartographic?.height || 0;
     const minMoveSq =
-      cameraHeightM > 10000
-        ? Math.min(1e6, (cameraHeightM * 1e-4) ** 2)
-        : 1.0;
+      cameraHeightM > 10000 ? Math.min(1e6, (cameraHeightM * 1e-4) ** 2) : 1.0;
 
     for (const [icao24, bb] of flightState.fleetView.billboards) {
       if (icao24 === flightState.tracking.icao) continue; // tracked entity owns its own motion
