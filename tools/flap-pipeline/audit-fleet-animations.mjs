@@ -12,11 +12,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ASSET_ROOT, POSE_ROOT } from './pipelinePaths.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(HERE, '..', '..');
-const GLB_DIR = process.env.FSLTL_GLB_DIR || 'D:/FlightWeb/02-成品资产/out/fsltl-baked';
-const POSE_DIR = path.join(REPO_ROOT, 'public', 'models', 'fsltl');
+const GLB_DIR = ASSET_ROOT;
+const POSE_DIR = POSE_ROOT;
 const OUT_DIR = path.join(HERE, 'output');
 const OUT_MANIFEST = path.join(GLB_DIR, 'animation-audit.json');
 const DEBUG_RE = /(_before_hinge|_cut|_split|_wing|_flaps|_v1|_v2)$/i;

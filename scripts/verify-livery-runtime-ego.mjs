@@ -5,7 +5,9 @@
  * 两字码 IATA 呼号能解析、未知三字码不借别家涂装。QXE 若在演示机队里
  * 出现，还会选中它抓一张 3D 截图；没有合适机型时只记录候选，不伪造视觉。
  */
-const OUT = 'D:/System/文档/Doubao/实时航班-涂装映射修复-20261129/screenshots/';
+const OUT =
+  (globalThis.__FLIGHTWEB_PATHS?.artifact || 'D:/System/文档/Doubao') +
+  '/实时航班-涂装映射修复-20261129/screenshots/';
 const BASE = (
   process.argv?.[2] ||
   process.env.EGO_VERIFY_BASE ||

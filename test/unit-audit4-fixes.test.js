@@ -11,6 +11,7 @@ import { openMeteoProxy } from '../server/providers/weather/openMeteo.js';
 import { currentWeatherProxy } from '../server/providers/weather/currentWeather.js';
 import { terrainHeightsProxy } from '../server/providers/terrain.js';
 import {
+  admitCostBearing,
   admitSameSite,
   admitSameSiteKeyless,
 } from '../server/providers/common/same-site.js';
@@ -216,7 +217,11 @@ test('3. HEAD requests omit response bodies on previously missed routes', async 
 
   const histRes = makeMockRes();
   await server.get('/api/flights/track/local')(
-    { method: 'HEAD', url: '/?icao24=bad', headers: { host: 'localhost:4325' } },
+    {
+      method: 'HEAD',
+      url: '/?icao24=bad',
+      headers: { host: 'localhost:4325' },
+    },
     histRes,
   );
   assert.equal(histRes.statusCode, 400);
@@ -271,7 +276,11 @@ test('3. HEAD requests omit response bodies on previously missed routes', async 
 
   const terrainRes = makeMockRes();
   await server.get('/api/terrain/heights')(
-    { method: 'HEAD', url: '/?points=bad', headers: { host: 'localhost:4325' } },
+    {
+      method: 'HEAD',
+      url: '/?points=bad',
+      headers: { host: 'localhost:4325' },
+    },
     terrainRes,
   );
   assert.equal(terrainRes.statusCode, 400);
@@ -290,6 +299,68 @@ test('3. HEAD requests omit response bodies on previously missed routes', async 
   assert.equal(admitSameSiteKeyless(gateReq, gateRes2), true);
   assert.equal(gateRes2.statusCode, 403);
   assert.equal(gateRes2.body, null);
+});
+
+test('3b. cost-bearing routes trust loopback proxies and explicit opt-in', () => {
+  const prev = process.env.FLIGHTWEB_TRUST_PROXY;
+  const proxied = {
+    method: 'GET',
+    headers: { host: 'localhost:4325', 'x-forwarded-proto': 'https' },
+  };
+  const loopbackProxied = {
+    ...proxied,
+    socket: { remoteAddress: '127.0.0.1' },
+  };
+  const publicOrigin = {
+    ...loopbackProxied,
+    headers: {
+      host: '127.0.0.1:4325',
+      'x-forwarded-proto': 'https',
+      'x-forwarded-host': 'flight.example.com',
+      origin: 'https://flight.example.com',
+      'sec-fetch-site': 'same-origin',
+    },
+  };
+  const crossSite = {
+    ...publicOrigin,
+    headers: {
+      ...publicOrigin.headers,
+      origin: 'https://evil.example',
+      'sec-fetch-site': 'cross-site',
+    },
+  };
+  try {
+    delete process.env.FLIGHTWEB_TRUST_PROXY;
+    const strictRes = makeMockRes();
+    // Remote peer: strict same-origin, forwarding headers are refused before a
+    // key is spent.
+    assert.equal(admitCostBearing(proxied, strictRes), true);
+    assert.equal(strictRes.statusCode, 403);
+
+    // Loopback Nginx/Cloudflare Tunnel is the documented domestic deployment;
+    // it is trusted automatically, and the browser checks still run.
+    const loopbackRes = makeMockRes();
+    assert.equal(admitCostBearing(loopbackProxied, loopbackRes), false);
+    assert.equal(loopbackRes.statusCode, 0);
+
+    const originRes = makeMockRes();
+    assert.equal(admitCostBearing(publicOrigin, originRes), false);
+    assert.equal(originRes.statusCode, 0);
+
+    const crossRes = makeMockRes();
+    assert.equal(admitCostBearing(crossSite, crossRes), true);
+    assert.equal(crossRes.statusCode, 403);
+
+    process.env.FLIGHTWEB_TRUST_PROXY = '1';
+    const optInRes = makeMockRes();
+    // Explicit reverse-proxy opt-in keeps the browser-origin checks but stops
+    // rejecting the forwarding headers the proxy itself adds.
+    assert.equal(admitCostBearing(proxied, optInRes), false);
+    assert.equal(optInRes.statusCode, 0);
+  } finally {
+    if (prev === undefined) delete process.env.FLIGHTWEB_TRUST_PROXY;
+    else process.env.FLIGHTWEB_TRUST_PROXY = prev;
+  }
 });
 
 test('5. metrics auth HEAD failures omit response bodies', async () => {
@@ -335,7 +406,8 @@ test('4. tracks.js combineSignals fallback cleans up sibling listener without Ab
     const server = makeFakeServer();
     const plugin = trackBackfillProxies({
       tokenProvider: async () => 'tok',
-      fetchImpl: async () => new globalThis.Response('{"path":[]}', { status: 200 }),
+      fetchImpl: async () =>
+        new globalThis.Response('{"path":[]}', { status: 200 }),
     });
     plugin.configureServer(server);
     const res = makeMockRes();

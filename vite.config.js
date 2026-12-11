@@ -1,7 +1,14 @@
 import { defineConfig } from 'vite';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { cp } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cesium from 'vite-plugin-cesium';
 import { createApiProxyPlugins } from './server/providers/index.js';
@@ -89,6 +96,57 @@ function copySmallPublicAssets() {
 }
 
 /**
+ * Serve `data/photos/**` under `/photos/**` in dev and preview, matching
+ * server.mjs. Without this, a photo URL that works in the production host
+ * 404s under `vite` and `vite preview`, which hid photo-card regressions.
+ */
+function photoAssets() {
+  const root = join(_configRoot, 'data', 'photos');
+  const mime = {
+    '.avif': 'image/avif',
+    '.gif': 'image/gif',
+    '.jpeg': 'image/jpeg',
+    '.jpg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+  };
+  const serve = (req, res, next) => {
+    const pathname = String(req.url || '').split('?')[0];
+    if (!pathname.startsWith('/photos/')) return next();
+    let rel;
+    try {
+      rel = decodeURIComponent(pathname.slice('/photos/'.length));
+    } catch {
+      return next();
+    }
+    const abs = resolve(root, rel);
+    if (
+      !abs.startsWith(root + sep) ||
+      !existsSync(abs) ||
+      !statSync(abs).isFile()
+    ) {
+      return next();
+    }
+    res.setHeader(
+      'Content-Type',
+      mime[extname(abs).toLowerCase()] || 'application/octet-stream',
+    );
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    if (req.method === 'HEAD') return res.end();
+    createReadStream(abs).pipe(res);
+  };
+  return {
+    name: 'flight-photo-assets',
+    configureServer(server) {
+      server.middlewares.use(serve);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(serve);
+    },
+  };
+}
+
+/**
  * A-9：dev/preview 也挂载 socket.io 实时加速通道——与 server.mjs 复用同一
  * attachRealtime/internalFlightFetcher 实现（此前只有 prod 的 server.mjs
  * 挂载，dev 下 realtime 静默失效）。fetcher 走 Vite 自己的 connect 中间件栈
@@ -170,7 +228,8 @@ export default defineConfig({
     copySmallPublicAssets(),
     cesium(),
     deferCesiumRuntime(),
-    ...createApiProxyPlugins(),
+    photoAssets(),
+    ...createApiProxyPlugins({ root: _configRoot }),
     // A-9：实时通道最后挂载，确保 provider 路由已装好（取数复用其缓存）。
     realtimeChannel(),
     // 2A：公告实际端口，供桌面快捷方式识别 dev/preview。

@@ -1,5 +1,7 @@
 const fs = await import('node:fs');
-const OUT = 'D:/System/文档/Doubao/flight-web-fix-20261129/verify-near/';
+const OUT =
+  (globalThis.__FLIGHTWEB_PATHS?.artifact || 'D:/System/文档/Doubao') +
+  '/flight-web-fix-20261129/verify-near/';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const task = await taskSpace('csn near verify');
 const page = (await task.pages())[0];

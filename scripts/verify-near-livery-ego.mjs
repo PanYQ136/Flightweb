@@ -11,7 +11,8 @@ const BASE = (globalThis.__EGO_PARAMS?.[0] || 'http://127.0.0.1:4317/').replace(
 );
 const OUT = (
   globalThis.__EGO_PARAMS?.[1] ||
-  'D:/System/文档/Doubao/flight-web-fix-20261129/verify-near/'
+  (globalThis.__FLIGHTWEB_PATHS?.artifact || 'D:/System/文档/Doubao') +
+    '/flight-web-fix-20261129/verify-near/'
 ).replace(/\/?$/, '/');
 const fs = await import('node:fs');
 fs.mkdirSync(OUT, { recursive: true });

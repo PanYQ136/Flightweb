@@ -234,8 +234,8 @@ test('画质：localStorage 版本校验、清洗与恢复默认', () => {
   assert.equal(loadQualitySettings({ profile, storage }).hdr, false);
 });
 
-test('天地图：标识、图层、矩阵集与默认模式', () => {
-  assert.equal(DEFAULT_BASEMAP_MODE, 'tianditu');
+test('底图：天地图标识、图层、矩阵集与默认源', () => {
+  assert.equal(DEFAULT_BASEMAP_MODE, 'esri');
   assert.deepEqual(BASEMAP_MODES, ['tianditu', 'auto', 'amap', 'esri']);
   assert.equal(TIANDITU_LAYER, 'img_c');
   assert.equal(TIANDITU_ANNOTATION_LAYER, 'cia_c');
@@ -286,12 +286,12 @@ test('天地图代理：1-based TileMatrix 与 c 矩阵集 Row/Col 范围校验'
   assert.equal(parseTiandituTile('/img/6/8/52.png'), null);
 });
 
-test('天地图：默认源优先天地图，无 key 回退 GIBS，三源共存时仍默认为天地图', async () => {
+test('底图：默认源为 Esri，无 key 仍可用，显式 GIBS 保留', async () => {
   const withTk = await resolveBaseImagery({
     tiandituKey: 'demo-tk',
     amapKey: 'demo-amap',
   });
-  assert.equal(withTk.initialSource, 'tianditu');
+  assert.equal(withTk.initialSource, 'esri');
   assert.deepEqual(withTk.sources, ['tianditu', 'amap', 'esri']);
   assert.equal(withTk.switchable, true);
   assert.equal(
@@ -299,22 +299,26 @@ test('天地图：默认源优先天地图，无 key 回退 GIBS，三源共存�
     2,
   );
 
-  const withoutKey = await resolveBaseImagery({ amapKey: 'demo-amap' });
-  assert.equal(withoutKey.initialSource, 'amap');
-  assert.deepEqual(withoutKey.sources, ['amap', 'esri']);
+  const withoutTianditu = await resolveBaseImagery({ amapKey: 'demo-amap' });
+  assert.equal(withoutTianditu.initialSource, 'esri');
+  assert.deepEqual(withoutTianditu.sources, ['amap', 'esri']);
 
   const noKeys = await resolveBaseImagery({});
-  assert.equal(noKeys.initialSource, 'gibs');
-  assert.deepEqual(noKeys.sources, ['gibs']);
+  assert.equal(noKeys.initialSource, 'esri');
+  assert.deepEqual(noKeys.sources, ['esri']);
+
+  const gibs = await resolveBaseImagery({ prefer: 'gibs' });
+  assert.equal(gibs.initialSource, 'gibs');
+  assert.deepEqual(gibs.sources, ['gibs']);
 });
 
-test('天地图：手动 esri 仍优先 Esri，自动模式仍按原规则选高德', async () => {
+test('底图：手动天地图仍优先天地图，自动模式仍按原规则选高德', async () => {
   const manual = await resolveBaseImagery({
-    prefer: 'esri',
+    prefer: 'tianditu',
     tiandituKey: 'demo-tk',
     amapKey: 'demo-amap',
   });
-  assert.equal(manual.initialSource, 'esri');
+  assert.equal(manual.initialSource, 'tianditu');
 
   const auto = await resolveBaseImagery({
     prefer: 'auto',

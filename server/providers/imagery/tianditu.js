@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readResponseBytesCapped } from '../common/http.js';
-import { admitSameSiteKeyless } from '../common/same-site.js';
+import { admitCostBearing } from '../common/same-site.js';
 import { IMAGERY_TILE_TIMEOUT_MS } from '../common/timeouts.js';
 
 const TIANDITU_BASE = 'https://t{s}.tianditu.gov.cn';
@@ -211,7 +211,7 @@ function sendTile(res, req, buf) {
 export function tiandituImageryProxy() {
   const install = (server) => {
     server.middlewares.use('/api/imagery/tianditu', async (req, res) => {
-      if (admitSameSiteKeyless(req, res)) return;
+      if (admitCostBearing(req, res)) return;
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { Allow: 'GET, HEAD' });
         res.end();

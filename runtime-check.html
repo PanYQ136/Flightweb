@@ -17,6 +17,7 @@
 import * as Cesium from 'cesium';
 import { loadPoseMap, createPoseDriver, createBuiltinAnimDriver } from '/src/layers/flights/aircraftPose.js';
 import { createFlapDriver } from '/src/layers/flights/aircraftFlaps.js';
+import { listModelNodeNames, modelNodeTransformToRoot } from '/src/layers/flights/cesiumModelNodes.js';
 const hud = document.getElementById('hud');
 const show = (s) => { hud.textContent = s; };
 try {
@@ -68,14 +69,12 @@ try {
   // 验收用：dump 每个运行时节点的世界平移（含 _geom），供与 Python 烘焙逐节点比对。
   window.__world = {};
   window.__mats = {};
-  const sg = prim.sceneGraph;
-  for (const rn of sg?._runtimeNodes || []) {
-    const nm = rn?._name;
-    const mn = nm ? prim.getNode(nm) : null;
+  for (const nm of listModelNodeNames(prim)) {
+    const mn = prim.getNode(nm);
     const m = mn?.matrix;
-    if (nm && m) window.__mats[nm] = Array.from(m, (v) => Number(v.toFixed(7)));
-    const w = rn?._transformToRoot;
-    if (nm && w) window.__world[nm] = [Number(w[12].toFixed(6)), Number(w[13].toFixed(6)), Number(w[14].toFixed(6))];
+    if (m) window.__mats[nm] = Array.from(m, (v) => Number(v.toFixed(7)));
+    const w = modelNodeTransformToRoot(mn);
+    if (w) window.__world[nm] = [Number(w[12].toFixed(6)), Number(w[13].toFixed(6)), Number(w[14].toFixed(6))];
   }
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const bs = prim.boundingSphere;

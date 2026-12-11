@@ -35,6 +35,15 @@ export function runEgoScript(scriptUrl, params = []) {
     ';\n' +
     'globalThis.__EGO_PROJECT_ROOT = ' +
     JSON.stringify(projectRoot.replaceAll('\\', '/')) +
+    ';\n' +
+    'globalThis.__FLIGHTWEB_PATHS = ' +
+    JSON.stringify({
+      artifact: process.env.FLIGHTWEB_ARTIFACT_DIR || 'D:/System/文档/Doubao',
+      tmp: process.env.FLIGHTWEB_TMP_DIR || 'D:/FlightWeb/05-临时',
+      workbuddy:
+        process.env.FLIGHTWEB_WORKBUDDY_DIR || 'C:/Users/13680/.workbuddy',
+      projectRoot: projectRoot.replaceAll('\\', '/'),
+    }) +
     ';\n';
 
   return new Promise((resolve, reject) => {

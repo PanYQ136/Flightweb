@@ -1,0 +1,610 @@
+/* ── 覆盖层（必须留在文件末尾）────────────────────────────────────
+   #flight-detail / #weather-suite / #map-controls-toast 的基样式定义在上面
+   更靠后的位置；响应式定位若写在它们之前，会被同权重的基样式覆盖
+   （667×375 实测：weather-suite 被 left/right 同时命中拉宽到 607px）。
+   这里只保留"窄屏纵向单列"需要的最终值，基样式不再重复声明。 */
+@media (max-width: 720px) {
+  #flight-detail {
+    bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+    /* 展开后卡片顶边会升到 112px 左右；旧全宽 374px 会压住右侧
+       38px 地图工具列。右侧让出 64px，与机场卡右缘对齐。 */
+    right: calc(64px + env(safe-area-inset-right, 0px));
+    width: min(340px, calc(100vw - 72px));
+    max-height: calc(100vh - 260px);
+  }
+
+  /* 手机详情卡打开时隐藏底部状态摘要与演示面板：卡片底边与状态卡同高，
+     旧布局会在右侧露出 48px 状态条残边；481–720px 还会露出演示面板左段。
+     状态信息在卡片内已有同源字段，关闭卡片即恢复。 */
+  body:has(#flight-detail:not([hidden])) #flight-status,
+  body:has(#flight-detail:not([hidden])) #demo-scenario-panel {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  #weather-suite {
+    top: 76px;
+    right: 124px;
+  }
+}
+
+/* 481–720px 竖屏：机场抽屉仍按桌面 320px 宽，但下移到右上工具带之下，
+   底边停在状态摘要上方 8px，避免压住右上工具列和摘要。 */
+@media (min-width: 481px) and (max-width: 720px) and (orientation: portrait) {
+  #airport-detail {
+    top: calc(108px + env(safe-area-inset-top, 0px));
+    width: 320px;
+    max-height: calc(100vh - 262px);
+  }
+}
+
+/* 宽屏短横屏（844×390 等）：同样给右上工具列留 64px；
+   这里不走 max-width:720 的窄屏规则，单独补一条。 */
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 721px) {
+  #flight-detail {
+    right: calc(64px + env(safe-area-inset-right, 0px));
+  }
+}
+
+/* 中窄桌面（721–1279px）：命令坞居中后与右下详情卡有横向交叠，
+   将卡片抬到坞上方并让开 38px 竖排工具列，避免盖住主菜单。 */
+@media (min-width: 721px) and (max-width: 1279px) {
+  #flight-detail {
+    right: calc(64px + env(safe-area-inset-right, 0px));
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    width: min(360px, calc(100vw - 96px));
+    max-height: min(58vh, calc(100vh - 110px));
+  }
+}
+
+@media (orientation: landscape) and (max-height: 420px) and (max-width: 720px) {
+  #flight-detail {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100vh - 120px);
+    /* 让开右侧 38px 竖排工具列（x=625..663 @667），否则详情卡盖住 +/−/截图键。 */
+    right: calc(64px + env(safe-area-inset-right, 0px));
+  }
+
+  #weather-suite {
+    left: 12px;
+    right: auto;
+    top: 116px;
+  }
+
+  #map-controls-toast {
+    /* 状态卡（左，y16-107）、工具条（右上，y34-58）与左侧天气面板之间唯一空档。 */
+    top: calc(64px + env(safe-area-inset-top, 0px));
+    left: 296px;
+    transform: none;
+  }
+}
+
+/* 窄屏横屏（≤720px）：把机场抽屉整体放到地图栏下方，宽度避开右侧地图工具列；
+   摘要条与演示面板在阅读时隐藏，避免右侧残边或与抽屉叠字。 */
+@media (orientation: landscape) and (max-width: 720px) {
+  #airport-detail {
+    top: calc(80px + env(safe-area-inset-top, 0px));
+    width: min(320px, calc(100vw - 104px));
+    max-height: calc(100vh - 156px);
+  }
+
+  body:has(#airport-detail:not([hidden])) #flight-status {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+/* P2-12：底图数据来源署名。
+   桌面端：Cesium ion 官方署名保留在左下角（其 Data attribution 链接不可隐藏），
+   本行叠在其上方，显式写明高德/Esri 口径，避免 only-ion 的误读。
+   移动端：Cesium 长署名会和命令坞/详情卡抢底部空间，改为一行紧凑署名贴底。 */
+#imagery-credit {
+  position: fixed;
+  left: 10px;
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  max-width: 40vw;
+  font-size: 9px;
+  line-height: 12px;
+  color: rgba(214, 228, 244, 0.78);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+@media (max-width: 720px) {
+  #cesiumContainer .cesium-viewer-bottom {
+    display: none;
+  }
+
+  #imagery-credit {
+    left: 8px;
+    right: auto;
+    bottom: calc(2px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(50vw - 64px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 4A：旧的下钻/返回方向动画已随三 tab 删除；位移只保留胶囊指示器。 */
+
+/* 015：详情卡展开——头部（航班号/ICAO 行）原地不动，新字段在原位
+   淡入并上浮 6px。高度瞬变，不做高度动画、不缩放文字。 */
+#flight-detail .fd-more:not([hidden]) {
+  animation: fd-more-in 160ms var(--ease-out) both;
+}
+@keyframes fd-more-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* P3：系统偏好减少动效时，只留透明度变化——位置/尺寸过渡一律关闭。
+   目前全站只有拨杆与折叠箭头带 transform 过渡；toast 本来只有透明度，保留。
+   Cesium 相机与回放不受 CSS 控制，另由各自逻辑处理。 */
+@media (prefers-reduced-motion: reduce) {
+  #settings-panel .q-group-head::after,
+  #settings-panel .q-knob {
+    transition: none;
+  }
+  /* 4A：减少动效下胶囊直接落位，不滑动。 */
+  #settings-panel .sp-tab-indicator {
+    transition: none;
+  }
+  /* 015：减少动效下不位移、不淡入淡出排队，直接呈现终态。 */
+  #flight-detail .fd-more:not([hidden]) {
+    animation: none;
+  }
+  /* 017：等待指示器不旋转，保留静态圆环——状态仍可见，但不持续运动。 */
+  #command-dock .dock-tab.is-busy::after {
+    animation: none;
+  }
+  /* 3A：骨架光带停止，保留浅色占位块。 */
+  #flight-detail .fd-skel {
+    animation: none;
+    background: rgba(232, 237, 242, 0.16);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   2026-11-28：底栏二级层升级（搜索 / 工作台 / 回放 / 天气 / 设置高级）
+   ══════════════════════════════════════════════════════════════════ */
+
+/* 统一覆盖层：贴着坞上方展开，宽度按视口收敛，内容自己滚动。 */
+#command-dock .cd-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  width: min(420px, calc(100vw - 20px));
+  max-height: min(72vh, 580px);
+  overflow: auto;
+  transform: translateX(-50%);
+  padding: 10px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-lg);
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+  color: #dfe8ef;
+  font-size: 12px;
+}
+#command-dock .cd-overlay[hidden] {
+  display: none;
+}
+/* 二级面板开合（搜索 / 工作台 / 回放 / 设置 / 天气）：350ms 果冻曲线。
+   用 CSS 离散过渡（transition-behavior: allow-discrete，CSS Transitions L2）
+   把 display 延迟到动画结束；[hidden] 同时承载关闭态（透明 + 下移 8px +
+   0.97 缩放），打开时反向过渡回来。不支持 allow-discrete 的浏览器整条
+   transition 失效，退化为原来的瞬时显隐，不影响可用性。 */
+#command-dock .cd-search,
+#command-dock .cd-overlay,
+#settings-panel,
+#weather-suite {
+  transition:
+    opacity 350ms var(--ease-overshoot),
+    transform 350ms var(--ease-overshoot),
+    display 350ms allow-discrete;
+}
+#command-dock .cd-search {
+  opacity: 0;
+  transform: translate(-50%, 10px) scale(0.97);
+}
+#command-dock .cd-search.is-open {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+#command-dock .cd-overlay[hidden],
+#settings-panel[hidden] {
+  opacity: 0;
+  transform: translate(-50%, 10px) scale(0.97);
+}
+#weather-suite[hidden] {
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+}
+/* 减少动态效果：二级面板与详情卡折叠退化为瞬时切换（同状态卡口径）。 */
+@media (prefers-reduced-motion: reduce) {
+  #command-dock .cd-search,
+  #command-dock .cd-overlay,
+  #settings-panel,
+  #weather-suite,
+  #flight-detail .fd-fold {
+    transition-duration: 1ms !important;
+  }
+}
+#command-dock .cd-overlay-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+#command-dock .cd-overlay-head b {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: #fff;
+}
+#command-dock .cd-overlay-action,
+#command-dock .cd-overlay-close {
+  flex: 0 0 auto;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: transparent;
+  color: #cfdae3;
+  font: inherit;
+  cursor: pointer;
+}
+#command-dock .cd-overlay-close {
+  width: 26px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 22px;
+}
+#command-dock .cd-overlay-action:hover,
+#command-dock .cd-overlay-close:hover,
+#command-dock .cd-overlay-action:focus-visible,
+#command-dock .cd-overlay-close:focus-visible {
+  border-color: rgba(88, 166, 255, 0.6);
+  background: rgba(88, 166, 255, 0.14);
+  color: #fff;
+}
+#command-dock .cd-overlay button:focus-visible,
+#command-dock .cd-overlay select:focus-visible,
+#command-dock .cd-overlay input:focus-visible {
+  outline: 2px solid rgba(88, 166, 255, 0.75);
+  outline-offset: 1px;
+}
+
+/* ── 搜索二级层 ─────────────────────────────────────────────── */
+#command-dock .cd-search {
+  width: min(400px, calc(100vw - 20px));
+  padding: 10px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-lg);
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+}
+#command-dock .cd-scopes {
+  display: flex;
+  gap: 3px;
+  margin-top: 8px;
+  padding: 3px;
+  border-radius: var(--hud-radius-md);
+  background: rgba(255, 255, 255, 0.05);
+}
+#command-dock .cd-scope {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--hud-radius-sm);
+  background: transparent;
+  color: #9fb0bf;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#command-dock .cd-scope:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #e6f2fb;
+}
+#command-dock .cd-scope[aria-selected='true'],
+#command-dock .cd-scope.is-active {
+  border-color: rgba(88, 166, 255, 0.45);
+  background: rgba(88, 166, 255, 0.16);
+  color: #dceeff;
+}
+#command-dock .cd-scope:focus-visible {
+  outline: 2px solid rgba(88, 166, 255, 0.75);
+  outline-offset: 0;
+}
+#command-dock .cd-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+#command-dock .cd-filter {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  background: transparent;
+  color: #8fa3b3;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+#command-dock .cd-filter:hover {
+  color: #e6f2fb;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+#command-dock .cd-filter[aria-pressed='true'] {
+  border-color: rgba(88, 166, 255, 0.52);
+  background: rgba(88, 166, 255, 0.16);
+  color: #cfe9ff;
+}
+#command-dock .cd-search-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  margin-top: 5px;
+  color: #7890a3;
+  font-size: 10px;
+}
+#command-dock .cd-meta-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#command-dock .cd-clear-saved {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #9ecbff;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+#command-dock .cd-clear-saved[hidden] {
+  display: none;
+}
+#command-dock .cd-results {
+  max-height: min(42vh, 280px);
+}
+#command-dock .cd-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 9px 10px;
+}
+#command-dock .cd-result-main {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#command-dock .cd-result-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 600;
+  color: #eef7ff;
+}
+#command-dock .cd-result-meta {
+  grid-column: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: #8fa3b3;
+}
+#command-dock .cd-fav {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #93a7b8;
+  font-size: 18px;
+  line-height: 24px;
+  cursor: pointer;
+}
+#command-dock .cd-fav:hover,
+#command-dock .cd-fav[aria-pressed='true'] {
+  border-color: rgba(255, 196, 92, 0.45);
+  background: rgba(255, 196, 92, 0.1);
+  color: #ffd166;
+}
+#command-dock .cd-result .cd-result-hex {
+  color: #7d91a3;
+}
+
+/* ── 工作台 ─────────────────────────────────────────────────── */
+#cd-workbench .wb-summary {
+  margin: 8px 0 6px;
+  padding: 8px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+#cd-workbench .wb-summary-main {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #eaf6ff;
+}
+#cd-workbench .wb-summary-sub {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #8fa3b3;
+  font-size: 10px;
+}
+#cd-workbench .wb-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 7px 0;
+}
+#cd-workbench .wb-preset {
+  height: 28px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 7px;
+  background: transparent;
+  color: #a9bac8;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#cd-workbench .wb-preset:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #eaf6ff;
+}
+#cd-workbench .wb-preset.is-active {
+  border-color: rgba(88, 166, 255, 0.55);
+  background: rgba(88, 166, 255, 0.16);
+  color: #dceeff;
+}
+#cd-workbench .wb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 8px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  border-top: 1px solid var(--hud-border);
+}
+#cd-workbench .wb-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#cd-workbench .wb-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+#cd-workbench .wb-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#cd-workbench .wb-row-text b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #e6f2fb;
+}
+#cd-workbench .wb-row-text small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: #7e92a4;
+}
+#cd-workbench .wb-row input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+#cd-workbench .wb-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(143, 163, 179, 0.3);
+  transition: background 160ms ease;
+}
+#cd-workbench .wb-switch i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #dfe8ef;
+  transition: transform 160ms ease;
+}
+#cd-workbench .wb-row input:checked ~ .wb-switch {
+  background: rgba(88, 166, 255, 0.75);
+}
+#cd-workbench .wb-row input:checked ~ .wb-switch i {
+  transform: translateX(14px);
+  background: #fff;
+}
+#cd-workbench .wb-row input:focus-visible ~ .wb-switch {
+  outline: 2px solid rgba(88, 166, 255, 0.8);
+  outline-offset: 2px;
+}
+#cd-workbench .wb-footer {
+  position: sticky;
+  bottom: -10px;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  margin: 8px -10px -10px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: #10141a;
+}
+#cd-workbench .wb-footer-btn {
+  flex: 1 1 0;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 7px;
+  background: transparent;
+  color: #cfdae3;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+#cd-workbench .wb-footer-btn:hover {
+  border-color: rgba(88, 166, 255, 0.55);
+  background: rgba(88, 166, 255, 0.12);
+}

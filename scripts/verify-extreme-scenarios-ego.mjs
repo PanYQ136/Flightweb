@@ -2,7 +2,9 @@
  * 极端场景 / 动态航线验收：逐个打开 6 个场景，读取运行态进度、航段阶段、
  * 模型/轨迹状态并截图。走 `node scripts/run-ego.mjs scripts/verify-extreme-scenarios-ego.mjs`。
  */
-const OUT = 'D:/System/文档/Doubao/实时航班-极端场景-20261129/';
+const OUT =
+  (globalThis.__FLIGHTWEB_PATHS?.artifact || 'D:/System/文档/Doubao') +
+  '/实时航班-极端场景-20261129/';
 const BASE = (
   globalThis.__EGO_PARAMS?.[0] ||
   process.env.EGO_VERIFY_BASE ||

@@ -28,6 +28,7 @@ import { resolveFsltlBakedRoot } from '../server/fsltl-baked.mjs';
 import FSLTL_TEXTURES from '../src/layers/flights/assets/fsltlTextures.json' with { type: 'json' };
 import FSLTL_BAKED from '../src/layers/flights/assets/fsltlBakedLiveries.json' with { type: 'json' };
 import OFFICIAL_BASE_TYPES from '../src/layers/flights/assets/fsltlOfficialBases.json' with { type: 'json' };
+import SF34_CSL_LIVERIES from '../src/layers/flights/assets/sf34CslLiveries.json' with { type: 'json' };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -258,6 +259,12 @@ async function scanNear() {
     const url = nearOfficialBaseUrl(code.toLowerCase());
     if (url) urls.push(url);
   }
+  // SF34/SF34F 的 CSL 备用整机：运行时代码按航司拼 URL，校验清单也必须
+  // 覆盖整目录，否则这 148 个真实引用会被误报成孤儿。
+  for (const code of SF34_CSL_LIVERIES) {
+    urls.push(`${NEAR_ROOT}sf34/csl/${code}.glb`);
+  }
+  urls.push(`${NEAR_ROOT}sf34/csl/_generic.glb`);
   // 全部已烘整机涂装；避免只验证模块里静态列出的少量清单。
   for (const [type, list] of Object.entries(FSLTL_BAKED)) {
     for (const code of list) urls.push(`${NEAR_ROOT}baked/${type}_${code}.glb`);
@@ -271,6 +278,7 @@ async function scanNear() {
   auxFiles.push(
     `${NEAR_ROOT}aircraft-lights.json`,
     `${NEAR_ROOT}reg-index.json`,
+    `${NEAR_ROOT}flap-hinges.json`,
   );
 
   // 反向边界：public/models/fsltl 下是否有未被近景模块引用的孤儿文件。
@@ -284,6 +292,13 @@ async function scanNear() {
     ].map((u) => path.resolve(urlToFile(u))),
   );
   const orphans = [];
+  // 官方底模在 public 里是 baked 缺失时的回退副本；只要 baked 同名的
+  // `FSLTL_<TYPE>.glb` 存在，它就不是孤儿，运行时优先取 baked。
+  const shadowedByBaked = (full) => {
+    const rel = path.relative(PUBLIC, full).replace(/\\/g, '/');
+    if (!rel.startsWith('models/fsltl/official/')) return false;
+    return fs.existsSync(path.join(BAKED_ROOT, `FSLTL_${path.basename(rel)}`));
+  };
   const walk = async (dir) => {
     let entries = [];
     try {
@@ -295,7 +310,11 @@ async function scanNear() {
       const full = path.join(dir, e.name);
       if (e.isDirectory()) {
         if (e.name !== '_base') await walk(full);
-      } else if (!referenced.has(path.resolve(full)) && !e.name.endsWith('.md'))
+      } else if (
+        !referenced.has(path.resolve(full)) &&
+        !e.name.endsWith('.md') &&
+        !shadowedByBaked(full)
+      )
         orphans.push(path.relative(PUBLIC, full).replace(/\\/g, '/'));
     }
   };

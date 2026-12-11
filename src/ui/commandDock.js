@@ -27,6 +27,16 @@ import {
 } from './escapeStack.js';
 import { createWorkbench } from './workbench.js';
 import { createReplayPanel } from './replayPanel.js';
+import { createCommandDockSearchChrome } from './commandDockSearchChrome.js';
+import {
+  RECENT_KEY,
+  FAVORITES_KEY,
+  MAX_SAVED,
+  SAVED_FAVORITES,
+  readSaved,
+  writeSaved,
+  distanceKm,
+} from './commandDockStorage.js';
 
 /** 009：搜索在 Esc 归属表里的 id。 */
 const SEARCH_OVERLAY_ID = 'search';
@@ -34,46 +44,8 @@ const WORKBENCH_OVERLAY_ID = 'workbench';
 const REPLAY_OVERLAY_ID = 'replay';
 /** 统一坞内浮层切换事件：搜索/工作台/回放/设置/天气同时只允许一个展开。 */
 const DOCK_OVERLAY_OPEN_EVENT = 'flight-dock-overlay-open';
-const RECENT_KEY = 'gev:search-recent';
-const FAVORITES_KEY = 'gev:search-favorites';
 const MAX_RESULTS = 8;
-const MAX_SAVED = 10;
-const SAVED_FAVORITES = 50;
 const HOURS = [6, 24, 72];
-
-function readSaved(key, max = MAX_SAVED) {
-  try {
-    const raw = globalThis.localStorage?.getItem(key);
-    const parsed = JSON.parse(raw || '[]');
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((item) => item && /^[0-9a-f]{6}$/.test(item.icao24))
-      .slice(0, max);
-  } catch {
-    return [];
-  }
-}
-
-function writeSaved(key, rows, max = MAX_SAVED) {
-  try {
-    globalThis.localStorage?.setItem(key, JSON.stringify(rows.slice(0, max)));
-  } catch {
-    /* 隐私模式忽略持久化 */
-  }
-}
-
-function distanceKm(a, b) {
-  if (!a || !b || !Number.isFinite(a.lat) || !Number.isFinite(a.lon))
-    return null;
-  if (!Number.isFinite(b.lat) || !Number.isFinite(b.lon)) return null;
-  const toRad = (v) => (v * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat);
-  const dLon = toRad(b.lon - a.lon);
-  const x =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(x)));
-}
 
 export function createCommandDock({
   host,
@@ -90,107 +62,20 @@ export function createCommandDock({
   root.setAttribute('aria-label', t('Command dock'));
 
   /* ── 搜索框（R5 + 二级层：分段/最近/收藏/附近/筛选）──────────── */
-  const searchWrap = doc.createElement('div');
-  searchWrap.className = 'cd-search';
-  const input = doc.createElement('input');
-  input.id = 'cd-search-input';
-  input.type = 'search';
-  input.autocomplete = 'off';
-  input.spellcheck = false;
-  input.placeholder = t('Search callsign / registration / ICAO');
-  input.setAttribute('aria-label', t('Search aircraft'));
-  // W3C Combobox 模式：焦点留在输入框，候选用 aria-activedescendant 指向。
-  input.setAttribute('role', 'combobox');
-  input.setAttribute('aria-expanded', 'false');
-  input.setAttribute('aria-controls', 'cd-search-results');
-  input.setAttribute('aria-autocomplete', 'list');
-
-  const scopesEl = doc.createElement('div');
-  scopesEl.className = 'cd-scopes';
-  scopesEl.setAttribute('role', 'tablist');
-  scopesEl.setAttribute('aria-label', t('Search scope'));
-  const scopeDefs = [
-    ['search', 'Search'],
-    ['recent', 'Recent'],
-    ['favorites', 'Favorites'],
-    ['nearby', 'Nearby'],
-  ];
-  const scopeButtons = new Map();
-  for (const [key, label] of scopeDefs) {
-    const b = doc.createElement('button');
-    b.type = 'button';
-    b.className = 'cd-scope';
-    b.id = `cd-scope-${key}`;
-    b.dataset.scope = key;
-    b.textContent = t(label);
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-selected', String(key === 'search'));
-    b.tabIndex = key === 'search' ? 0 : -1;
-    scopeButtons.set(key, b);
-    scopesEl.appendChild(b);
-  }
-
-  const filtersEl = doc.createElement('div');
-  filtersEl.className = 'cd-filters';
-  filtersEl.setAttribute('role', 'group');
-  filtersEl.setAttribute('aria-label', t('Flight filters'));
-  const filterDefs = [
-    ['all', 'All'],
-    ['air', 'Airborne'],
-    ['ground', 'Ground'],
-    ['emergency', 'Emergency'],
-  ];
-  const filterButtons = new Map();
-  for (const [key, label] of filterDefs) {
-    const b = doc.createElement('button');
-    b.type = 'button';
-    b.className = 'cd-filter';
-    b.dataset.filter = key;
-    b.textContent = t(label);
-    b.setAttribute('aria-pressed', String(key === 'all'));
-    filterButtons.set(key, b);
-    filtersEl.appendChild(b);
-  }
-
-  const searchMeta = doc.createElement('div');
-  searchMeta.className = 'cd-search-meta';
-  const metaHint = doc.createElement('span');
-  metaHint.className = 'cd-meta-hint';
-  const clearSaved = doc.createElement('button');
-  clearSaved.type = 'button';
-  clearSaved.className = 'cd-clear-saved';
-  clearSaved.id = 'cd-clear-saved';
-  clearSaved.textContent = t('Clear');
-  clearSaved.hidden = true;
-  searchMeta.append(metaHint, clearSaved);
-
-  const results = doc.createElement('div');
-  results.id = 'cd-search-results';
-  results.className = 'cd-results';
-  results.hidden = true;
-  results.setAttribute('role', 'listbox');
-  results.setAttribute('aria-label', t('Search results'));
-  // 结果数量/无结果播报：常驻 polite status，不抢焦点。
-  const status = doc.createElement('span');
-  status.className = 'cd-status';
-  status.setAttribute('role', 'status');
-  status.setAttribute('aria-live', 'polite');
-  // 016：跟随失败的落点。放在 listbox 之外，避免把非 option 角色塞进
-  // listbox；role=alert 让读屏立即知道这次跟随没成功，且它不会自动消失。
-  const errorBox = doc.createElement('div');
-  errorBox.id = 'cd-error';
-  errorBox.className = 'cd-error';
-  errorBox.setAttribute('role', 'alert');
-  errorBox.hidden = true;
-  searchWrap.append(
+  const {
+    searchWrap,
     input,
     scopesEl,
+    scopeDefs,
+    scopeButtons,
     filtersEl,
-    searchMeta,
+    filterButtons,
+    metaHint,
+    clearSaved,
     results,
-    errorBox,
     status,
-  );
+    errorBox,
+  } = createCommandDockSearchChrome(doc, t);
 
   /* ── dock tabs（搜索 / 面板 / 回放，设置/天气由 dockExtras 追加）── */
   const tabsHost = doc.createElement('div');

@@ -32,6 +32,34 @@ export function admitSameSite(req, res) {
   return true;
 }
 
+const LOOPBACK_PEERS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+function isLoopbackPeer(req) {
+  return LOOPBACK_PEERS.has(String(req.socket?.remoteAddress || ''));
+}
+
+/**
+ * Gate for routes that spend a server-side key (天地图、天气 provider).
+ *
+ * Strict same-origin is the default: a browser request must not carry a
+ * foreign Origin, an opaque Origin, a non-same-origin `Sec-Fetch-Site`, or
+ * reverse-proxy forwarding headers. A loopback reverse proxy (the usual
+ * Nginx/Cloudflare Tunnel deployment on this host) is trusted automatically:
+ * its peer address cannot be reached from the LAN, and the keyless gate still
+ * checks the browser's Origin/`Sec-Fetch-Site`. Operators running a remote
+ * proxy can set `FLIGHTWEB_TRUST_PROXY=1` explicitly.
+ *
+ * @param {import('node:http').IncomingMessage} req
+ * @param {import('node:http').ServerResponse} res
+ * @returns {boolean} True when a 403 was sent.
+ */
+export function admitCostBearing(req, res) {
+  if (process.env.FLIGHTWEB_TRUST_PROXY === '1' || isLoopbackPeer(req)) {
+    return admitSameSiteKeyless(req, res);
+  }
+  return admitSameSite(req, res);
+}
+
 /**
  * Wrap a middleware handler so cross-site requests are refused with 403
  * before the handler runs. Loopback tools and same-origin browser requests
@@ -61,6 +89,20 @@ function forwardedProtocol(req) {
 }
 
 /**
+ * Nginx usually forwards the public authority in `X-Forwarded-Host` while
+ * keeping `Host` pointing at the upstream listener. Prefer a single
+ * forwarded value; a comma-separated chain is left to the Host fallback so a
+ * client cannot smuggle multiple authorities past the parser.
+ * @param {import('node:http').IncomingMessage} req
+ * @returns {string|undefined}
+ */
+function forwardedHost(req) {
+  const raw = String(req.headers?.['x-forwarded-host'] || '').trim();
+  if (raw && !raw.includes(',')) return raw;
+  return req.headers?.host;
+}
+
+/**
  * Cross-site gate for keyless routes the map needs in order to render
  * (`/api/terrain/heights`, `/api/overpass`). It refuses the same cross-site browser shapes as
  * `admitSameSite` (a `Sec-Fetch-Site` other than same-origin/none, a foreign
@@ -68,7 +110,9 @@ function forwardedProtocol(req) {
  * those protect credentials and spend, which a keyless route has neither of,
  * and refusing them would break rendering for an instance served behind the
  * reverse proxy the README documents. A single `X-Forwarded-Proto` supplies
- * the scheme an `Origin` is compared against. That header cannot be attached
+ * the scheme an `Origin` is compared against, and a single
+ * `X-Forwarded-Host` supplies the public authority when Nginx preserves the
+ * upstream `Host` instead of `$host`. Those headers cannot be attached
  * to a cross-site browser request without a CORS preflight this server never
  * answers, and `Sec-Fetch-Site` is still enforced regardless.
  * @param {import('node:http').IncomingMessage} req
@@ -77,7 +121,7 @@ function forwardedProtocol(req) {
  */
 export function admitSameSiteKeyless(req, res) {
   const verdict = admitSameSiteRequest({
-    hostHeader: req.headers?.host,
+    hostHeader: forwardedHost(req),
     protocol: forwardedProtocol(req),
     origin: req.headers?.origin,
     secFetchSite: req.headers?.['sec-fetch-site'],

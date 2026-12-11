@@ -1,0 +1,827 @@
+/* R5：选中分层详情卡（fixed 右下，不占状态栏 layout 断言高度）。 */
+#flight-detail {
+  position: fixed;
+  right: calc(64px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  /* 天气台 z-index 40：详情卡作为当前操作对象放到其上；天气打开时仍会自动收起。 */
+  z-index: 45;
+  width: min(360px, calc(100vw - 24px));
+  /* R4：桌面上卡片最多占 65vh，超出内部滚动，避免展开后盖住地图工具。 */
+  max-height: min(65vh, calc(100vh - 24px));
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-lg);
+  background: #0e1218;
+  box-shadow: var(--hud-shadow);
+  color: #e8edf2;
+  font-size: 12px;
+}
+#flight-detail[hidden] {
+  display: none;
+}
+/* 详情卡首次出现同样走 350ms 果冻入场，与二级面板同一套节奏。 */
+@keyframes hud-panel-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+#flight-detail:not([hidden]) {
+  animation: hud-panel-rise 350ms var(--ease-overshoot);
+}
+@media (prefers-reduced-motion: reduce) {
+  #flight-detail:not([hidden]) {
+    animation-duration: 1ms;
+  }
+}
+#flight-detail .fd-head {
+  /* R4：卡片内部滚动时标题/关闭按钮吸顶，滚动中仍可退出。 */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -10px -12px 0;
+  padding: 10px 12px;
+  background: rgba(14, 18, 24, 0.97);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+#flight-detail .fd-photo {
+  width: 64px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+}
+#flight-detail .fd-photo.is-placeholder,
+#flight-detail .fd-photo:not([src]) {
+  background: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.06) 0 6px,
+    rgba(255, 255, 255, 0.12) 6px 12px
+  );
+}
+#flight-detail .fd-titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#flight-detail .fd-callsign {
+  font-size: 14px;
+}
+#flight-detail .fd-airline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(232, 237, 242, 0.72);
+}
+#flight-detail .fd-logo {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+#flight-detail .fd-logo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(232, 237, 242, 0.85);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+#flight-detail .fd-logo-badge[hidden] {
+  display: none;
+}
+#flight-detail .fd-toggle,
+#flight-detail .fd-close {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+#flight-detail .fd-live {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+#flight-detail .fd-more {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+#flight-detail .fd-more[hidden] {
+  display: none;
+}
+/* 详情卡自身折叠：头部小条 ↔ 完整详情。grid-template-rows 1fr↔0fr 是官方
+   支持的网格行插值动画（MDN Animatable CSS properties），内层 min-height:0
+   才能塌到底；350ms 与状态卡共用 --ease-overshoot 果冻曲线。 */
+#flight-detail .fd-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 350ms var(--ease-overshoot);
+}
+#flight-detail .fd-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+#flight-detail.is-folded .fd-fold {
+  grid-template-rows: 0fr;
+}
+#flight-detail.is-folded .fd-head {
+  border-bottom-color: transparent;
+  cursor: pointer;
+}
+/* 互斥兜底：折叠后的小条与下方二级面板仍可能相交（手机设置/搜索、中窄屏、
+   矮屏天气）。这些尺寸下不留小条，直接藏起，保证任何时刻只有一个面板占位。
+   桌面宽屏（>1268px）折叠条在右下、面板在中上，互不相交，保留小条。 */
+@media (max-width: 1268px) {
+  body:has(#settings-panel:not([hidden])) #flight-detail.is-folded,
+  body:has(#command-dock .cd-search.is-open) #flight-detail.is-folded,
+  body:has(#cd-workbench:not([hidden])) #flight-detail.is-folded,
+  body:has(#cd-replay-panel:not([hidden])) #flight-detail.is-folded {
+    display: none;
+  }
+}
+@media (max-height: 640px) {
+  body:has(#weather-suite:not([hidden])) #flight-detail.is-folded {
+    display: none;
+  }
+}
+#flight-detail .fd-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+}
+#flight-detail .fd-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+#flight-detail .fd-cell i {
+  font-style: normal;
+  font-size: 10.5px;
+  color: rgba(232, 237, 242, 0.58);
+}
+#flight-detail .fd-cell b {
+  font-weight: 600;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+/* R6：异步字段失败态——「不可用」+ 重试，保持在同一行内，不改变行高。 */
+#flight-detail .fd-unavail {
+  color: #ffb4a8;
+}
+#flight-detail .fd-retry {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 138, 128, 0.5);
+  background: rgba(255, 138, 128, 0.14);
+  color: #ffd7d2;
+  font-size: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+#flight-detail .fd-retry:hover {
+  background: rgba(255, 138, 128, 0.26);
+}
+/* 3A：异步字段骨架——只在等待超过 300ms 后出现，行高已被 JS 钉住，
+   数据到达原位替换不位移。光带 1.2s（与 017 的骨架节奏一致）。 */
+#flight-detail .fd-skel {
+  display: inline-block;
+  width: 72%;
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    rgba(232, 237, 242, 0.1),
+    rgba(232, 237, 242, 0.22),
+    rgba(232, 237, 242, 0.1)
+  );
+  background-size: 200% 100%;
+  animation: fd-skel 1.2s linear infinite;
+}
+@keyframes fd-skel {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+/* 骨架对读屏不可见，用视觉隐藏文本保留「加载中」语义。 */
+#flight-detail .fd-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* R8：航段整行 + 剖面迷你曲线（高度青 / 速度橙），折叠态整段隐藏零请求。 */
+#flight-detail .fd-route {
+  display: contents;
+}
+#flight-detail .fd-wide {
+  grid-column: 1 / -1;
+}
+#flight-detail .fd-profile {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#flight-detail .fd-profile[hidden] {
+  display: none;
+}
+#flight-detail .fd-profile i {
+  font-style: normal;
+  font-size: 10px;
+  color: rgba(232, 237, 242, 0.55);
+}
+#flight-detail .fd-spark {
+  width: 100%;
+  height: 32px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 4px;
+}
+#flight-detail .fd-spark polyline {
+  fill: none;
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+#flight-detail .fd-spark-alt {
+  stroke: #59d0ff;
+}
+#flight-detail .fd-spark-spd {
+  stroke: #ffb454;
+}
+#flight-detail .fd-profile-note {
+  font-size: 10px;
+  color: rgba(232, 237, 242, 0.5);
+}
+#flight-detail.is-coast .fd-live b {
+  color: rgba(232, 237, 242, 0.45);
+}
+#flight-detail .fd-coast {
+  grid-column: 1 / -1;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #d29922;
+}
+#flight-detail .fd-coast[hidden] {
+  display: none;
+}
+/* R6：选中态涂装边界标注（近似家族涂装 / 无 UV 底漆）。 */
+#flight-detail .fd-paint-note {
+  display: block;
+  font-size: 10px;
+  line-height: 1.4;
+  color: #d29922;
+}
+#flight-detail .fd-paint-note[hidden] {
+  display: none;
+}
+/* 详情卡 2.0：状态 badge / 航段摘要 / 分组详情与照片署名。 */
+#flight-detail .fd-photo-wrap {
+  appearance: none;
+  display: block;
+  width: 64px;
+  flex: 0 0 64px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: transparent;
+  cursor: zoom-in;
+}
+#flight-detail .fd-drag-handle {
+  display: none;
+}
+#flight-detail .fd-photo-wrap .fd-photo {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#flight-detail .fd-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 1px;
+}
+#flight-detail .fd-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 17px;
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(232, 237, 242, 0.8);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+#flight-detail .fd-badge[hidden] {
+  display: none;
+}
+#flight-detail .fd-phase[data-kind='ground'] {
+  border-color: rgba(255, 196, 92, 0.45);
+  color: #ffd38a;
+}
+#flight-detail .fd-phase[data-kind='climb'] {
+  border-color: rgba(89, 208, 255, 0.45);
+  color: #9ee4ff;
+}
+#flight-detail .fd-phase[data-kind='descent'],
+#flight-detail .fd-phase[data-kind='approach'] {
+  border-color: rgba(255, 180, 84, 0.45);
+  color: #ffc677;
+}
+#flight-detail .fd-emergency[data-severity='emergency'] {
+  border-color: rgba(255, 84, 84, 0.75);
+  background: rgba(255, 68, 68, 0.16);
+  color: #ffb4a8;
+}
+#flight-detail .fd-emergency[data-severity='priority'] {
+  border-color: rgba(255, 196, 92, 0.6);
+  background: rgba(255, 180, 84, 0.1);
+  color: #ffd38a;
+}
+#flight-detail .fd-stale-badge {
+  border-color: rgba(210, 153, 34, 0.6);
+  color: #e4b95f;
+}
+#flight-detail .fd-alert-stale {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(210, 153, 34, 0.4);
+  border-radius: 6px;
+  background: rgba(210, 153, 34, 0.1);
+  color: #e4b95f;
+  font-size: 10px;
+  line-height: 1.45;
+}
+#flight-detail .fd-alert-stale[hidden] {
+  display: none;
+}
+#flight-detail .fd-route-brief {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid rgba(89, 208, 255, 0.16);
+  border-radius: 8px;
+  background: rgba(89, 208, 255, 0.055);
+}
+#flight-detail .fd-route-brief[hidden] {
+  display: none;
+}
+#flight-detail .fd-route-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+}
+#flight-detail .fd-route-end {
+  appearance: none;
+  min-width: 0;
+  max-width: 46%;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px dashed transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#flight-detail .fd-route-end:hover,
+#flight-detail .fd-route-end:focus-visible {
+  border-bottom-color: rgba(89, 208, 255, 0.7);
+  color: #bfe9ff;
+  outline: none;
+}
+#flight-detail .fd-route-end:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+#flight-detail .fd-route-arrow {
+  flex: 0 0 auto;
+  color: #59d0ff;
+}
+#flight-detail .fd-route-track {
+  position: relative;
+  height: 14px;
+  margin: 7px 14px 1px 0;
+  border-bottom: 1px dashed rgba(89, 208, 255, 0.35);
+}
+#flight-detail .fd-route-track[hidden] {
+  display: none;
+}
+#flight-detail .fd-route-fill {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: #59d0ff;
+}
+#flight-detail .fd-route-plane {
+  position: absolute;
+  bottom: -9px;
+  left: 0;
+  transform: translateX(-50%);
+  color: #9ee4ff;
+  font-size: 12px;
+  line-height: 1;
+}
+#flight-detail .fd-route-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  margin-top: 5px;
+  color: rgba(232, 237, 242, 0.82);
+  font-size: 10px;
+}
+#flight-detail .fd-route-meta span:not(:empty) + span:not(:empty)::before {
+  content: '·';
+  margin-right: 8px;
+  color: rgba(232, 237, 242, 0.35);
+}
+#flight-detail .fd-route-note {
+  margin-top: 3px;
+  color: rgba(232, 237, 242, 0.48);
+  font-size: 9.5px;
+  line-height: 1.35;
+}
+#flight-detail .fd-route-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: rgba(232, 237, 242, 0.62);
+  font-size: 10px;
+  line-height: 1.35;
+}
+#flight-detail .fd-route-state[hidden] {
+  display: none;
+}
+#flight-detail .fd-route-state-text {
+  min-width: 0;
+}
+#flight-detail .fd-route-retry {
+  appearance: none;
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border: 1px solid rgba(255, 180, 84, 0.45);
+  border-radius: 5px;
+  background: rgba(255, 180, 84, 0.1);
+  color: #ffd38a;
+  font-size: 10px;
+  cursor: pointer;
+}
+#flight-detail .fd-route-retry[hidden] {
+  display: none;
+}
+#flight-detail .fd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+#flight-detail .fd-action {
+  appearance: none;
+  flex: 0 0 auto;
+  min-height: 26px;
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(232, 237, 242, 0.82);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+#flight-detail .fd-action[hidden] {
+  display: none;
+}
+#flight-detail .fd-action:hover {
+  border-color: rgba(89, 208, 255, 0.5);
+  color: #eaf6ff;
+}
+#flight-detail .fd-action:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}
+#flight-detail .fd-action-status {
+  min-width: 0;
+  flex: 1;
+  color: rgba(158, 228, 255, 0.8);
+  font-size: 10px;
+  text-align: right;
+}
+#flight-detail .fd-action-status:empty {
+  display: none;
+}
+#flight-detail .fd-action-favorite[data-favorite='true'] {
+  border-color: rgba(255, 196, 92, 0.55);
+  background: rgba(255, 180, 84, 0.12);
+  color: #ffd38a;
+}
+#flight-detail .fd-health {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 7px;
+  color: rgba(232, 237, 242, 0.5);
+  font-size: 9.5px;
+  line-height: 1.35;
+}
+#flight-detail .fd-health[hidden] {
+  display: none;
+}
+#flight-detail .fd-health-feed {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#flight-detail .fd-health-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+#flight-detail .fd-health-chip::before {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(232, 237, 242, 0.28);
+  content: '';
+}
+#flight-detail .fd-health-chip[data-state='ok']::before {
+  background: #5ad48a;
+}
+#flight-detail .fd-health-chip[data-state='warn']::before {
+  background: #e4b95f;
+}
+#flight-detail .fd-health-chip[data-state='bad']::before {
+  background: #ff8a80;
+}
+#flight-detail .fd-history {
+  margin-top: 8px;
+  padding: 7px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+}
+#flight-detail .fd-history[hidden] {
+  display: none;
+}
+#flight-detail .fd-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+  color: rgba(232, 237, 242, 0.62);
+  font-size: 10px;
+}
+#flight-detail .fd-history-clear {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgba(158, 228, 255, 0.72);
+  font-size: 10px;
+  cursor: pointer;
+}
+#flight-detail .fd-history-label {
+  margin-top: 5px;
+  color: rgba(232, 237, 242, 0.45);
+  font-size: 9.5px;
+}
+#flight-detail .fd-history-row {
+  appearance: none;
+  display: block;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: transparent;
+  color: rgba(232, 237, 242, 0.82);
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+}
+#flight-detail .fd-history-row:hover:not(:disabled) {
+  color: #bfe9ff;
+}
+#flight-detail .fd-history-row:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+#flight-detail .fd-history-empty {
+  display: block;
+  padding: 4px 0;
+  color: rgba(232, 237, 242, 0.38);
+  font-size: 10px;
+}
+#flight-detail .fd-taf {
+  margin-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding-top: 5px;
+}
+#flight-detail .fd-taf[hidden] {
+  display: none;
+}
+#flight-detail .fd-taf-summary {
+  color: rgba(232, 237, 242, 0.5);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+#flight-detail .fd-taf-raw {
+  max-height: 120px;
+  margin: 4px 0 0;
+  overflow: auto;
+  color: rgba(232, 237, 242, 0.6);
+  font:
+    10px/1.4 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+#flight-detail .fd-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+#flight-detail .fd-photo-large {
+  display: block;
+  width: 100%;
+  height: 138px;
+  object-fit: cover;
+  cursor: zoom-in;
+}
+#flight-detail .fd-photo-large:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: -2px;
+}
+#flight-detail .fd-photo-large.is-placeholder,
+#flight-detail .fd-photo-large:not([src]) {
+  background: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.06) 0 6px,
+    rgba(255, 255, 255, 0.12) 6px 12px
+  );
+}
+#flight-detail .fd-photo-credit {
+  display: block;
+  padding: 4px 7px;
+  color: rgba(232, 237, 242, 0.55);
+  font-size: 9.5px;
+  line-height: 1.35;
+  text-decoration: none;
+}
+#flight-detail .fd-photo-credit[hidden] {
+  display: none;
+}
+#flight-detail .fd-photo-credit[href]:hover {
+  color: #9ecbff;
+  text-decoration: underline;
+}
+#flight-detail .fd-raw {
+  display: none;
+}
+#flight-detail .fd-block {
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+#flight-detail .fd-block-title {
+  margin: 0 0 5px;
+  color: rgba(232, 237, 242, 0.62);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+}
+#flight-detail details.fd-block > summary {
+  cursor: pointer;
+  list-style-position: inside;
+  padding: 2px 0 4px;
+}
+#flight-detail details.fd-block > summary::marker {
+  color: rgba(89, 208, 255, 0.7);
+}
+#flight-detail details.fd-block[open] > summary {
+  margin-bottom: 4px;
+}
+#flight-detail .fd-flightlog-state {
+  font-size: 10px;
+  color: rgba(232, 237, 242, 0.55);
+}
+#flight-detail .fd-flightlog-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#flight-detail .fd-flightlog-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 10px;
+  color: rgba(232, 237, 242, 0.72);
+}
+#flight-detail .fd-flightlog-list li b {
+  flex: 0 0 auto;
+  color: rgba(232, 237, 242, 0.92);
+  font-weight: 600;
+}
+#flight-detail .fd-flightlog-list li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#flight-detail .fd-flightlog-list li .fd-flightlog-time {
+  margin-left: auto;
+  flex: 0 0 auto;
+  color: rgba(232, 237, 242, 0.48);
+}
+#flight-detail .fd-spark {
+  height: 40px;
+}
+#flight-detail .fd-spark-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: rgba(232, 237, 242, 0.42);
+  font-size: 9px;
+}
+#flight-detail .fd-spark-axis[hidden],
+#flight-detail .fd-spark-legend[hidden] {
+  display: none;
+}
+#flight-detail .fd-spark-legend {
+  display: flex;
+  gap: 10px;
+  color: rgba(232, 237, 242, 0.55);
+  font-size: 9px;
+}
+#flight-detail .fd-legend-alt::before,
+#flight-detail .fd-legend-spd::before {
+  display: inline-block;
+  width: 7px;
+  height: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+  content: '';
+}
+#flight-detail .fd-legend-alt::before {
+  background: #59d0ff;
+}
+#flight-detail .fd-legend-spd::before {
+  background: #ffb454;
+}
+#flight-detail .fd-toggle:focus-visible,
+#flight-detail .fd-close:focus-visible,
+#flight-detail .fd-retry:focus-visible,
+#flight-detail .fd-photo-credit:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}

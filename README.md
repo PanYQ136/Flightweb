@@ -81,7 +81,7 @@ http://127.0.0.1:4325/?demo=480       # 指定演示机队规模
 | `src/i18n/` | 12 语言懒加载词表（英文源文本即键）、`data-i18n` markup opt-in |
 | `server/providers/` | 五路 `/api` 代理：OpenSky、adsb.lol、adsbdb、OpenSky tracks、terrain |
 | `server.mjs` | 生产零依赖静态服务 + 同一批代理 |
-| `public/models/` | 14 个基础机型 GLB + 15 个 CSL 家族 GLB + 27 家族 3375 套涂装 |
+| `public/models/` | 14 个基础机型 GLB + 61 个 CSL/类型 GLB + 4,711 套远景涂装 + FSLTL 近景包；当前共 5,299 个 GLB，以 `npm run verify:assets` 为准 |
 | `data/model-assets.json` | 机型家族注册表：URL / bellyM / radiusM / label 的唯一源；改后跑 `npm run build:model-assets` |
 | `src/domain/modelAssets.generated.js` | 由注册表生成的 `MODEL_ASSETS`（不要手改） |
 | `assets/logos/` + `public/assets/logos/` | 125 张航司 logo；详情卡选中时消费，`public` 副本供 Vite dev/preview，`server.mjs` 保留根目录回退 |
@@ -214,7 +214,7 @@ http://127.0.0.1:4325/?demo=480       # 指定演示机队规模
 | 组 | 覆盖 | 证据 |
 |---|---|---|
 | A 数据接入 7 项 | 是（含 A7） | `/api/flights` 200 / 5620 states（直连 server.mjs）；浏览器内 live、降级源 adsb.fi；`?sel=` 分享恢复已接线（首帧后 resolve，missing/source-unavailable 显式报错），单测覆盖；STALE 口径 10 min（`SNAPSHOT_STALE_MS`） |
-| B 机型与资产 12+4 | 部分 | 3754 个 GLB（14 基础 + 15 CSL + 3375 涂装）与 manifest 校验一致；航线/机型富化接口 200 |
+| B 机型与资产 12+4 | 部分 | 5,299 个 GLB；`npm run verify:assets` 远景 94 族 / 4,805 文件、近景 63 型 / 696 文件，0 失败；航线/机型富化接口 200 |
 | C 位置轨迹 15 项 | 部分 | `/api/flights/track` 返回真实 path；渲染侧未见跳变（截图 + 控制台无错）；服务端轨迹超时与客户端 8s 契约对齐见待办 |
 | D 渲染可见性 9 项 | 是（抽检） | 桌面 1600×900 / 移动 390×844 均见底图与飞机，状态栏可读，`overflowX=0` |
 | E 交互跟随 11 项 | 核心 7 项已验 + 2 项入口补齐 | `npm run verify:interaction`（ego 原生）7/7 verdict true：点击选中、再点不取消、Esc 停止、相机跟随、停止后静止、**追踪三行卡可见（2.5.4）**、**Esc 后卡清除（2.5.5）**；TR-3B（T 键）与驾驶舱（C 键）入口已补（E10/E11）。证据 `_logs/e5-interaction.json` + 截图 |
@@ -386,9 +386,26 @@ chunk 后，真机冷启动最差值回到判据内（`_logs/realgpu.json` after
 
 - `TRUSTED_PROXY`：逗号分隔的可信反向代理 peer 地址；命中时取 XFF 最左一跳作限流 key，
   否则一律不信 XFF（P2-5）。
+- `FLIGHTWEB_TRUST_PROXY=1`：显式允许**远程**反向代理带着 `X-Forwarded-*` 访问
+  **消耗密钥**的天地图/实时天气代理。本机回环反代（Nginx / Cloudflare Tunnel
+  连接到 `127.0.0.1`）自动按可信处理，无需该变量；两种情况下浏览器
+  `Origin`/`Sec-Fetch-Site` 仍会校验，跨站页面照样 403。
 - `CORS_ORIGINS`：逗号分隔的跨域白名单；命中才加 CORS 头并应答 OPTIONS 204，
   默认同源（P2-7，刻意默认关闭）。
 - `GEV_NO_PRELOAD=1`：构建期关闭 Cesium preload 注入，仅用于增强 E 的 A/B 取证。
+- `FLIGHTWEB_ARTIFACT_DIR`：验收脚本默认证据根目录，默认 `D:/System/文档/Doubao`；
+  `scripts/run-ego.mjs` 会注入为 `globalThis.__FLIGHTWEB_PATHS.artifact`。
+- `FLIGHTWEB_TMP_DIR` / `FLIGHTWEB_WORKBUDDY_DIR`：临时目录与 WorkBuddy 目录覆盖，
+  默认 `D:/FlightWeb/05-临时`、`C:/Users/13680/.workbuddy`。
+- `FSLTL_GLB_DIR` / `FSLTL_BAKED_ROOT`：成品 FSLTL GLB 目录；`tools/flap-pipeline`
+  与 `server/fsltl-baked.mjs` 优先读显式值，未设置时按工程相对路径推导。
+- `GLTF_VALIDATOR_PATH`：`tools/flap-pipeline/validate-built.mjs` 的 `gltf-validator`
+  入口覆盖；默认读工程 `node_modules/gltf-validator/index.js`。
+
+**天地图国内可达性**：瓦片/地名检索均由服务端代理到 `api.tianditu.gov.cn`，浏览器不直连。
+国内 IDC 可直接出网；若服务部署在境外或经境外代理出口，需保证该域名可达（否则表现为
+上游超时/502，不是同源 403）。远程反代务必设 `FLIGHTWEB_TRUST_PROXY=1`，本机回环反代
+自动信任。
 
 ### 增强 A–E 落地
 
@@ -401,7 +418,7 @@ chunk 后，真机冷启动最差值回到判据内（`_logs/realgpu.json` after
 - **C 同品牌别名**：涂装路由 SQC→SIA、AIB→AIC（货运/试飞分部共用母公司标识），单测覆盖。
 - **境外底图回退（2026-11-20，11-21 包络修订）**：高德卫星境外 z≥8 返回"此区域无卫星图"占位瓦片
   （HTTP 200 / 4235B PNG，东京/首尔/伦敦/纽约实测一致；z≤7 有真实低清影像）。
-  底图双层互斥：高德层（默认）+ Esri World_Imagery 层（默认隐藏，
+  底图双层互斥：高德层（`auto` 模式下默认）+ Esri World_Imagery 层（`auto` 下默认隐藏，
   `server.arcgisonline.com`，本网络实测可达；`services.` 子域不可达），
   按视图中心与估算瓦片级别在 `moveEnd` 切换 show（事件驱动，零定时器）。
   同一时刻只有一层发起瓦片请求：境内与启动路径只请求高德，冷启动口径不受影响；

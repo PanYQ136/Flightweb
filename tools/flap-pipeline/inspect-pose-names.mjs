@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { POSE_ROOT } from './pipelinePaths.mjs';
 
-const root = 'D:/FlightWeb/01-运行核心/flight-web/public/models/fsltl';
+const root = POSE_ROOT;
 const codes = fs.readdirSync(root).filter(d => fs.statSync(path.join(root,d)).isDirectory());
 const groups = { flap: [], gear: [], spinner: [], reverse: [], unknown: [] };
 for (const code of codes) {

@@ -1,25 +1,25 @@
 # 底图数据来源与署名口径（P2-12）
 
-> 2026-11-25 更新：设置菜单新增“天地图 WGS84”并设为默认源。`TIANDITU_KEY`
-> 配置在服务端，前端只开 `VITE_TIANDITU_ENABLED=1`；页面经同源
-> `/api/imagery/tianditu` 代理加载 `img_c` 影像 + `cia_c` 注记。无 key 时
-> 保持原有高德/Esri/自动能力并把 tianditu 标为不可用、回退可用源。
-> 上一轮“自用、不商用”口径不变：高德境内 + Esri 境外互斥切换仍保留。
+> 2026-12-11 更新：默认底图改为 Esri World Imagery（全球统一、国内可直连）。
+> 设置菜单仍保留“天地图 WGS84”，选中后经同源 `/api/imagery/tianditu`
+> 代理加载 `img_c` 影像 + `cia_c` 注记；`TIANDITU_KEY` 配置在服务端，前端只开
+> `VITE_TIANDITU_ENABLED=1`。无 key 时天地图 radio 禁用并回退可用源。
+> “自用、不商用”口径不变：高德境内 + Esri 境外互斥切换仍保留在 `auto` 模式。
 
 ## 一、运行时口径
 
 | 底图 | 入口 | 瓦片地址 | 坐标系 | 授权/凭证 | 署名 |
 | --- | --- | --- | --- | --- | --- |
-| 天地图 WGS84（默认） | `src/maps/imagery.js#createTiandituLayers` → `server/providers/imagery/tianditu.js` | 同源 `/api/imagery/tianditu/{img\|cia}/{TileMatrix}/{TileRow}/{TileCol}.jpg`，服务端转发官方 WMTS；TileMatrix 1–18（Cesium level 0–17），KVP `LAYER=img\|cia`、`TILEMATRIXSET=c` | WGS84 / CGCS2000，EPSG:4326 | `TIANDITU_KEY`（`.env.local`，仅服务端）；前端 `VITE_TIANDITU_ENABLED` 开关；无 key 代理返回 503、前端不启用 | `Imagery: 天地图 WGS84 · 国家地理信息公共服务平台` |
+| 天地图 WGS84（手动可选） | `src/maps/imagery.js#createTiandituLayers` → `server/providers/imagery/tianditu.js` | 同源 `/api/imagery/tianditu/{img\|cia}/{TileMatrix}/{TileRow}/{TileCol}.jpg`，服务端转发官方 WMTS；TileMatrix 1–18（Cesium level 0–17），KVP `LAYER=img\|cia`、`TILEMATRIXSET=c` | WGS84 / CGCS2000，EPSG:4326 | `TIANDITU_KEY`（`.env.local`，仅服务端）；前端 `VITE_TIANDITU_ENABLED` 开关；无 key 代理返回 503、前端不启用 | `Imagery: 天地图 WGS84 · 国家地理信息公共服务平台` |
 | 高德卫星（auto 境内 / 手动） | `src/maps/imagery.js#createAmapSatelliteImagery` | `webst0{1-4}.is.autonavi.com/appmaptile?style=6...&key=…` | GCJ-02 | `VITE_AMAP_KEY`（`.env.local`，不入库） | `Imagery: AutoNavi (AMap) satellite · GCJ-02` |
-| Esri World Imagery（auto 境外 z≥8 / 手动） | `createEsriGlobalSatelliteImagery` | `server.arcgisonline.com/.../World_Imagery/MapServer/tile/{z}/{y}/{x}` | WebMercator | 公开在线服务；自用，商用需签约 | `Imagery: Esri World Imagery · Esri, Maxar, Earthstar` |
+| Esri World Imagery（默认 / auto 境外 z≥8 / 手动） | `createEsriGlobalSatelliteImagery` | `server.arcgisonline.com/.../World_Imagery/MapServer/tile/{z}/{y}/{x}` | WebMercator | 公开在线服务；自用，商用需签约 | `Imagery: Esri World Imagery · Esri, Maxar, Earthstar` |
 | NASA GIBS Blue Marble（无 key / 显式） | `createGigsImagery` → `server/providers/imagery/gibs.js` | 同源 `/api/imagery/gibs/{z}/{y}/{x}.jpeg`，转发 GIBS WMTS | EPSG:3857 | 公有领域，免密钥 | `Imagery: NASA Blue Marble · NASA EOSDIS GIBS (public domain)` |
 | Cesium ion World Imagery（可选） | `resolveBaseImagery({prefer:'ion'})` → `createIonImagery()` | `api.cesium.com` 签发 Bing endpoint | WebMercator | `VITE_CESIUM_ION_TOKEN`（`.env.local`，不入库） | `Imagery: Cesium ion World Imagery · Bing Maps` |
 
-选择方式：默认 `tianditu`（设置菜单第一项）；`?basemap=tianditu|auto|amap|esri`
-显式指定，持久化键 `gev:basemap-mode`。设置菜单四项并列；tianditu 未启用或
-服务端 key 缺失时 radio 显示“天地图 Key 未配置”并禁用，底图回退首个可用源
-（reason=unavailable）。`auto` 在中国陆域多边形内优先高德→天地图→Esri，
+选择方式：默认 `esri`（设置菜单第四项，首次访问即选中）；`?basemap=tianditu|auto|amap|esri`
+显式指定，持久化键 `gev:basemap-mode`。设置菜单四项并列；已有手动选择仍优先于默认值。
+tianditu 未启用或服务端 key 缺失时 radio 显示“天地图 Key 未配置”并禁用，底图回退首个
+可用源（reason=unavailable）。`auto` 在中国陆域多边形内优先高德→天地图→Esri，
 境外 z≥8 优先 Esri→天地图→高德；ion 无 token 或调用失败时自动回退 GIBS。
 
 ## 二、署名如何生效

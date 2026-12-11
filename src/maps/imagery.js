@@ -5,7 +5,8 @@ import * as Cesium from 'cesium';
 // exports had zero references anywhere in the repo and were removed.
 
 // ── P2-12 底图策略 ─────────────────────────────────────────────────────
-// 默认 auto：有本地高德 key 时「高德境内 + Esri 境外 z≥8」互斥；自用不商用。
+// 默认 esri：全球统一使用 Esri World Imagery，国内可直连；设置中仍可切
+// 天地图 / 高德 / auto。auto 才有「高德境内 + Esri 境外 z≥8」互斥；自用不商用。
 // 无 key / 显式 ?basemap=gibs 时用 NASA GIBS（公有领域，仅要求署名）。
 // GIBS 代价：Blue Marble 最高 8 级（约 1 km/像素），城市级放大不如商业卫星。
 const GIBS_BLUE_MARBLE_LAYER = 'BlueMarble_ShadedRelief_Bathymetry';
@@ -38,7 +39,7 @@ const TIANDITU_TILE_MATRIX_LABELS = Array.from({ length: 18 }, (_, index) =>
 export const TIANDITU_MAXIMUM_LEVEL = TIANDITU_TILE_MATRIX_LABELS.length - 1;
 /** 设置面板手动底图模式的持久化键（tianditu / auto / amap / esri）。 */
 export const BASEMAP_MODE_STORAGE_KEY = 'gev:basemap-mode';
-export const DEFAULT_BASEMAP_MODE = 'tianditu';
+export const DEFAULT_BASEMAP_MODE = 'esri';
 export const BASEMAP_MODES = ['tianditu', 'auto', 'amap', 'esri'];
 
 function createGigsImagery() {
@@ -175,8 +176,8 @@ function pickInitialSource(choice, sources) {
 }
 
 /**
- * 解析唯一启用的底图。默认 tianditu：有 tk 时优先天地图 WGS84（img_c +
- * cia_c 注记）；没有 tk 时保留原有 auto/amap/esri 能力并回退可用源。
+ * 解析唯一启用的底图。默认 esri：直接使用 Esri World Imagery（全球、
+ * 国内可直连）；配置天地图/高德时仍保留可切换层，但初始源仍是 Esri。
  * auto：境内优先高德（无高德时天地图），境外 z≥8 用 Esri。
  */
 export async function resolveBaseImagery({

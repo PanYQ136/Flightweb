@@ -19,6 +19,10 @@ import { EXTREME_AIRPORTS } from './extremeAirports.js';
 const RAD = Math.PI / 180;
 const DEG = 180 / Math.PI;
 const EARTH_RADIUS_KM = 6371.0088;
+/** ArcType.NONE 下长航段最大弦长（2 km 对应地球曲率弧矢 < 8 cm，且天然跨 180° 经线）。 */
+const MAX_CHORD_KM = 2;
+/** 计划航路总点数上限，避免洲际超长航线生成过多顶点。 */
+const MAX_PATH_POINTS = 1800;
 
 function vector(latitude, longitude) {
   const lat = latitude * RAD;
@@ -294,62 +298,123 @@ export const EXTREME_ROUTES = Object.freeze(
 );
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const _routeTableCache = new WeakMap();
 
-function routeLength(route) {
+function buildRouteTable(route) {
+  const cached = _routeTableCache.get(route);
+  if (cached) return cached;
   const points = route.waypoints || [];
+  const segLens = [];
+  const cumKm = [0];
   let total = 0;
   for (let i = 1; i < points.length; i++) {
-    total += distanceKm(points[i - 1], points[i]);
+    const seg = distanceKm(points[i - 1], points[i]);
+    segLens.push(seg);
+    total += seg;
+    cumKm.push(total);
   }
-  return total;
+  const table = { points, segLens, cumKm, total };
+  _routeTableCache.set(route, table);
+  return table;
+}
+
+function rawSampleAtKm(table, targetKm) {
+  const { points, segLens, cumKm, total } = table;
+  if (points.length < 2 || total < 1e-6) {
+    const p = points[0];
+    return { ...p, segmentIndex: 0, local: 0, segKm: 0, from: p, to: p };
+  }
+  const dist = clamp(targetKm, 0, total);
+  let index = points.length - 2;
+  for (let i = 0; i < segLens.length; i++) {
+    if (cumKm[i + 1] >= dist) {
+      index = i;
+      break;
+    }
+  }
+  const from = points[index];
+  const to = points[index + 1];
+  const seg = Math.max(segLens[index], 1e-6);
+  const local = clamp((dist - cumKm[index]) / seg, 0, 1);
+  const geo = slerp(from, to, local);
+  return {
+    ...geo,
+    altFt: from.altFt + (to.altFt - from.altFt) * local,
+    speedKts: from.speedKts + (to.speedKts - from.speedKts) * local,
+    phase: local >= 0.999 ? to.phase : from.phase,
+    event: local >= 0.999 ? to.event : from.event,
+    segmentIndex: index,
+    local,
+    segKm: seg,
+    from,
+    to,
+  };
 }
 
 /** 场景航路总长度（km），给限幅/进度使用。 */
 export function scenarioPathLengthKm(route) {
-  return routeLength(route);
+  return buildRouteTable(route).total;
 }
 
-/** 场景在归一化进度 `t` 处的航路采样。 */
+/**
+ * 场景在归一化进度 `t` 处的航路采样。
+ * 在内部航路拐点前后小范围做二次圆角混合，消除折线拐点生硬跳变。
+ */
 export function scenarioSample(route, t) {
-  const points = route.waypoints || [];
+  const table = buildRouteTable(route);
+  const { points, segLens, cumKm, total } = table;
   if (points.length < 2) return null;
-  const total = routeLength(route);
   if (total < 1e-6) {
     const p = points[0];
     return { ...p, progress: 0, segmentIndex: 0, rateFpm: 0 };
   }
   const progress = clamp(Number.isFinite(t) ? t : 0, 0, 1);
   const target = total * progress;
-  let traveled = 0;
-  let index = points.length - 2;
-  for (let i = 0; i < points.length - 1; i++) {
-    const seg = distanceKm(points[i], points[i + 1]);
-    if (traveled + seg >= target) {
-      index = i;
+  const raw = rawSampleAtKm(table, target);
+
+  // 对中间拐点（非起终点）在前后半宽 filletKm 内做球面平滑圆角：
+  // 半径上限控制在 5 km 或邻段 12%，既圆滑拐点又不改变直飞段语义。
+  let geo = { latitude: raw.latitude, longitude: raw.longitude };
+  let altFt = raw.altFt;
+  let speedKts = raw.speedKts;
+  for (let k = 1; k < points.length - 1; k++) {
+    const cornerKm = cumKm[k];
+    const filletKm = Math.min(5, segLens[k - 1] * 0.12, segLens[k] * 0.12);
+    if (filletKm <= 0.05) continue;
+    const d = target - cornerKm;
+    if (Math.abs(d) < filletKm) {
+      const u = (d + filletKm) / (2 * filletKm);
+      const enterPt = rawSampleAtKm(table, cornerKm - filletKm);
+      const exitPt = rawSampleAtKm(table, cornerKm + filletKm);
+      // 二次 Bezier 风格球面混合：先分别向拐点插值，再二次混合。
+      const q0 = slerp(enterPt, points[k], u);
+      const q1 = slerp(points[k], exitPt, u);
+      geo = slerp(q0, q1, u);
+      const alt0 = enterPt.altFt + (points[k].altFt - enterPt.altFt) * u;
+      const alt1 = points[k].altFt + (exitPt.altFt - points[k].altFt) * u;
+      altFt = alt0 + (alt1 - alt0) * u;
+      const spd0 =
+        enterPt.speedKts + (points[k].speedKts - enterPt.speedKts) * u;
+      const spd1 =
+        points[k].speedKts + (exitPt.speedKts - points[k].speedKts) * u;
+      speedKts = spd0 + (spd1 - spd0) * u;
       break;
     }
-    traveled += seg;
   }
-  const from = points[index];
-  const to = points[index + 1];
-  const seg = Math.max(distanceKm(from, to), 1e-6);
-  const local = clamp((target - traveled) / seg, 0, 1);
-  const geo = slerp(from, to, local);
-  const altFt = from.altFt + (to.altFt - from.altFt) * local;
-  const speedKts = from.speedKts + (to.speedKts - from.speedKts) * local;
-  const segSec = Math.max(1, (route.durationSec || 120) * (seg / total));
-  const rateFpm = (to.altFt - from.altFt) / (segSec / 60);
+
+  const segSec = Math.max(1, (route.durationSec || 120) * (raw.segKm / total));
+  const rateFpm = (raw.to.altFt - raw.from.altFt) / (segSec / 60);
   return {
     ...geo,
     altFt,
     speedKts,
-    phase: local >= 0.999 ? to.phase : from.phase,
-    event: local >= 0.999 ? to.event : from.event,
+    phase: raw.phase,
+    event: raw.event,
     progress,
-    segmentIndex: index,
+    segmentIndex: raw.segmentIndex,
     rateFpm,
-    from,
-    to,
+    from: raw.from,
+    to: raw.to,
   };
 }
 
@@ -366,18 +431,54 @@ export function scenarioTrackAt(route, t) {
   return bearing(a, b);
 }
 
-/** 完整场景航路折线；`count` 越大越平滑。 */
-export function scenarioPathPositions(route, count = 80) {
-  const n = Math.max(2, Math.min(240, Math.trunc(count)));
+/**
+ * 自适应弦长采样完整航路（供 ArcType.NONE 使用）：
+ * 保证相邻点弦长不超过 `maxChordKm`（默认 2 km，长航线按总长均摊到 MAX_PATH_POINTS 上限），
+ * 并在拐点圆角区加密采样使转弯弧线圆润。
+ */
+export function scenarioPathPositions(route, countOrOptions = {}) {
+  const totalKm = scenarioPathLengthKm(route);
+  if (typeof countOrOptions === 'number') {
+    const n = Math.max(
+      2,
+      Math.min(MAX_PATH_POINTS, Math.trunc(countOrOptions)),
+    );
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const sample = scenarioSample(route, i / (n - 1));
+      if (sample) {
+        out.push({
+          latitude: sample.latitude,
+          longitude: sample.longitude,
+          altFt: sample.altFt,
+        });
+      }
+    }
+    return out;
+  }
+
+  const maxChordKm = Math.max(
+    0.2,
+    Number(countOrOptions.maxChordKm) || MAX_CHORD_KM,
+  );
+  const maxPoints = Math.max(
+    16,
+    Math.min(
+      MAX_PATH_POINTS,
+      Number(countOrOptions.maxPoints) || MAX_PATH_POINTS,
+    ),
+  );
+  const baseSteps = clamp(Math.ceil(totalKm / maxChordKm), 48, maxPoints - 1);
   const out = [];
-  for (let i = 0; i < n; i++) {
-    const sample = scenarioSample(route, i / (n - 1));
-    if (sample)
+  for (let i = 0; i <= baseSteps; i++) {
+    const sample = scenarioSample(route, i / baseSteps);
+    if (sample) {
       out.push({
         latitude: sample.latitude,
         longitude: sample.longitude,
         altFt: sample.altFt,
       });
+    }
   }
   return out;
 }

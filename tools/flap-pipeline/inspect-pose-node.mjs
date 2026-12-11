@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-const root = 'D:/FlightWeb/01-运行核心/flight-web/public/models/fsltl';
+import { POSE_ROOT } from './pipelinePaths.mjs';
+const root = POSE_ROOT;
 const [code, match] = process.argv.slice(2);
 const pose = JSON.parse(fs.readFileSync(`${root}/${code}/${code}.poses.json`, 'utf8'));
 for (const [name, def] of Object.entries(pose.anims||{})) {

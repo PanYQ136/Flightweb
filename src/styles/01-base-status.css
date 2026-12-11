@@ -1,0 +1,773 @@
+:root {
+  --surface: #0b1016;
+  --surface-raised: #131b24;
+  --line: #24313d;
+  --text: #e8eef5;
+  --text-dim: #92a3b4;
+  --accent: #4fd1c5;
+
+  /* 2026-12 HUD 布局基线：边缘、圆角、表面与阴影统一取 4px 网格。
+     地图控件、状态卡、命令坞、二级浮层共用，避免各面板各写一套尺寸。 */
+  --hud-edge: 16px;
+  --hud-surface: #10141a;
+  --hud-surface-translucent: rgb(16 20 26 / 92%);
+  --hud-border: rgb(255 255 255 / 14%);
+  --hud-border-strong: rgb(255 255 255 / 20%);
+  --hud-shadow: 0 18px 44px rgb(0 0 0 / 42%);
+  --hud-radius-lg: 16px;
+  --hud-radius-md: 12px;
+  --hud-radius-sm: 8px;
+
+  /* P3 动效令牌：每个角色只允许一条曲线；时长与之配对。
+     Cesium 相机动画与回放 rAF 属库/数据播放，不接入这里。 */
+  --ease-out: cubic-bezier(0, 0, 0.58, 1);
+  --ease-out-strong: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.42, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
+  --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring: linear(
+    0,
+    0.32,
+    0.78,
+    1.04,
+    1.09,
+    1.06,
+    1.02,
+    1,
+    0.99,
+    0.99,
+    1
+  );
+  --ease-emphasized: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-sm: 160ms;
+  --duration-md: 240ms;
+  --duration-lg: 320ms;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  /* 本工程是满视口地图，页面本身不该有滚动条。内部面板各自用
+     overflow:auto 自行滚动，不受这条影响。 */
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+  font:
+    13px/1.5 'Segoe UI',
+    'Microsoft YaHei',
+    system-ui,
+    sans-serif;
+}
+
+#cesiumContainer {
+  position: absolute;
+  inset: 0;
+}
+
+/* z6 契约落地：worldOverlay 的卡片画布此前在 CSS 里无任何规则、是普通流里的裸
+   div，排在 absolute 的 #cesiumContainer 之后 —— 按 CSS 绘制顺序定位元素压在普通流
+   之上，所以卡片实际画在地图之下、不可见。occluders.js 的 HOST_TOP_Z_INDEX=6 一直
+   假设 host 处于 z6，但这个层级从未被建立，整套软避让/硬否决判定都在拿一个不存在的
+   基准做决策。这里把 root 钉成 fixed/z6/pointer-events:none：卡片升到地图之上、
+   低于高层 chrome（command-dock z26 等），且不吃点击（点击仍走 Cesium LEFT_CLICK +
+   hitTestWorldOverlay，见 tracking.js）。配套地，#flight-status / #imagery-credit /
+   #fallback-banner 是层级 ≤6 却不在 occluder 清单里的可见 UI，已补进清单由 arbiter
+   硬避让，否则卡片会盖住它们（违反「标签绝不遮挡 UI」）。 */
+#world-overlay-root {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+/* 2026-12-11：overlay 画布在 JS 产生第一帧前保持 0×0，避免 canvas 默认
+   300×150 的未初始化表面在 Chromium/Windows 上被合成成黑块。首次真正
+   绘制时由 sizeCanvasSurface() 写入内联宽高覆盖此规则。 */
+#world-overlay-canvas {
+  width: 0;
+  height: 0;
+  background: transparent;
+}
+
+/* 跟随 + 三维模型时页面滚动条每帧翻转的根因修复。
+   实测：412 帧里滚动条状态翻转 411 次，视口在 1600x900 与 1585x885 之间跳。
+   #world-overlay-root 此前在 CSS 里一条规则都没有，是普通流里的裸 div，内部
+   <canvas> 保持默认 display:inline —— 基线下沉预留的 4px 把文档高度顶到
+   904 > 视口 900，于是出滚动条 → 视口变 885 → 画布缩到 885 → 不再溢出 →
+   滚动条消失 → 回到 900，形成 60 Hz 振荡。canvas 设为 block 消掉这 4px。
+   工程内另外两个 canvas（cockpitContactDot 纹理、legacyCapabilities 探针）
+   都是离屏的，不进文档流，不受影响。 */
+canvas {
+  display: block;
+}
+
+/* P2-12：底图授权署名常驻显示（高德/Esri credit 由 imagery provider 注入，
+   经 Cesium CreditDisplay 渲染）。此前 display:none 属授权展示缺失；现改为
+   左下角小字、限宽换行，不遮挡命令坞（坞在底部居中，credit 贴左）。Cesium
+   徽标隐藏，保留数据来源文字；口径见 DATA_SOURCES.md。 */
+#cesiumContainer .cesium-viewer-bottom {
+  left: 10px;
+  right: auto;
+  bottom: 4px;
+  max-width: min(46vw, 520px);
+  font-size: 10px;
+  line-height: 1.35;
+  opacity: 0.82;
+}
+
+#cesiumContainer .cesium-credit-textContainer {
+  display: inline;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+#flight-status {
+  position: absolute;
+  top: var(--hud-edge);
+  left: var(--hud-edge);
+  width: min(280px, calc(100vw - 32px));
+  min-width: 0;
+  max-width: calc(100vw - 32px);
+  padding: 12px 14px;
+  overflow: hidden;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-lg);
+  background: var(--hud-surface-translucent);
+  box-shadow: var(--hud-shadow);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  /* 折叠/展开：只动宽度与内边距，高度交给 .status-fold 的网格行。
+     350ms + easeOutBack（--ease-overshoot）＝轻微回弹的果冻感。 */
+  transition:
+    width 350ms var(--ease-overshoot),
+    padding 350ms var(--ease-overshoot);
+}
+
+/* 折叠态：120×44（移动端 56，由 44px 数据源徽标撑高）的迷你面板。
+   宽度与命令坞同高、同 16px 圆角，视觉上就是同一套 HUD 表面。 */
+#flight-status[data-collapsed='true'] {
+  width: 120px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+#flight-status .status-head {
+  display: grid;
+  grid-template-columns: auto minmax(88px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hud-border);
+  transition:
+    margin-bottom 350ms var(--ease-overshoot),
+    padding-bottom 350ms var(--ease-overshoot),
+    border-color 350ms var(--ease-overshoot);
+}
+
+/* 折叠态不保留表头分隔线与下边距，迷你面板里只剩标题。
+   与 .status-fold 的 0fr 同曲线收起，避免先塌 16px 再动画的闪跳。 */
+#flight-status[data-collapsed='true'] .status-head {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom-color: transparent;
+}
+
+/* 标题就是折叠开关（原生 button，键盘可聚焦）。
+   折叠态用 ::after 把整块迷你面板铺成热区，不必瞄准四个字。 */
+#flight-status .status-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+#flight-status .status-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+#flight-status[data-collapsed='true'] .status-toggle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* 折叠态隐藏语言选择器与数据源徽标：visibility 顺带移出 Tab 序列；
+   两者仍占原布局位，宽度动画期间节点不会突然消失造成抖动。 */
+#flight-status #locale-select,
+#flight-status #source-chip {
+  transition: opacity 160ms ease;
+}
+
+#flight-status[data-collapsed='true'] #locale-select,
+#flight-status[data-collapsed='true'] #source-chip {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 120ms ease,
+    visibility 0s linear 120ms;
+}
+
+#flight-status .status-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #f2f7fb;
+}
+
+#flight-status .status-title::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgb(79 209 197 / 14%);
+}
+
+/* 语言选择器：嵌在标题行内，不新增面板行——横屏 375px 高度断言依赖面板高度不变。
+   竖屏用纵向 padding 把可点区域扩到 ~40px（P2-1 触控目标），横屏媒体查询压回 28px。 */
+#locale-select {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  min-height: 28px;
+  padding: 0 22px 0 8px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-sm);
+  appearance: none;
+  background-color: #0e151d;
+  background-color: color-mix(in srgb, var(--surface) 92%, transparent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238fa3b8' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+#locale-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#locale-select:disabled {
+  opacity: 0.6;
+}
+
+/* 数据源徽标：演示态必须与实时态在形状/颜色上都不同，不能只靠小字文案区分。 */
+#source-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 52px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-sm);
+  background: rgb(255 255 255 / 3%);
+  color: var(--text-dim);
+  font:
+    600 11px/1 'Consolas',
+    'SFMono-Regular',
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.12em;
+  text-align: center;
+  cursor: pointer;
+}
+
+#source-chip:hover {
+  color: var(--text);
+  border-color: var(--text-dim);
+}
+
+#source-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#source-chip[data-mode='live'] {
+  border-color: #2f8f89;
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  color: var(--accent);
+}
+
+#source-chip[data-mode='demo'],
+#source-chip[data-mode='stale'] {
+  border-color: #8a6a2f;
+  border-color: color-mix(in srgb, #f0c46b 60%, var(--line));
+  color: #f0c46b;
+}
+
+#source-chip[data-mode='error'] {
+  border-color: #b4533f;
+  color: #ff8f7a;
+}
+
+#fallback-banner {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 2;
+  max-width: min(560px, calc(100vw - 32px));
+  min-height: 44px;
+  padding: 9px 14px;
+  transform: translateX(-50%);
+  border: 1px solid #8a6a2f;
+  border: 1px solid color-mix(in srgb, #f0c46b 55%, var(--line));
+  border-radius: 4px;
+  background: #2a2213;
+  background: color-mix(in srgb, #2a2213 92%, transparent);
+  color: #f4d79a;
+  font:
+    13px/1.5 'Segoe UI',
+    'Microsoft YaHei',
+    system-ui,
+    sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+#fallback-banner:hover {
+  background: #352a16;
+  background: color-mix(in srgb, #352a16 95%, transparent);
+}
+
+#fallback-banner:focus-visible {
+  outline: 2px solid #f0c46b;
+  outline-offset: 2px;
+}
+
+#fallback-banner[hidden] {
+  display: none;
+}
+
+/* 折叠内容：grid-template-rows 0fr ↔ 1fr 是官方支持的网格行插值动画
+   （MDN Animatable CSS properties: grid-template-rows），高度按真实内容
+   计算，不需要 JS 猜 max-height；内层 min-height:0 是 0fr 能塌到底的前提。 */
+#flight-status .status-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 350ms var(--ease-overshoot);
+}
+
+#flight-status .status-fold-inner {
+  /* 与展开态内容宽（280 - 14×2）一致：宽度动画时正文不重排、不抖动。 */
+  min-width: 252px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#flight-status[data-collapsed='true'] .status-fold {
+  grid-template-rows: 0fr;
+}
+
+#flight-status .status-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#flight-status .row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+  line-height: 1.35;
+}
+
+#flight-status .k {
+  flex: none;
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+#flight-status .v {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+@media (min-width: 721px) {
+  #flight-status .status-body .row + .row {
+    border-top: 1px solid rgb(255 255 255 / 5%);
+  }
+}
+
+#flight-status .hint {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--hud-border);
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+#flight-status[data-state='error'] .v[data-field='source'] {
+  color: #ff8f7a;
+}
+
+#flight-status[data-state='stale'] .v[data-field='freshness'] {
+  color: #f0c46b;
+}
+
+#flight-status[data-state='demo'] .v[data-field='freshness'],
+#flight-status[data-state='demo'] .v[data-field='source'] {
+  color: #f0c46b;
+}
+
+/* P0-3：移动端底部改纵向单列——命令坞 16px、扩展条 52px、状态摘要 88px、
+   详情卡 148px，四层互不重叠（修复前状态卡 y657-828 压住坞与扩展条，
+   选中后详情卡把坞三键盖到不可点）。状态卡折叠为「标题 + 数据源 + 机数」一行。 */
+@media (max-width: 720px) {
+  #flight-status {
+    top: auto;
+    right: auto;
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    left: 16px;
+    width: calc(100vw - 32px);
+    min-width: 0;
+    max-width: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+  }
+
+  /* 移动端展开态仍是原有的一行摘要（标题/语言/源/机数），
+     折叠态只缩到 120px，由上面的 [data-collapsed] 规则接管。 */
+  #flight-status .status-fold,
+  #flight-status .status-fold-inner {
+    min-width: 0;
+  }
+
+  #flight-status .status-fold {
+    flex: none;
+  }
+
+  #flight-status .status-head {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  #flight-status .status-title {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  #flight-status #locale-select {
+    flex: 1 1 auto;
+    width: auto;
+    height: 36px;
+    padding: 2px 22px 2px 6px;
+  }
+
+  #source-chip {
+    height: 44px;
+    min-height: 44px;
+  }
+
+  /* 其余行在窄屏收起，详情卡里仍有完整字段（源/新鲜度/更新时间）。 */
+  #flight-status .row {
+    display: none;
+  }
+
+  #flight-status .row[data-row='count'] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+  }
+
+  #flight-status .hint {
+    display: none;
+  }
+
+  #fallback-banner {
+    top: calc(16px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+  }
+}
+
+/* 窄屏横屏（如 667×375）：底部纵向排布会把摘要行推到视口 50% 以上，
+   改为与宽横屏一致的左上状态卡 + 底部坞；详情卡抬到坞上方。 */
+@media (orientation: landscape) and (max-height: 420px) and (max-width: 720px) {
+  #flight-status {
+    top: calc(16px + env(safe-area-inset-top, 0px));
+    right: auto;
+    bottom: auto;
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    max-width: min(320px, calc(100vw - 32px));
+    display: block;
+    padding: 6px 10px;
+  }
+
+  #flight-status .status-head {
+    margin: 0 0 4px;
+    padding: 0 0 4px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  #flight-status .row[data-row='count'] {
+    display: flex;
+    padding: 0;
+  }
+
+  #fallback-banner {
+    top: auto;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* 320px 宽度下标题保留：它是折叠开关，也是迷你面板唯一内容；
+   超出的语言选择器/徽标由面板 overflow:hidden 裁切，不再隐藏标题。 */
+
+@media (max-width: 480px) {
+  #flight-status {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  /* 紧凑单行：≤480 旧的 4px 上下留白会把摘要行撑回两行高度。 */
+  #flight-status .status-head {
+    margin: 0;
+    padding: 0;
+  }
+
+  #flight-status .row[data-row='count'] {
+    padding: 0;
+  }
+
+  #flight-status .hint {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 420px) {
+  #flight-status {
+    padding: 8px 10px;
+  }
+
+  /* 横屏高度预算紧：把竖屏扩出来的触控 padding 压回，守住面板高度断言。 */
+  #locale-select {
+    padding: 2px 22px 2px 4px;
+  }
+
+  #flight-status .hint {
+    display: none;
+  }
+}
+
+/* Wide, short landscape (812×375 etc.): keep status top-left and move the
+   banner to the bottom so the two never share the same vertical band. */
+@media (orientation: landscape) and (max-height: 420px) and (min-width: 721px) {
+  #flight-status {
+    top: calc(16px + env(safe-area-inset-top, 0px));
+    right: auto;
+    bottom: auto;
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    max-width: min(360px, calc(100vw - 32px));
+  }
+
+  #flight-status #source-chip {
+    height: 44px;
+    min-height: 44px;
+  }
+
+  /* 375px 高横屏下状态栏必须低于视口 50%，否则会压缩地球可视区。 */
+  #flight-status .row {
+    padding: 0;
+  }
+
+  #fallback-banner {
+    top: auto;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* P2-14：RTL（ar）镜像——物理 left/right 属性在 dir=rtl 下必须翻转，
+   否则状态栏与数值列停在阅读起点反侧。 */
+[dir='rtl'] #flight-status {
+  left: auto;
+  right: 16px;
+}
+
+[dir='rtl'] #fallback-banner {
+  text-align: right;
+}
+
+[dir='rtl'] #flight-status .v {
+  text-align: left;
+}
+
+/* 增强 A / D-UI-1：历史航迹独立紧凑行，不挤占 status-head 的 177px 预算。 */
+#flight-status .row[hidden] {
+  display: none; /* .row 的 display:flex 会压过 hidden 属性，必须显式恢复 */
+}
+
+#flight-status .hist-row {
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+#flight-status .hist-btn {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#flight-status .hist-btn:hover {
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+
+#flight-status #hist-hours {
+  flex: none;
+  padding: 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 12px;
+}
+
+#flight-status .hist-state {
+  flex: 1 1 auto;
+  font-size: 12px;
+}
+
+#flight-status .hist-gcj {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+/* 系统开启“减少动态效果”时，折叠退化为瞬时切换（MDN prefers-reduced-motion）。 */
+@media (prefers-reduced-motion: reduce) {
+  #flight-status,
+  #flight-status .status-head,
+  #flight-status .status-fold,
+  #flight-status #locale-select,
+  #flight-status #source-chip {
+    transition-duration: 1ms !important;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 420px) and (min-width: 721px) {
+  [dir='rtl'] #flight-status {
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    left: auto;
+  }
+}
+
+/* R1：四源菜单（chip 点击展开）。fixed 定位由 JS 放置；不新增定时器。 */
+#source-menu {
+  position: fixed;
+  z-index: 40;
+  min-width: 168px;
+  width: min(240px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border: 1px solid var(--gev-border, rgba(255, 255, 255, 0.18));
+  border-radius: 10px;
+  background: var(--gev-panel, rgba(16, 20, 26, 0.92));
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#source-menu[hidden] {
+  display: none;
+}
+#source-menu button {
+  appearance: none;
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 10px;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  color: var(--gev-text, #e8edf2);
+  background: transparent;
+  cursor: pointer;
+}
+#source-menu button:hover,
+#source-menu button:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+}
+#source-menu button.is-active {
+  background: rgba(88, 166, 255, 0.22);
+}
+#source-menu button.is-active::after {
+  content: ' ✓';
+}
+#source-menu-note {
+  margin: 4px 2px 0;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 10px;
+  line-height: 1.45;
+  /* R2：授权长文案必须在菜单宽度内换行——它曾把菜单撑到 624px 宽。 */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: rgba(232, 237, 242, 0.62);
+}
+#view3d-badge {
+  position: fixed;
+  top: 10px;
+  right: 12px;
+  z-index: 30;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(88, 166, 255, 0.5);
+  background: rgba(16, 20, 26, 0.82);
+  color: #9ecbff;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+#view3d-badge[hidden] {
+  display: none;
+}

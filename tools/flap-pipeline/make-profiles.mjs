@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ASSET_ROOT } from './pipelinePaths.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CAP = path.join(HERE, 'output', 'fleet-flap-capability.json');
 const OUT_DIR = path.join(HERE, 'profiles', 'draft');
-const BASE_DIR = process.env.FSLTL_GLB_DIR || 'D:/FlightWeb/02-成品资产/out/fsltl-baked';
+const BASE_DIR = ASSET_ROOT;
 const ONLY_BASE = !process.argv.includes('--all');
 
 const cap = JSON.parse(fs.readFileSync(CAP, 'utf8'));

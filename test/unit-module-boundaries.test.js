@@ -81,3 +81,19 @@ test('detail-card weather requests live in their own module', () => {
   assert.doesNotMatch(weather, /document\./);
   assert.doesNotMatch(weather, /from '\.\/flightDetailCard\.js'/);
 });
+
+test('Cesium private node fields stay inside the compatibility adapter', () => {
+  const privateAccess = /\._(?:runtimeNodes?|transformToRoot|name)\b/;
+  for (const rel of [
+    'src/layers/flights/aircraftPoseCore.js',
+    'src/layers/flights/aircraftPose.js',
+    'src/layers/flights/queriesMethods.js',
+    'runtime-check.html',
+  ]) {
+    assert.doesNotMatch(read(rel), privateAccess, rel);
+  }
+  const adapter = read('src/layers/flights/cesiumModelNodes.js');
+  assert.match(adapter, /export function listModelNodeNames/);
+  assert.match(adapter, /export function modelNodeTransformToRoot/);
+  assert.match(adapter, privateAccess);
+});

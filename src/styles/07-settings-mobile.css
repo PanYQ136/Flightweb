@@ -1,0 +1,141 @@
+/* ── 设置高级区 ─────────────────────────────────────────────── */
+#settings-panel .sp-advanced {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+#settings-panel .sp-advanced summary {
+  cursor: pointer;
+  color: #9fb0bf;
+  font-size: 11px;
+  user-select: none;
+}
+#settings-panel .sp-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 7px;
+}
+#settings-panel .sp-advanced-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+#settings-panel .sp-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 25px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: transparent;
+  color: #cfdae3;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+#settings-panel .sp-action:hover,
+#settings-panel .sp-action:focus-visible {
+  border-color: rgba(88, 166, 255, 0.55);
+  background: rgba(88, 166, 255, 0.12);
+  color: #fff;
+}
+#settings-panel .sp-import {
+  position: relative;
+  overflow: hidden;
+}
+#settings-panel .sp-health {
+  margin: 0;
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #9fb0bf;
+  font-size: 9px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+#settings-panel .sp-advanced-note {
+  margin: 0;
+  color: #6f8394;
+  font-size: 9px;
+  line-height: 1.45;
+}
+#settings-panel .sp-shortcuts {
+  margin: 0;
+  padding-left: 15px;
+  color: #7e92a4;
+  font-size: 9px;
+  line-height: 1.7;
+}
+#settings-panel .sp-shortcuts kbd {
+  display: inline-block;
+  min-width: 14px;
+  padding: 0 3px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #cfdae3;
+  font-family: inherit;
+  font-size: 9px;
+  text-align: center;
+}
+
+/* ── 移动端 / 矮屏收敛 ────────────────────────────────────── */
+@media (max-width: 700px) {
+  #command-dock .cd-overlay,
+  #command-dock .cd-search {
+    width: calc(100vw - 22px);
+    max-height: min(68vh, 560px);
+  }
+  #command-dock .cd-search {
+    bottom: calc(100% + 10px);
+  }
+  #command-dock .cd-results {
+    max-height: 36vh;
+  }
+  #command-dock .cd-result {
+    padding: 6px 7px;
+  }
+  #weather-suite {
+    left: 50%;
+    right: auto;
+    top: 64px;
+    bottom: auto;
+    transform: translateX(-50%);
+    width: calc(100vw - 22px);
+    max-height: min(70vh, calc(100vh - 140px));
+  }
+  #weather-suite .ws-airport-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #weather-suite .ws-airport-load {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  #weather-suite .ws-radar-controls {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  #cd-workbench .wb-presets {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #cd-replay-panel .rp-pick-hint {
+    display: none;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  #command-dock .cd-overlay,
+  #command-dock .cd-search {
+    max-height: calc(100vh - 100px);
+  }
+  #weather-suite {
+    top: 50px;
+    max-height: calc(100vh - 100px);
+  }
+  #command-dock .cd-result {
+    padding: 4px 7px;
+  }
+  #cd-replay-panel .rp-chart-wrap {
+    height: 38px;
+  }
+}

@@ -8,13 +8,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { ASSET_ROOT } from './pipelinePaths.mjs';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const MANIFEST = process.env.ANIM_AUDIT || path.join(
-  process.env.FSLTL_GLB_DIR || 'D:/FlightWeb/02-成品资产/out/fsltl-baked',
-  'animation-audit.json',
-);
+const MANIFEST =
+  process.env.ANIM_AUDIT || path.join(ASSET_ROOT, 'animation-audit.json');
 
 const mode = process.argv[2] || 'all';
 const manifest = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));

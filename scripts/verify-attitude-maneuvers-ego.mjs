@@ -3,7 +3,9 @@
  * 读取探针在 t0/t1 两个时刻的位置、高度、升降率、航向与渲染姿态，并抽样截图。
  * 走 `node scripts/run-ego.mjs scripts/verify-attitude-maneuvers-ego.mjs`。
  */
-const OUT = 'D:/System/文档/Doubao/实时航班-姿态扩展-20261130/';
+const OUT =
+  (globalThis.__FLIGHTWEB_PATHS?.artifact || 'D:/System/文档/Doubao') +
+  '/实时航班-姿态扩展-20261130/';
 const BASE = (
   globalThis.__EGO_PARAMS?.[0] ||
   process.env.EGO_VERIFY_BASE ||

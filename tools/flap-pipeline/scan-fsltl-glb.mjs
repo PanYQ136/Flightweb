@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ASSET_ROOT } from './pipelinePaths.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = process.env.FSLTL_GLB_DIR || 'D:/FlightWeb/02-成品资产/out/fsltl-baked';
+const ROOT = ASSET_ROOT;
 const OUT = path.join(HERE, 'output', 'flap-scan-report.json');
 const ARGS = process.argv.slice(2);
 const INPUT = ARGS[0] ? path.resolve(ARGS[0]) : ROOT;

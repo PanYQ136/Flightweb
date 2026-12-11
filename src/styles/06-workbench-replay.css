@@ -1,0 +1,575 @@
+/* 工作台独立面板开关：display:none 比 visibility 更彻底，避免不可见但
+   仍接收指针/焦点；地图画布与坞本身永远不受影响。 */
+body.wb-hide-flight-status #flight-status,
+body.wb-hide-flight-detail #flight-detail,
+body.wb-hide-status-bar #status-bar,
+body.wb-hide-map-controls #map-controls,
+body.wb-hide-map-tools #map-tools,
+body.wb-hide-gpu-label #gpu-label,
+body.wb-hide-view3d-badge #view3d-badge {
+  display: none !important;
+}
+
+/* ── 回放时间轴 ─────────────────────────────────────────────── */
+#cd-replay-panel .rp-target {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 2px 4px;
+  min-width: 0;
+}
+#cd-replay-panel .rp-target-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: #fff;
+}
+#cd-replay-panel .rp-target-meta {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #8fa3b3;
+  font-size: 10px;
+}
+#cd-replay-panel .rp-picker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 5px 0;
+}
+#cd-replay-panel .rp-query {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #0c1116;
+  color: #eaf2f8;
+  font: inherit;
+  font-size: 11px;
+}
+#cd-replay-panel .rp-pick-hint {
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #7890a3;
+  font-size: 10px;
+}
+#cd-replay-panel .rp-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+#cd-replay-panel .rp-label,
+#cd-replay-panel .rp-mini-label {
+  color: #9fb0bf;
+  font-size: 11px;
+}
+#cd-replay-panel .rp-segments {
+  display: flex;
+  gap: 3px;
+}
+#cd-replay-panel .rp-segment {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: transparent;
+  color: #9fb0bf;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+#cd-replay-panel .rp-segment[aria-pressed='true'] {
+  border-color: rgba(88, 166, 255, 0.55);
+  background: rgba(88, 166, 255, 0.16);
+  color: #dceeff;
+}
+#cd-replay-panel .rp-btn {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #cfdae3;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+#cd-replay-panel .rp-btn:hover,
+#cd-replay-panel .rp-btn:focus-visible {
+  border-color: rgba(88, 166, 255, 0.58);
+  background: rgba(88, 166, 255, 0.14);
+  color: #fff;
+}
+#cd-replay-panel .rp-reload {
+  margin-left: auto;
+}
+#cd-replay-panel .rp-error {
+  margin: 4px 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 138, 128, 0.38);
+  border-radius: 7px;
+  background: rgba(38, 20, 20, 0.85);
+  color: #ffb4a8;
+  font-size: 11px;
+}
+#cd-replay-panel .rp-error[hidden] {
+  display: none;
+}
+#cd-replay-panel .rp-timeline-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+#cd-replay-panel .rp-timeline {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: #58a6ff;
+}
+#cd-replay-panel .rp-time {
+  flex: 0 0 auto;
+  width: 36px;
+  text-align: center;
+  color: #9fb0bf;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+#cd-replay-panel .rp-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 5px 0;
+}
+#cd-replay-panel .rp-stat {
+  padding: 3px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 5px;
+  color: #9fb0bf;
+  font-size: 10px;
+}
+#cd-replay-panel .rp-chart-wrap {
+  height: 48px;
+  margin: 5px 0;
+  padding: 2px 3px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+}
+#cd-replay-panel .rp-chart-wrap svg {
+  display: block;
+  width: 100%;
+  height: 44px;
+}
+#cd-replay-panel .rp-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 5px 0;
+}
+#cd-replay-panel .rp-select {
+  height: 26px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: #0c1116;
+  color: #e6f2fb;
+  font: inherit;
+  font-size: 11px;
+}
+#cd-replay-panel .rp-check-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #9fb0bf;
+  font-size: 11px;
+}
+#cd-replay-panel .rp-check-label input {
+  accent-color: #58a6ff;
+}
+#cd-replay-panel .rp-play.is-playing {
+  border-color: rgba(255, 196, 92, 0.6);
+  color: #ffd166;
+}
+#cd-replay-panel .rp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 6px 0;
+}
+#cd-replay-panel .rp-foot {
+  margin: 6px 0 0;
+  color: #6f8394;
+  font-size: 10px;
+  line-height: 1.4;
+}
+#cd-replay-panel .rp-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── 天气台（覆盖旧的窄条布局）────────────────────────────── */
+#weather-suite {
+  right: var(--hud-edge);
+  top: 92px;
+  z-index: 40;
+  width: min(384px, calc(100vw - 32px));
+  max-height: min(72vh, 620px);
+  overflow: auto;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-lg);
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+  color: #dfe8ef;
+  font-size: 12px;
+}
+#weather-suite .ws-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#weather-suite .ws-head b {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+#weather-suite .ws-close {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-sm);
+  background: transparent;
+  color: #cfdae3;
+  font-size: 16px;
+  line-height: 28px;
+  cursor: pointer;
+}
+#weather-suite .ws-close:hover,
+#weather-suite .ws-close:focus-visible {
+  border-color: rgba(88, 166, 255, 0.6);
+  color: #fff;
+}
+#weather-suite .ws-airport-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px;
+  align-items: center;
+}
+#weather-suite .ws-select {
+  min-width: 0;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-sm);
+  background: #0c1116;
+  color: #e6f2fb;
+  font: inherit;
+  font-size: 11px;
+}
+#weather-suite .ws-select-small {
+  height: 26px;
+  font-size: 10px;
+}
+#weather-suite .ws-btn {
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--hud-radius-sm);
+  border: 1px solid var(--hud-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: #dfe8ef;
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#weather-suite .ws-airport-near,
+#weather-suite .ws-airport-load {
+  width: auto;
+  color: #cfe9ff;
+}
+#weather-suite .ws-btn:hover,
+#weather-suite .ws-btn:focus-visible {
+  border-color: rgba(88, 166, 255, 0.55);
+  background: rgba(88, 166, 255, 0.12);
+}
+#weather-suite .ws-btn[aria-pressed='true'] {
+  border-color: rgba(88, 166, 255, 0.65);
+  background: rgba(88, 166, 255, 0.14);
+  color: #bfe0ff;
+}
+#weather-suite .ws-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#weather-suite .ws-briefing {
+  padding: 10px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-md);
+  background: rgba(255 255 255 / 3.5%);
+}
+#weather-suite .ws-briefing[hidden] {
+  display: none;
+}
+#weather-suite .ws-brief-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#weather-suite .ws-brief-code {
+  font-size: 14px;
+  color: #fff;
+}
+#weather-suite .ws-observed {
+  margin-left: auto;
+  color: #7890a3;
+  font-size: 10px;
+}
+#weather-suite .ws-cat {
+  display: inline-block;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #071018;
+  background: #9fb0bf;
+}
+#weather-suite .ws-vfr {
+  background: #5ddb7a;
+}
+#weather-suite .ws-mvfr {
+  background: #62a9ff;
+}
+#weather-suite .ws-ifr {
+  background: #ff7b68;
+}
+#weather-suite .ws-lifr {
+  background: #f06bdb;
+}
+#weather-suite .ws-na {
+  background: #6f8394;
+  color: #fff;
+}
+#weather-suite .ws-raw {
+  margin: 6px 0;
+  color: #d8e3ec;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+#weather-suite .ws-brief-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 8px;
+}
+#weather-suite .ws-brief-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 10px;
+}
+#weather-suite .ws-brief-row span {
+  color: #8fa3b3;
+}
+#weather-suite .ws-brief-row b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #dfe8ef;
+  font-weight: 500;
+}
+#weather-suite .ws-taf {
+  margin-top: 5px;
+  color: #9fb0bf;
+  font-size: 10px;
+}
+#weather-suite .ws-taf summary {
+  cursor: pointer;
+  color: #9ecbff;
+}
+#weather-suite .ws-taf-raw {
+  max-height: 90px;
+  overflow: auto;
+  margin: 4px 0 0;
+  padding: 5px;
+  border-radius: 5px;
+  background: #0c1116;
+  color: #d8e3ec;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 9px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+#weather-suite .ws-empty {
+  margin: 2px 0;
+  color: #8fa3b3;
+  font-size: 11px;
+}
+#weather-suite .ws-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 1px 2px;
+}
+#weather-suite .ws-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #6f8394;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+#weather-suite .ws-legend-item i {
+  display: none;
+}
+#weather-suite .ws-legend-item.ws-vfr {
+  background: #2f8f4e;
+}
+#weather-suite .ws-legend-item.ws-mvfr {
+  background: #3478c8;
+}
+#weather-suite .ws-legend-item.ws-ifr {
+  background: #c55141;
+}
+#weather-suite .ws-legend-item.ws-lifr {
+  background: #b248a3;
+}
+#weather-suite .ws-legend-item i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9fb0bf;
+}
+#weather-suite .ws-vfr i {
+  background: #5ddb7a;
+}
+#weather-suite .ws-mvfr i {
+  background: #62a9ff;
+}
+#weather-suite .ws-ifr i {
+  background: #ff7b68;
+}
+#weather-suite .ws-lifr i {
+  background: #f06bdb;
+}
+#weather-suite .ws-section-title {
+  color: #eaf6ff;
+  font-size: 11px;
+  font-weight: 600;
+}
+#weather-suite .ws-layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#weather-suite .ws-layer-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#weather-suite .ws-layer-row .ws-btn {
+  width: 100%;
+}
+#weather-suite .wx-error {
+  margin: 0 2px;
+  padding: 0;
+  color: #ffb4a8;
+  font-size: 10px;
+  line-height: 1.35;
+}
+#weather-suite .wx-error[hidden] {
+  display: none;
+}
+#weather-suite .ws-radar-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(80px, 1fr);
+  gap: 4px 6px;
+  align-items: center;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+#weather-suite .ws-radar-controls[hidden] {
+  display: none;
+}
+#weather-suite .ws-mini-label {
+  color: #8fa3b3;
+  font-size: 10px;
+}
+#weather-suite .ws-range {
+  width: 100%;
+  accent-color: #58a6ff;
+}
+#weather-suite .ws-route-briefing {
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+#weather-suite .ws-route-briefing[hidden] {
+  display: none;
+}
+#weather-suite .ws-route-head {
+  margin-bottom: 3px;
+  color: #eaf6ff;
+  font-size: 11px;
+  font-weight: 600;
+}
+#weather-suite .ws-route-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 10px;
+}
+#weather-suite .ws-route-row b {
+  color: #fff;
+}
+#weather-suite .ws-route-raw {
+  flex: 1 1 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #8fa3b3;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+#weather-suite .ws-foot {
+  margin: 2px 0 0;
+  color: #6f8394;
+  font-size: 9px;
+  line-height: 1.4;
+}

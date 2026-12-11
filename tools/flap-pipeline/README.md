@@ -37,3 +37,15 @@
 - Cesium `ModelNode`：`matrix` 为局部矩阵，`originalMatrix` 为原始矩阵。
 - Khronos glTF：节点 hierarchy、mesh、skin/animation 标准结构。
 - Blender Bisect：可按平面切割网格，Fill 会继承相邻拓扑；本管线只切下翼面后缘。
+
+## 工具链镜像
+
+- 代码唯一源：`01-运行核心/flight-web/tools/flap-pipeline`（受 git 管理）。
+- 运行数据镜像：`04-工具链/pipelines/flap-pipeline`，保留 `profiles/`、`output/` 与 `output/logs/`。
+- 镜像目录内的脚本和本文是副本，不要直接修改；改脚本只改代码源，再覆盖镜像。
+- 校验与同步：
+
+```bash
+node tools/flap-pipeline/sync-mirror.mjs
+node tools/flap-pipeline/sync-mirror.mjs --write
+```

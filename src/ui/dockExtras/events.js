@@ -3,7 +3,11 @@
  * 接线顺序、初始更新时机与 dispose 拆卸顺序与原内联实现逐位一致。
  * 4A：设置面板改为三 tab（常规 / 画质 / 地形），Esc 一次关闭。
  */
-import { BASEMAP_MODE_STORAGE_KEY, BASEMAP_MODES } from '../../maps/imagery.js';
+import {
+  BASEMAP_MODE_STORAGE_KEY,
+  BASEMAP_MODES,
+  DEFAULT_BASEMAP_MODE,
+} from '../../maps/imagery.js';
 import { locateDevice } from '../../compat/legacyCapabilities.js';
 import {
   markOverlayOpened,
@@ -180,7 +184,7 @@ export function wireDockExtrasEvents({
   };
   const onResetAll = () => {
     qualityPageUi?.reset();
-    setCheckedRadio(radios, 'tianditu');
+    setCheckedRadio(radios, DEFAULT_BASEMAP_MODE);
     setCheckedRadio(terrainRadios, 'off');
     try {
       globalThis.localStorage?.removeItem(BASEMAP_MODE_STORAGE_KEY);
@@ -476,7 +480,7 @@ export function wireDockExtrasEvents({
   doc.addEventListener(DOCK_OVERLAY_OPEN_EVENT, onDockOverlayOpen);
   doc.addEventListener('weather-suite-dismiss', onWeatherDismiss);
 
-  // 默认天地图是手动源，不在启动时主动定位；auto 仍保留原行为。
+  // 默认 esri 是手动源，不在启动时主动定位；auto 仍保留原行为。
   if (viewer?.__getBaseImageryState?.()?.mode === 'auto')
     void requestLocation();
   setActiveTab(0);

@@ -415,8 +415,9 @@ export function selectedPaintModelSpec(
 const NEAR_FAMILY_BY_MODEL = Object.freeze({ b787: 'b789' });
 
 /**
- * FSLTL 机型码 → 近景家族。只列**已实地验收通过**的机型；
- * A21N 因源模型残留未挂载几何（机头前 10 m 立方体）暂不上线，等单独修。
+ * FSLTL 机型码 → 近景家族快查表。这里列出经过人工回归的常用机型；
+ * 未列出的型号码仍会在 `nearFamilyFor()` 里走 `hasNearAssets()` 全量判断，
+ * 所以本表不是白名单，新增已转换 GLB 的机型无需逐条维护。
  */
 const NEAR_FAMILY_BY_TYPE = Object.freeze({
   B789: 'b789',
@@ -434,7 +435,7 @@ export function nearFamilyFor(farSpec, meta) {
   const key = farSpec?.geometryKey || farSpec?.modelKey || '';
   const type = typeCodeFor(meta);
   if (NEAR_FAMILY_BY_TYPE[type]) return NEAR_FAMILY_BY_TYPE[type];
-  // 44 个已转好 GLB 的机型：型号码小写即家族目录名，不再需要逐条维护映射表。
+  // 已转换 GLB 的机型：型号码小写即家族目录名，不再需要逐条维护映射表。
   const lower = type.toLowerCase();
   if (lower && hasNearAssets(lower)) return lower;
   return NEAR_FAMILY_BY_MODEL[key] || null;

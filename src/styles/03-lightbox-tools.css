@@ -1,0 +1,787 @@
+/* 照片灯箱：只由详情卡打开，层级高于天气台/详情卡，Esc/箭头可退。 */
+#fd-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  grid-template-rows: 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 24px;
+  background: rgba(4, 7, 10, 0.92);
+  color: #e8edf2;
+}
+#fd-lightbox[hidden] {
+  display: none;
+}
+#fd-lightbox .fd-lightbox-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+#fd-lightbox .fd-lightbox-img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 100px);
+  object-fit: contain;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+}
+#fd-lightbox .fd-lightbox-credit {
+  color: rgba(232, 237, 242, 0.62);
+  font-size: 11px;
+  text-decoration: none;
+}
+#fd-lightbox .fd-lightbox-credit[href]:hover {
+  color: #9ecbff;
+  text-decoration: underline;
+}
+#fd-lightbox .fd-lightbox-nav,
+#fd-lightbox .fd-lightbox-close {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e8edf2;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+#fd-lightbox .fd-lightbox-nav:hover,
+#fd-lightbox .fd-lightbox-close:hover {
+  border-color: rgba(89, 208, 255, 0.6);
+  color: #bfe9ff;
+}
+#fd-lightbox .fd-lightbox-nav:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+#fd-lightbox .fd-lightbox-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+#fd-lightbox .fd-lightbox-prev {
+  justify-self: start;
+}
+#fd-lightbox .fd-lightbox-next {
+  justify-self: end;
+}
+#fd-lightbox .fd-lightbox-count {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(232, 237, 242, 0.55);
+  font-size: 11px;
+}
+@media (max-width: 480px) {
+  #fd-lightbox {
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+    padding: 18px 10px 34px;
+  }
+  #fd-lightbox .fd-lightbox-nav {
+    width: 30px;
+    height: 44px;
+    border-radius: 6px;
+  }
+}
+@media (max-width: 480px) {
+  #flight-detail.is-expanded {
+    max-height: 70dvh;
+  }
+  #flight-detail .fd-photo-large {
+    height: 112px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #flight-detail .fd-skel {
+    animation: none;
+  }
+}
+@media (max-width: 480px) {
+  #flight-detail {
+    right: 8px;
+    bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 16px);
+    /* R4：手机上最多 52dvh，至少给地图留一半视口。 */
+    max-height: 52vh;
+    max-height: 52dvh;
+  }
+  #flight-detail .fd-head {
+    touch-action: none;
+    padding-top: 16px;
+  }
+  #flight-detail .fd-drag-handle {
+    position: absolute;
+    top: 5px;
+    left: 50%;
+    display: block;
+    width: 28px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(232, 237, 242, 0.3);
+    transform: translateX(-50%);
+  }
+  #flight-detail.is-dragging {
+    transition: none;
+    cursor: grabbing;
+  }
+}
+/* R9：独立紧凑地图工具栏（右上角、View 3D 徽标下方；严禁进 status-head）。
+   2026-12：三键与 GPU 徽标收进同一外框，外圆角 12、内衬 4 → 内按钮 8；
+   行动按钮靠右，GPU 作为次级状态靠左，形成「状态 | 操作」单行层级。 */
+#map-controls {
+  position: absolute;
+  top: 40px;
+  right: var(--hud-edge);
+  z-index: 25;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100vw - 24px);
+  gap: 2px;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-md);
+  background: var(--hud-surface-translucent);
+  box-shadow: var(--hud-shadow);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+#map-controls .mc-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--hud-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: #dfe8ef;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+#map-controls .mc-btn:hover {
+  border-color: var(--hud-border);
+  background: rgb(255 255 255 / 6%);
+  color: #9ecbff;
+}
+#map-controls .mc-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* 2026-12：右上角天气雷达按钮已移除，天气只从底部“天气”面板进入；
+   右侧保留单列地图工具带，与顶部工具栏共用同一表面与圆角。 */
+/* P1-2：提示条改为视口级浮层（JS 挂到 body）。旧版绝对定位在 #map-controls 内，
+   无 z-index，后挂载的 #map-tools 会盖住它（实测三视口均被覆盖）；
+   移到顶部居中后与右上工具栏、左下状态栏、右下详情卡都不重叠。 */
+#map-controls-toast {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 60;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: rgba(16, 20, 26, 0.92);
+  color: #ffd7a1;
+  font-size: 12px;
+  pointer-events: none;
+}
+#map-controls-toast[hidden] {
+  display: none;
+}
+/* R11：高性能徽标 + 主 context GPU 型号（紧凑行，不进 status-head）。
+   2026-12：作为工具栏内的次级状态置左，右侧以 1px 分隔线与三键分组。 */
+#gpu-label {
+  order: -1;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 10px;
+  height: 30px;
+  line-height: 30px;
+  border: 0;
+  border-right: 1px solid var(--hud-border);
+  border-radius: 0;
+  background: transparent;
+  color: #9ecbff;
+  font-size: 11px;
+}
+/* P1-2：≤900px 收起 GPU 徽标——它与三键同排时工具栏宽 349px，
+   390px 视口下会把 #mc-view 挤到左侧压线（实测 x=29，320px 则负值）。 */
+@media (max-width: 900px) {
+  #gpu-label {
+    display: none;
+  }
+}
+#map-controls-toast.is-on {
+  /* P3：曲线写进关键帧分段（进 ease-out / 出 ease-in）；基础曲线用 linear，
+     避免任何分段继承 CSS 默认 ease。时长与 animationend 自隐契约保持不变。 */
+  animation: mc-toast 3.2s linear forwards;
+}
+@keyframes mc-toast {
+  0% {
+    opacity: 0;
+    animation-timing-function: var(--ease-out);
+  }
+  8% {
+    opacity: 1;
+    animation-timing-function: linear;
+  }
+  80% {
+    opacity: 1;
+    animation-timing-function: var(--ease-in);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  #map-controls {
+    top: 40px;
+    right: var(--hud-edge);
+    gap: 2px;
+  }
+  #map-controls .mc-btn {
+    height: 24px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  #gpu-label {
+    height: 24px;
+    line-height: 24px;
+    padding: 0 8px;
+    font-size: 10px;
+    max-width: 150px;
+  }
+}
+
+/* P3-8：命令坞「组件」开关的唯一可见性状态。新出现的详情卡 / GPU 徽标 /
+   View 3D 徽标同样受控，不再取决于点击那一刻哪些元素尚未 hidden。 */
+body.panels-hidden #flight-detail,
+body.panels-hidden #gpu-label,
+body.panels-hidden #view3d-badge {
+  visibility: hidden;
+}
+
+/* 底部统一 Tab 坞：搜索 / 面板 / 回放 / 设置 / 天气共用一个容器。
+   外圆角 16、内衬 4，所以 tab 圆角 16 - 4 = 12；间距与高度都对齐 4px 栅格。 */
+#command-dock {
+  --dock-radius: 16px;
+  --dock-pad: 4px;
+  position: absolute;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  max-width: calc(100vw - 24px);
+  padding: var(--dock-pad);
+  border: 1px solid var(--hud-border);
+  border-radius: var(--dock-radius);
+  background: linear-gradient(
+    180deg,
+    rgba(20, 26, 34, 0.94),
+    rgba(12, 16, 22, 0.9)
+  );
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.46),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(16px);
+}
+#command-dock .dock-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: nowrap;
+}
+#command-dock .dock-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 12px;
+  border-radius: calc(var(--dock-radius) - var(--dock-pad));
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9fb0bf;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 120ms ease;
+}
+#command-dock .dock-tab-icon {
+  font-size: 15px;
+  line-height: 1;
+}
+#command-dock .dock-tab-label {
+  white-space: nowrap;
+}
+#command-dock .dock-tab:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6f2fb;
+}
+#command-dock .dock-tab:active {
+  transform: translateY(1px);
+}
+#command-dock .dock-tab:focus-visible {
+  outline: 2px solid rgba(88, 166, 255, 0.75);
+  outline-offset: 2px;
+}
+#command-dock .dock-tab[aria-pressed='true'] {
+  border-color: rgba(88, 166, 255, 0.28);
+  background: rgba(88, 166, 255, 0.08);
+  color: #bfe0ff;
+}
+#command-dock .dock-tab.is-active,
+#command-dock .dock-tab[aria-expanded='true'] {
+  border-color: rgba(88, 166, 255, 0.55);
+  background: linear-gradient(
+    180deg,
+    rgba(88, 166, 255, 0.24),
+    rgba(35, 100, 180, 0.18)
+  );
+  color: #eaf6ff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 12px rgba(35, 100, 180, 0.2);
+}
+/* 主操作（搜索/面板/回放）与工具（设置/天气）之间的轻分隔，层级靠位置而非第二套按钮。 */
+#command-dock #dx-settings {
+  position: relative;
+  margin-left: 8px;
+}
+#command-dock #dx-settings::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  width: 1px;
+  height: 18px;
+  background: rgb(255 255 255 / 14%);
+  transform: translateY(-50%);
+}
+
+#command-dock .cd-search {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  /* 搜索框以命令坞中心展开，而不是从左侧按钮向右铺 260px。
+     320px 视口下旧写法右缘到 363px，聚焦输入框会把页面横向滚 43px，
+     状态栏与右侧地图工具整体被推出屏幕。 */
+  left: 50%;
+  width: min(260px, calc(100vw - 24px));
+  transform: translateX(-50%);
+  display: none;
+}
+#command-dock .cd-search.is-open {
+  display: block;
+}
+#cd-search-input {
+  width: 100%;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: var(--hud-radius-sm);
+  border: 1px solid rgba(88, 166, 255, 0.45);
+  background: #10141a;
+  color: #eaf2f8;
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+#cd-search-input::placeholder {
+  color: #8fa3b3;
+}
+#command-dock .cd-results {
+  margin-top: 6px;
+  max-height: 180px;
+  padding: 4px;
+  overflow: auto;
+  border-radius: 12px;
+  border: 1px solid rgba(88, 166, 255, 0.35);
+  background: #10141a;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+}
+#command-dock .cd-results[hidden] {
+  display: none;
+}
+#command-dock .cd-result,
+#command-dock .cd-noresult {
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #dfe8ef;
+  cursor: pointer;
+}
+#command-dock .cd-result:hover {
+  background: rgba(88, 166, 255, 0.18);
+}
+/* R5：候选行 = 名称 + 淡显 hex；键盘高亮与 hover 同一视觉，避免双高亮。 */
+#command-dock .cd-result {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+}
+#command-dock .cd-result-hex {
+  color: #8fa3b3;
+}
+#command-dock .cd-result.is-active,
+#command-dock .cd-result:hover {
+  background: rgba(88, 166, 255, 0.18);
+}
+#command-dock .cd-noresult {
+  color: #8fa3b3;
+  cursor: default;
+}
+#command-dock .cd-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #7d91a3;
+}
+/* 016：跟随失败原位提示——保留查询词，旁边给可键盘触达的重试按钮。
+   它不会自动消失，也不能被 toast 的动画带走。 */
+#command-dock .cd-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 138, 128, 0.42);
+  background: rgba(38, 20, 20, 0.94);
+  color: #ffc4bc;
+  font-size: 12px;
+}
+#command-dock .cd-error[hidden] {
+  display: none;
+}
+#command-dock .cd-error-text {
+  flex: 1;
+  min-width: 0;
+}
+#command-dock .cd-retry {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 138, 128, 0.55);
+  background: rgba(255, 138, 128, 0.14);
+  color: #ffd7d2;
+  font-size: 11px;
+  cursor: pointer;
+}
+#command-dock .cd-retry:hover {
+  background: rgba(255, 138, 128, 0.24);
+}
+/* 017：回放等待/失败的就地提示。absolute 挂在坞上方，不参与布局，
+   不会把按钮行或底栏高度顶开。 */
+#command-dock .cd-note {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  max-width: min(280px, 70vw);
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 138, 128, 0.42);
+  background: rgba(38, 20, 20, 0.94);
+  color: #ffc4bc;
+  font-size: 11px;
+  line-height: 1.4;
+}
+#command-dock .cd-note[hidden] {
+  display: none;
+}
+/* 017：等待指示器就在按钮原位旋转——文字让位但按钮宽度不变，不弹遮罩、
+   不整页置灰。最少转满一圈由 JS 的 640ms 下限保证。 */
+#command-dock .dock-tab.is-busy {
+  position: relative;
+  color: transparent;
+  pointer-events: none;
+}
+#command-dock .dock-tab.is-busy .dock-tab-icon,
+#command-dock .dock-tab.is-busy .dock-tab-label {
+  visibility: hidden;
+}
+#command-dock .dock-tab.is-busy::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(232, 237, 242, 0.28);
+  border-top-color: #e8edf2;
+  animation: cd-spin 640ms linear infinite;
+}
+@keyframes cd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* 播报用：保留在可访问性树中，视觉上不占位、不撑高命令坞。 */
+#command-dock .cd-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  #command-dock {
+    --dock-radius: 12px;
+    bottom: 8px;
+  }
+  #command-dock .dock-tab {
+    height: 26px;
+    min-width: 32px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  #command-dock .dock-tab-label {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  #command-dock .dock-tab {
+    padding: 0 9px;
+  }
+  #command-dock .dock-tab-label {
+    display: none;
+  }
+}
+
+/* kubai-continuous-corners：渐进增强的连续曲率圆角。
+   Chrome/Edge 139+ 支持 corner-shape；Safari/Firefox 自动跳过，保留原
+   border-radius。胶囊、开关、圆点与旋转指示器保持正圆。 */
+@supports (corner-shape: superellipse(1.25)) {
+  :where(*) {
+    corner-shape: superellipse(1.25);
+  }
+  :where(
+    #view3d-badge,
+    #flight-status .status-title::before,
+    #settings-panel .q-live-badge,
+    #settings-panel .q-live-badge i,
+    #settings-panel .q-group-count,
+    #settings-panel .q-switch,
+    #settings-panel .q-knob,
+    #settings-panel .q-wheel-dot
+  ) {
+    corner-shape: round;
+  }
+  #command-dock .dock-tab.is-busy::after {
+    corner-shape: round;
+  }
+}
+
+/* R14：Variflight 对标套件——全部独立容器，不占 #map-controls/#command-dock 断言。
+   2026-12：天气按钮移除后，地图工具上移接在工具栏下方，外圆角 12、内衬 4 → 按钮 8。 */
+#map-tools {
+  position: absolute;
+  top: 92px;
+  right: var(--hud-edge);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-md);
+  background: var(--hud-surface-translucent);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 32%);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+#map-tools .mt-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: var(--hud-radius-sm);
+  background: transparent;
+  text-align: center;
+  font-size: 15px;
+}
+#map-tools .mt-btn:hover {
+  background: rgb(255 255 255 / 7%);
+}
+#map-tools .mt-btn[data-active='true'] {
+  border-color: rgba(88, 166, 255, 0.8);
+  color: #9ecbff;
+  background: rgba(30, 70, 120, 0.9);
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  #map-tools {
+    top: 82px;
+  }
+  #map-tools .mt-btn {
+    width: 26px;
+    height: 26px;
+    font-size: 13px;
+  }
+}
+#weather-suite {
+  position: absolute;
+  right: 48px;
+  top: 116px;
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(16, 20, 26, 0.92);
+}
+#weather-suite[hidden],
+#airport-detail[hidden] {
+  display: none;
+}
+#weather-suite .ws-btn {
+  min-width: 118px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(24, 28, 36, 0.9);
+  color: #dfe8ef;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+#weather-suite .ws-btn[aria-pressed='true'] {
+  border-color: rgba(88, 166, 255, 0.75);
+  color: #9ecbff;
+}
+/* 016：天气图层打开失败就地贴在按钮下方；按钮本身已恢复可点，即自带重试。 */
+#weather-suite .wx-error {
+  margin: -2px 0 2px;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #ffb4a8;
+}
+#weather-suite .ws-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* 退化容器：调用方未传 tabsHost 时，用与统一 Tab 坞相同的几何和配色，
+   避免回退路径出现未样式化的裸按钮。 */
+#dock-extras {
+  position: absolute;
+  left: 50%;
+  bottom: 66px;
+  z-index: 25;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(16, 20, 26, 0.9);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+#dock-extras .dock-tab {
+  height: 26px;
+  min-width: 30px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #dfe8ef;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+#dock-extras .dock-tab-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+#dock-extras .dock-tab:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6f2fb;
+}
+/* R16：设置面板（地图数据源 + 画质）。挂在 #cesiumContainer 内，底部工具条
+   上方居中；窄屏限制宽度并允许内部滚动，避免遮住详情卡右缘。 */
+#settings-panel {
+  position: absolute;
+  left: 50%;
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  z-index: 31;
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100vh - 140px);
+  overflow: auto;
+  transform: translateX(-50%);
+  padding: 12px 14px 14px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-lg);
+  /* 面板与底部状态栏重叠时，半透明底会让“DEMO / 航空器 320”透进正文；
+     设置是模态层，改为实底，滚动列表也保持同一底色。 */
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+  color: #dfe8ef;
+  font-size: 12px;
+}
+#settings-panel[hidden] {
+  display: none;
+}
+#settings-panel .sp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+}
+#settings-panel .sp-head b {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+#settings-panel .sp-close {
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 5px;
+  background: transparent;
+  color: #dfe8ef;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+#settings-panel .sp-close:hover,
+#settings-panel .sp-close:focus-visible {
+  border-color: rgba(88, 166, 255, 0.7);
+  color: #9ecbff;
+  outline: none;
+}

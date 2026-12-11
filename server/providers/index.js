@@ -6,6 +6,7 @@ import { adsbdbProxy } from './aircraft/enrichment.js';
 import { trackBackfillProxies } from './aircraft/tracks.js';
 import { openSkyHistoryProxies } from './aircraft/flightHistory.js';
 import { sourceHealthProxy } from './common/source-health.js';
+import { gpuTierProxy } from './common/gpu-tier.js';
 import { terrainHeightsProxy } from './terrain.js';
 import { photoProxy, photoMetaProxy } from './aircraft/photo.js';
 import { trackHistoryProxy } from './aircraft/history.js';
@@ -36,6 +37,7 @@ export function createApiProxyPlugins({ root } = {}) {
     trackBackfillProxies(),
     openSkyHistoryProxies(),
     sourceHealthProxy(),
+    gpuTierProxy(root ? { root } : undefined),
     terrainHeightsProxy(),
     photoProxy(root ? { root } : undefined),
     // 详情卡照片元数据（只转发 JSON，不落地）；须排在 /api/photo 之后无歧义：

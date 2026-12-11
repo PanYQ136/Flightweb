@@ -4,7 +4,9 @@
  * 用 preRender 覆盖跟踪相机，确保截图视角固定。
  * 走 `node scripts/run-ego.mjs scripts/verify-nose-tail-ego.mjs`。
  */
-const OUT = 'D:/System/文档/Doubao/实时航班-机头机尾-20261130/';
+const OUT =
+  (globalThis.__FLIGHTWEB_PATHS?.artifact || 'D:/System/文档/Doubao') +
+  '/实时航班-机头机尾-20261130/';
 const BASE = 'http://127.0.0.1:4320/';
 const fs = await import('node:fs');
 fs.mkdirSync(OUT + 'screenshots', { recursive: true });
