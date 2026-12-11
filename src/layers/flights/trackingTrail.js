@@ -81,6 +81,13 @@ export function createTrackingTrail({ flightState, parts, services }) {
     const built = buildTrailBody(flightState.tracking.trailFixes, timeSec, {
       maxPoints: TRAIL_BODY_MAX_POINTS,
       normalized: true,
+      // The model writes its displayed course into the shared per-icao map.
+      // Pinning the trail's final tangent to that value keeps the line the
+      // user sees behind the tail parallel to the nose during turns; the
+      // head curve already uses the same course at its end.
+      endTrackDeg:
+        flightState.fleetView.displayCourse.get(flightState.tracking.icao) ??
+        null,
     });
     flightState.tracking.trailBodyEndFix = built.endFix;
     flightState.tracking.trailBodyEndTimeSec = built.endFix

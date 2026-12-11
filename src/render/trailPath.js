@@ -172,9 +172,17 @@ export function trailFixAtOrBefore(fixes, timeSec) {
  * near-field spacing overflows the point budget and decimation then leaves
  * kilometre-long chords. The delivered trail is the recent window only.
  *
+ * `endTrackDeg` lets the caller pin the tangent of the final history segment
+ * to the aircraft's displayed course. Without it the last segment follows the
+ * previous fix's reported track, which can lag the model by tens of degrees in
+ * a turn (the owner's "nose 90° across the trail" report). The head curve
+ * already starts from this fix, so aligning its tangent removes the visible
+ * kink at the aircraft without altering older history.
+ *
  * @param {Array<object>|TrailFix[]} fixes
  * @param {number} displayTimeSec Delayed display time (epoch seconds).
- * @param {{maxPoints?: number, windowSec?: number, normalized?: boolean}} [options]
+ * @param {{maxPoints?: number, windowSec?: number, normalized?: boolean,
+ *   endTrackDeg?: number|null}} [options]
  * @returns {{positions: Cesium.Cartesian3[], endFix: TrailFix|null, endIndex: number}}
  */
 export function buildTrailBody(fixes, displayTimeSec, options = {}) {
@@ -192,6 +200,19 @@ export function buildTrailBody(fixes, displayTimeSec, options = {}) {
   while (startIndex < endIndex && ordered[startIndex].timeSec < startTimeSec)
     startIndex += 1;
   const body = ordered.slice(startIndex, endIndex + 1);
+  const endTrackDeg = Number.isFinite(options.endTrackDeg)
+    ? options.endTrackDeg
+    : null;
+  if (endTrackDeg != null && body.length > 1) {
+    // Pin only the tangent at the aircraft. Older segments keep their own
+    // reported track, so the history still reads as the flown path; the final
+    // chord turns toward the nose over the last fix interval instead of
+    // meeting the model at a hard angle.
+    body[body.length - 1] = {
+      ...body[body.length - 1],
+      trackDeg: endTrackDeg,
+    };
+  }
   const maxPoints = Math.max(
     2,
     Math.floor(options.maxPoints ?? TRAIL_BODY_MAX_POINTS),

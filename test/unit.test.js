@@ -18,6 +18,8 @@ import {
   SNAPSHOT_STALE_MS,
   modelHeadingOffsetDeg,
 } from '../src/layers/flights/policy.js';
+import * as Cesium from 'cesium';
+import { buildTrailBody } from '../src/render/trailPath.js';
 import {
   familyFromModelUrl,
   toModelSpace as toLightModelSpace,
@@ -1142,6 +1144,61 @@ test('model heading offset: near FSLTL 270, far/CSL 180, URL wins on fallback', 
     180,
   );
   assert.equal(modelHeadingOffsetDeg('far', '/models/csl/a310.glb'), 180);
+});
+
+test('trail body final tangent follows the displayed model course', () => {
+  const fixes = [
+    {
+      timeSec: 0,
+      position: Cesium.Cartesian3.fromDegrees(0, 0, 10000),
+      trackDeg: 0,
+      speedMps: 200,
+      verticalRateMps: 0,
+    },
+    {
+      timeSec: 10,
+      position: Cesium.Cartesian3.fromDegrees(0, 0.02, 10000),
+      trackDeg: 0,
+      speedMps: 200,
+      verticalRateMps: 0,
+    },
+  ];
+  const lastBearing = (positions) => {
+    const a = positions[positions.length - 2];
+    const b = positions[positions.length - 1];
+    const enu = Cesium.Transforms.eastNorthUpToFixedFrame(
+      b,
+      Cesium.Ellipsoid.WGS84,
+      new Cesium.Matrix4(),
+    );
+    const inv = Cesium.Matrix4.inverseTransformation(enu, new Cesium.Matrix4());
+    const pa = Cesium.Matrix4.multiplyByPointAsVector(
+      inv,
+      a,
+      new Cesium.Cartesian3(),
+    );
+    const pb = Cesium.Matrix4.multiplyByPointAsVector(
+      inv,
+      b,
+      new Cesium.Cartesian3(),
+    );
+    return (
+      ((Math.atan2(pb.x - pa.x, pb.y - pa.y) * 180) / Math.PI + 360) %
+      360
+    );
+  };
+  const straight = buildTrailBody(fixes, 10, {
+    maxPoints: 64,
+    normalized: true,
+  });
+  assert.ok(lastBearing(straight.positions) < 5);
+  const aligned = buildTrailBody(fixes, 10, {
+    maxPoints: 64,
+    normalized: true,
+    endTrackDeg: 90,
+  });
+  const bearing = lastBearing(aligned.positions);
+  assert.ok(bearing > 70 && bearing < 110, `expected ~90°, got ${bearing}`);
 });
 
 test('aircraft light family/axis: baked near URLs resolve, near/far axes stay distinct', () => {
