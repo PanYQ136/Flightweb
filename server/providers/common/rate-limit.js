@@ -1,6 +1,8 @@
 import { isIPv6 } from 'node:net';
 import { makeRateLimiter } from '../../../src/sources/rateLimit.js';
+import { isLoopbackPeer, resolveProxyTrust } from './proxy-trust.js';
 export { makeRateLimiter } from '../../../src/sources/rateLimit.js';
+export { isLoopbackPeer };
 
 /**
  * Resolve the per-IP, per-minute cap for a cost-bearing proxy from its env var.
@@ -54,44 +56,17 @@ export function makeCostRateLimiter(envValue, defaultPerMin) {
 
 /**
  * Client key for rate limiting. Socket peer address by default — XFF is
- * client-controlled and a rotating value would mint fresh quota.
- * P2-5：部署在可信反向代理后时（TRUSTED_PROXY 环境变量列出代理的 peer 地址，
- * 逗号分隔），改用 XFF 最左一跳作为客户 key，否则所有访客共用代理 IP 一个桶。
- * 不在白名单内的 peer 一律不信 XFF。
+ * client-controlled and a rotating value would mint fresh quota. Trusted
+ * reverse proxies are resolved in one place (`proxy-trust.js`), so the limiter
+ * and the same-site gate can no longer disagree about which hop is the client.
+ * @param {import('node:http').IncomingMessage} req
+ * @returns {string}
  */
-const TRUSTED_PROXIES = new Set(
-  String(process.env.TRUSTED_PROXY || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean),
-);
-
 export function clientKey(req) {
-  const peer = String(req.socket?.remoteAddress || 'local');
-  const normalized = peer.replace(/^::ffff:/i, '');
-  if (TRUSTED_PROXIES.has(peer) || TRUSTED_PROXIES.has(normalized)) {
-    const xff = String(req.headers?.['x-forwarded-for'] || '')
-      .split(',')[0]
-      .trim();
-    if (xff) return xff;
-  }
-  return peer;
+  return resolveProxyTrust(req).clientIp;
 }
 
 const IPV4_MAPPED_RE = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
-
-/**
- * Whether a socket peer address is this machine: IPv4 loopback in any of its
- * forms (`127.0.0.0/8`, including the IPv4-mapped `::ffff:127.x` a dual-stack
- * listener reports) or the IPv6 loopback. Non-address keys are not loopback.
- * @param {string} address - A `clientKey` value.
- * @returns {boolean}
- */
-export function isLoopbackPeer(address) {
-  const raw = String(address || '');
-  const v4 = IPV4_MAPPED_RE.exec(raw)?.[1] ?? raw;
-  return v4.startsWith('127.') || raw === '::1';
-}
 
 /**
  * Rate-limit key that survives address rotation, for limiters whose global

@@ -45,6 +45,12 @@ test('飞机照片：planespotters 远端单源，无本地落盘候选', () => 
   assert.equal(m.photoNoUv, false);
 });
 
+test('演示机队不按合成 hex 请求真实机体照片', () => {
+  const m = flightDetailModel({ ...base, sourceMode: 'demo' });
+  assert.deepEqual(m.photoCandidates, []);
+  assert.equal(m.photoUrl, null);
+});
+
 test('飞机照片 URL 只取 hex，不含家族/航司等本地路径片段', () => {
   const m = flightDetailModel({
     ...base,
@@ -97,6 +103,62 @@ test('R8 剖面序列：高度直读、速度球面推导、坏点跳过、少�
   ]);
   assert.ok(bad.every((p) => Number.isFinite(p.tMs)));
   assert.ok(Math.abs(haversineM(39.9, 116.4, 40.0, 116.4) - 11119) < 200);
+});
+
+test('R8 本地轨迹为空时，仅上图飞常准经纬度且不生成剖面', async () => {
+  const viewer = {
+    entities: { add: (entity) => entity, remove: () => {} },
+  };
+  const fetchImpl = async (url) => ({
+    ok: true,
+    json: async () =>
+      url.includes('/api/variflight/track')
+        ? {
+            ok: true,
+            data: {
+              lines: [
+                { lat: 39.9, lon: 116.3 },
+                { lat: 40.0, lon: 117.1 },
+              ],
+            },
+          }
+        : { path: [] },
+  });
+  const track = createHistoryTrack(viewer, {
+    fetchImpl,
+    toPosition: (lon, lat) => ({ lon, lat }),
+  });
+  const res = await track.load('780ab1', 24, {
+    callsign: 'CCA123',
+    dep: 'PEK',
+    arr: 'SHA',
+    lat: 39.9,
+    lon: 116.4,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.source, 'variflight');
+  assert.equal(track.series('780ab1', 24), null);
+  track.dispose();
+});
+
+test('R8 飞常准降级响应不得伪装成空航迹', async () => {
+  const viewer = {
+    entities: { add: (entity) => entity, remove: () => {} },
+  };
+  const fetchImpl = async (url) => ({
+    ok: true,
+    json: async () =>
+      url.includes('/api/variflight/track')
+        ? { ok: false, degraded: true, reason: 'upstream-error' }
+        : { path: [] },
+  });
+  const track = createHistoryTrack(viewer, {
+    fetchImpl,
+    toPosition: (lon, lat) => ({ lon, lat }),
+  });
+  const res = await track.load('780ab1', 24, { callsign: 'CCA123' });
+  assert.deepEqual(res, { ok: false, reason: 'upstream-error' });
+  track.dispose();
 });
 
 test('R8 机场中文名：IATA/ICAO 双入口，未收录 null', () => {

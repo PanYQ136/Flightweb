@@ -1,63 +1,49 @@
-# 机头/机尾朝向：近景 FSLTL 模型 180° 反向修复
+# 机头/机尾朝向：近景资产分帧与 heading 偏移
 
-## 现象
+## 结论
 
-离线演示里选中 FSLTL 近景客机（如 ATT8 / B738）后，侧视可见飞机**尾朝前、机头朝后**，即沿航向倒飞。远景机队的旧模型/CSL 模型没有这个问题。
+机模朝向不能再按「近景 / 远景」两档一刀切。FSLTL 近景资产内部至少有两套坐标帧：
+
+| 资产组 | 典型 URL | 机头本地轴 | heading 偏移 |
+| --- | --- | --- | --- |
+| wide / line / 近景整机涂装 | `/models/fsltl/<family>/<family>-wide.glb`、`-line.glb`、`<family>/liveries/*.glb` | **+X** | **0°** |
+| 官方底模 / 烘焙整机 | `/models/fsltl/official/<TYPE>.glb`、`/models/fsltl/baked/<TYPE>_<CODE>.glb` | **−Y** | **270°** |
+| SF34 CSL 备用整机 | `/models/fsltl/sf34/csl/*.glb` | **−X** | **180°** |
+| 远景 / CSL / FR24 / 老涂装 | `/models/*.glb`、`/models/csl/**`、`/models/fr24/**`、`/models/liveries/**` | −Y | **180°** |
+
+`src/layers/flights/policy.js` 的 `modelHeadingOffsetDeg(tier, modelUrl)` 现在优先按 URL 判定；只有 URL 缺失时才退回 tier。`rendering.js` 与 `trackedModelDriver.js` 都把该偏移写入每个 `Model` primitive 的 `_gevHeadingOffsetDeg`，逐帧姿态更新时读取各自的值。
 
 ## 根因
 
-渲染层原先对所有 3D 模型统一加 `MODEL_HEADING_OFFSET_DEG = 180`：
+2026-12-12 的运行态验证发现，`<family>-wide.glb` 的实际机头在 Cesium 局部 **+X**，正确偏移是 **0°**；旧代码把所有近景 FSLTL 统一设为 **270°**，导致 B737/B738/A320/BCS1 等 23 个铰链族（默认走 wide 底模）普遍横着飞 90°。
 
-```js
-heading = course + 180;
-```
+同时，`official/<TYPE>.glb` 的机头在本地 **−Y**，270° 才是正确的。把近景统一改成 0° 会修好 wide，却会把官方底模转坏。因此必须按资产 URL 分组，而不是只按 tier。
 
-这个 180° 是为旧模型（`public/models/*.glb` 与 `public/models/csl/**`）设置的：它们的机头在模型局部 **−X**，与 Cesium `headingPitchRollToFixedFrame` 的 heading-0 方向相反。
+## 实机证据
 
-但选中机使用的是 `public/models/fsltl/**` 近景模型。这些 GLB 的根节点是 `FSLTL_YAW`（绕 Y 轴 90°），旋转后机头落在局部 **+X**，不需要再加 180°。于是同一个全局偏移把近景机头转到了航向反方向。
+`?verify=1&demo=1000&showcase=1` 下逐型抽检，相机放在目标侧向、航向对齐屏幕右侧：
 
-## 实机模型证据
+- `SHW033` / BCS1，`/models/fsltl/bcs1/bcs1-wide.glb`，航向 90.3°：
+  - offset 0°：机头朝右（东），正确；
+  - offset 270°：只见机尾，横飞 90°。
+- `SHW000` / B789，`/models/fsltl/b789/b789-wide.glb`，航向 153.3°：
+  - offset 0°：机头朝右（东南），正确；
+  - offset 270°：只见机尾。
+- `SHW015` / B788，`/models/fsltl/official/B788.glb`，航向 167.3°：
+  - offset 270°：机头朝右，正确；
+  - offset 0°：侧向错误。
+- `SHW032` / SF34，`/models/fsltl/official/SF34.glb`，航向 154.6°：
+  - offset 270°：机头朝右，正确；SF34 CSL 仅在官方底模缺失时作为备用。
+- 远景 `WJA6061` / B737，`/models/b737.glb`，航向 89.8°：
+  - offset 180°：机头朝右，正确。
 
-用项目内 GLB 解析脚本读取顶点包围盒，按长轴两端最高点判断垂尾位置（垂尾端=机尾）：
+## 兼容与回归
 
-| 模型                            | 根节点    | 长轴范围 (m)     | 垂尾端 | 机头方向 |
-| ------------------------------- | --------- | ---------------- | ------ | -------- |
-| `fsltl/b738/b738-wide.glb`      | FSLTL_YAW | X −22.63…+17.13  | −X     | **+X**   |
-| `fsltl/a320/a320-wide.glb`      | FSLTL_YAW | X −21.15…+16.51  | −X     | **+X**   |
-| `csl/types/b738.glb`            | node1     | X −19.79…+19.79  | +X     | **−X**   |
-| `airplane.glb`（旧远景）        | Object_13 | X −25.76…+25.76  | +X     | **−X**   |
-
-结论：近景 FSLTL 与远景旧模型/CSL 的机头轴向相反，不能共用一个全局偏移。
-
-注：A388、B737 等翼展大于机身长度的型号，包围盒最长轴落在翼展方向 Z，不代表机身轴；其机身仍沿 X，已用运行态截图抽检确认。
-
-## 修复
-
-`src/layers/flights/policy.js`：
-
-```js
-export function modelHeadingOffsetDeg(tier) {
-  return tier === 'near' ? 0 : MODEL_HEADING_OFFSET_DEG;
-}
-```
-
-`src/layers/flights/rendering.js`：
-
-- 每个 Model primitive 创建时写入 `model._gevHeadingOffsetDeg = modelHeadingOffsetDeg(spec.tier)`；
-- `_modelMatrix()` 增加 `headingOffsetDeg` 参数，三处调用（机队模型、追踪模型创建、追踪模型每帧更新）都传该模型自己的偏移；
-- 远景/CSL 仍为 180°，近景 FSLTL 为 0°。
-
-## 运行态验收
-
-`scripts/verify-nose-tail-ego.mjs` 选 ATT8（航向 90°、向东平飞），把相机固定在目标正南 320 m、朝北看（屏幕右=东），再固定到正北朝南看（屏幕右=西）：
-
-- 正南朝北：机头朝右（东）——正确；
-- 正北朝南：机头朝左（东）——正确；
-- 模型矩阵局部 +X 与东向单位向量点积为正，说明机头指向东。
-
-截图：`screenshots/nose-south-looking-north.png`、`nose-north-looking-south.png`。
+- `aircraftLights.js` 的 `toModelSpace()` 仍按源 glTF 轴表换算，偏移变化只影响机体朝向，不改变灯位与机体的相对贴合；改后需在网页端复核航行灯/信标是否仍在翼尖和机腹。
+- `tools/audit-model-orientation.mjs` 是离线辅助：读取 GLB 节点世界变换与顶点，按资产组输出 raw 机头轴与期望偏移。脚本已按 wide / official / baked / SF34 CSL 分组，当前全量 197 个 GLB 审计 197 OK；但最终仍以运行态侧视截图为准，离线结果不能单独替代实机验收。
+- 单元测试 `test/unit.test.js` 已覆盖 wide / official / baked / 近景涂装 / SF34 CSL / 远景 CSL 六类 URL。
 
 ## 来源
 
-- Cesium `Transforms.headingPitchRollToFixedFrame`（模型姿态矩阵）：<https://cesium.com/learn/cesiumjs/ref-doc/Transforms.html#.headingPitchRollToFixedFrame>
+- Cesium `Transforms.headingPitchRollToFixedFrame`：<https://cesium.com/learn/cesiumjs/ref-doc/Transforms.html#.headingPitchRollToFixedFrame>
 - glTF 2.0 节点变换与四元数：<https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#transformations>

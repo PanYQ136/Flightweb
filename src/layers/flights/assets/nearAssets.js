@@ -36,7 +36,7 @@ const FSLTL_TEXTURE_SET = new Set(FSLTL_TEXTURES);
  */
 export const FSLTL_NEAR_ENABLED = true;
 
-import { B789_LIVERIES } from './liveryManifest.js';
+import { B789_LIVERIES } from './b789LiveryManifest.js';
 import { A388_LIVERIES } from './a388LiveryManifest.js';
 import { SU95_LIVERIES } from './su95LiveryManifest.js';
 

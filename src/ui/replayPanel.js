@@ -680,8 +680,12 @@ export function createReplayPanel({
     setHours(h);
     void load();
   };
+  // 具名回调：dispose 必须移除与绑定同一个引用，匿名箭头函数永远删不掉，
+  // 面板销毁后点 reload 仍会发请求。
+  const onReload = () => void load({ force: true });
+  const onCloseClick = () => onClose?.({ restoreFocus: true });
   for (const b of hoursEls.values()) b.addEventListener('click', onHours);
-  reload.addEventListener('click', () => void load({ force: true }));
+  reload.addEventListener('click', onReload);
   pick.addEventListener('click', chooseTarget);
   query.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;
@@ -703,7 +707,7 @@ export function createReplayPanel({
       startPlayback();
     }
   });
-  close.addEventListener('click', () => onClose?.({ restoreFocus: true }));
+  close.addEventListener('click', onCloseClick);
 
   gpx.addEventListener('click', () => {
     if (!state.points.length) return;
@@ -792,12 +796,10 @@ export function createReplayPanel({
       clearMarker();
       for (const b of hoursEls.values())
         b.removeEventListener('click', onHours);
-      reload.removeEventListener('click', () => void load({ force: true }));
+      reload.removeEventListener('click', onReload);
       pick.removeEventListener('click', chooseTarget);
       play.removeEventListener('click', togglePlay);
-      close.removeEventListener('click', () =>
-        onClose?.({ restoreFocus: true }),
-      );
+      close.removeEventListener('click', onCloseClick);
       root.remove();
     },
   };

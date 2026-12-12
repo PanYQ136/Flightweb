@@ -121,9 +121,11 @@ export function flightDetailModel(d) {
       : null;
   const airlineIcao =
     airline?.icao || explicitIcao || airlineLiveryCode(d.callsign);
-  // 照片：planespotters 远端单源（用户 2026-11-22 需求）。浏览器不能直连上游
+  // 照片：Planespotters 主源、Airport-Data 严格校验兜底（用户 2026-11-22 需求）。
+  // 浏览器不能直连上游 API
   // （上游 2026-11 起强制服务端 UA 带联系方式），详情卡经同源 /api/photo-meta 取
-  // 返回的原始图片地址，零本地落盘；加载失败/无图由卡片走 CSS 占位。
+  // 返回的展示地址（Planespotters 原图 / Airport-Data 同源代理），零本地落盘；
+  // 加载失败/无图由卡片走 CSS 占位。
   // 家族键仍与 3D 资产同源（typeModelKey），但不再用于拼本地照片路径。
   const resolved = typeModelKey(
     d.typeCode,
@@ -132,8 +134,12 @@ export function flightDetailModel(d) {
   );
   const family = resolved.key;
   const noUv = isNoUvFamily(family) || d.paintNoUv === true;
-  const remotePhotoUrl = photoApiUrl(hex);
-  const photoCandidates = [remotePhotoUrl];
+  const isDemo = d.sourceMode === 'demo';
+  // 演示机队使用合成 hex/注册号；若仍按 hex 查 Planespotters，会命中真实但
+  // 无关的飞机照片（如 a1e019 是 NX22QU Beechcraft QU-22B）。演示模式只显示
+  // 本地涂装/占位，不请求远端机体照片。
+  const remotePhotoUrl = isDemo ? null : photoApiUrl(hex);
+  const photoCandidates = remotePhotoUrl ? [remotePhotoUrl] : [];
   const routeEnd = (end) => {
     const a = d.route?.[end] || null;
     const iata =

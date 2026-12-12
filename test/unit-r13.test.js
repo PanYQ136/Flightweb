@@ -57,6 +57,21 @@ test('R13 内部取数：复用 middleware 栈，不新开网络请求', async (
   assert.match(seen[0], /lat=40\.0773/);
 });
 
+test('R13 内部取数：next(err) 与超时都会结算，不永久锁死 inFlight', async () => {
+  const failing = {
+    handle(req, res, next) {
+      next(new Error('boom'));
+    },
+  };
+  await assert.rejects(internalFlightFetcher(failing)({}), /boom/);
+
+  const hanging = { handle() {} };
+  await assert.rejects(
+    internalFlightFetcher(hanging, { timeoutMs: 20 })({}),
+    /timed out/,
+  );
+});
+
 test('R13 启用决策：demo/verify/显式关闭均不启用，live 默认启用', () => {
   assert.equal(shouldUseRealtime({ search: '', mode: 'live' }), true);
   assert.equal(shouldUseRealtime({ search: '?demo=1', mode: 'demo' }), false);

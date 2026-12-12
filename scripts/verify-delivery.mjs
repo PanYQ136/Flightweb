@@ -168,7 +168,7 @@ function scanSources() {
       /GENERATED|自动生成|do not edit|不要手改/i,
     ),
     'no-placeholder-stubs': !has(
-      readIfPresent('src/main.js') + readIfPresent('src/data/flights.js'),
+      readIfPresent('src/main.js') + readIfPresent('src/app/flightsLayer.js'),
       /TODO|FIXME|throw new Error\(['"]not implemented/i,
     ),
     /* 本项目未消费航司 logo 位图 → 非等比拉伸风险点在代码里不存在。 */

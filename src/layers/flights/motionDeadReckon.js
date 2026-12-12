@@ -159,7 +159,14 @@ export function deadReckon(flightState, icao24, result, sampledRenderTime) {
  * Arc math adapted from skylight (https://github.com/cpaczek/skylight, MIT).
  */
 
-export function extrapolateFix(flightState, fix, info, dt, out, turnRateDps = 0) {
+export function extrapolateFix(
+  flightState,
+  fix,
+  info,
+  dt,
+  out,
+  turnRateDps = 0,
+) {
   const speed = Number.isFinite(fix.velocity)
     ? fix.velocity
     : (info && info.velocity) || 0;

@@ -1,10 +1,11 @@
 /**
  * 离线演示的“极端场景 + 动态航线模拟”面板。
  *
- * 这个面板只在 `?demo=...` 启动时挂载：
+ * 这个面板随 demo 模式挂载：`?demo=...` 冷启动、状态栏手动切换或实时失败回退都会出现。
  * - 从 `extremeScenarios.js` 读取预设航路（含高度、速度、阶段、事件）；
- * - 在 `scene.preUpdate` 中用 `performance.now()` 锚点逐帧推进模型与相机；
- * - 跟随模式在画布捕获阶段监听用户输入，一旦滚轮/拖拽立即解除 `lookAtTransform` 锁定；
+ * - 在 `scene.preUpdate` 中用 `performance.now()` 锚点逐帧推进模型；
+ * - 跟随与实时模式共用 Cesium EntityView：`viewer.trackedEntity` 持续跟机，
+ *   滚轮/拖拽由 trackedCamera 的稳定缩放逻辑处理，不退出跟随；
  * - 已飞轨迹采用 body（定距静态数组）+ head（2 点动态衔接）双实体模式，避免每帧重建整条几何；
  * - 不接网络、不读实时源；验收可通过 `globalThis.__variflightDemoScenario` 控制。
  */
@@ -17,6 +18,14 @@ import {
   scenarioSample,
 } from '../sources/demo/extremeScenarios.js';
 import { scenarioAttitude } from '../sources/demo/scenarioAttitude.js';
+import {
+  applyTrackedCameraFrame,
+  trackedSelectionViewFrom,
+} from '../view/trackedCamera.js';
+import {
+  registerPickOwner,
+  unregisterPickOwner,
+} from '../view/pickRegistry.js';
 
 const COLORS = {
   planned: Cesium.Color.fromCssColorString('#55b7ff').withAlpha(0.75),
@@ -34,10 +43,9 @@ const SPEED_MAX = 30;
 const SPEED_RATIO = SPEED_MAX / SPEED_MIN;
 const SLIDER_STEPS = 1000;
 const QUICK_SPEEDS = [0.5, 1, 10, 30];
-const FOLLOW_HEADING_OFFSET_DEG = 180;
-const FOLLOW_PITCH_RAD = Cesium.Math.toRadians(-14);
 const FOLLOW_RANGE_M = 480;
-const FOLLOW_BLEND_SEC = 0.45;
+const PICK_OWNER_ID = 'demo-extreme';
+const PICK_ID_PREFIX = 'demo-extreme-';
 
 function cartesianAt(sample, lowAltProjection = false) {
   return Cesium.Cartesian3.fromDegrees(
@@ -187,6 +195,12 @@ export function createDemoScenarioPanel({
   );
   root.append(head, body);
   host.appendChild(root);
+  // `demo-extreme-aircraft` 用透明点提供 EntityView 包围球，点本身可被
+  // scene.pick 命中；把 demo 实体登记为独立 pick owner，实时航班点击
+  // 会把它当作兄弟图层而不是空域，避免误清实时跟随。
+  registerPickOwner(PICK_OWNER_ID, (pickedId) =>
+    String(pickedId).startsWith(PICK_ID_PREFIX),
+  );
 
   const state = {
     index: 0,
@@ -213,25 +227,15 @@ export function createDemoScenarioPanel({
     modelError: null,
     anchorMs: 0,
     anchorProgress: 0,
-    followBlending: false,
-    followBlendStartMs: 0,
-    followStartPos: new Cesium.Cartesian3(),
-    followStartDir: new Cesium.Cartesian3(),
-    followStartUp: new Cesium.Cartesian3(),
+    cameraFrameStop: null,
     lastReadoutMs: 0,
     rafId: 0,
     ready: false,
   };
 
   // 复用临时对象与 2 点 head 数组，避免逐帧 GC 分配。
-  const _scratchPos = new Cesium.Cartesian3();
   const _scratchHpr = new Cesium.HeadingPitchRoll();
   const _scratchMatrix = new Cesium.Matrix4();
-  const _scratchCamOffset = new Cesium.HeadingPitchRange();
-  const _scratchTargetCamPos = new Cesium.Cartesian3();
-  const _scratchTargetCamDir = new Cesium.Cartesian3();
-  const _scratchTargetCamUp = new Cesium.Cartesian3();
-  const _scratchLookAtMtx = new Cesium.Matrix4();
   const _scratchHeadPos = new Cesium.Cartesian3();
   const _headPositions = [new Cesium.Cartesian3(), new Cesium.Cartesian3()];
 
@@ -271,109 +275,31 @@ export function createDemoScenarioPanel({
   }
 
   function exitFollow() {
-    if (!state.follow && !state.followBlending) return;
+    if (!state.follow && !state.cameraFrameStop) return;
     state.follow = false;
-    state.followBlending = false;
     follow.classList.remove('is-active');
-    viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+    state.cameraFrameStop?.();
+    state.cameraFrameStop = null;
+    if (viewer.trackedEntity === state.aircraft) {
+      viewer.trackedEntity = undefined;
+    }
   }
 
-  function enterFollow(smooth = true) {
-    if (!state.active) return;
-    if (viewer.trackedEntity) viewer.trackedEntity = undefined;
+  function enterFollow() {
+    if (!state.active || !state.aircraft) return;
+    exitFollow();
     state.follow = true;
     follow.classList.add('is-active');
-    if (smooth) {
-      Cesium.Cartesian3.clone(viewer.camera.positionWC, state.followStartPos);
-      Cesium.Cartesian3.clone(viewer.camera.directionWC, state.followStartDir);
-      Cesium.Cartesian3.clone(viewer.camera.upWC, state.followStartUp);
-      state.followBlending = true;
-      state.followBlendStartMs = performance.now();
-    } else {
-      state.followBlending = false;
-      applyFollowCamera(performance.now());
-    }
+    viewer.camera.cancelFlight?.();
+    state.aircraft.viewFrom = trackedSelectionViewFrom(FOLLOW_RANGE_M);
+    viewer.trackedEntity = state.aircraft;
+    state.cameraFrameStop =
+      applyTrackedCameraFrame(
+        viewer,
+        state.aircraft,
+        state.aircraft.viewFrom,
+      ) || null;
     viewer.scene.requestRender?.();
-  }
-
-  function applyFollowCamera(nowMs) {
-    if (!state.follow || !state.aircraft) return;
-    const pose = currentAttitude();
-    if (!pose) return;
-    const targetPos = cartesianAt(pose.sample, false);
-    _scratchCamOffset.heading = Cesium.Math.toRadians(
-      pose.track + FOLLOW_HEADING_OFFSET_DEG,
-    );
-    _scratchCamOffset.pitch = FOLLOW_PITCH_RAD;
-    _scratchCamOffset.range = FOLLOW_RANGE_M;
-
-    if (!state.followBlending) {
-      viewer.camera.lookAt(targetPos, _scratchCamOffset);
-      return;
-    }
-
-    const elapsed = (nowMs - state.followBlendStartMs) / 1000;
-    const t = clamp(elapsed / FOLLOW_BLEND_SEC, 0, 1);
-    const ease = 1 - Math.pow(1 - t, 3);
-
-    Cesium.Transforms.eastNorthUpToFixedFrame(
-      targetPos,
-      Cesium.Ellipsoid.WGS84,
-      _scratchLookAtMtx,
-    );
-    const localOffset = new Cesium.Cartesian3(
-      -Math.sin(_scratchCamOffset.heading) *
-        Math.cos(_scratchCamOffset.pitch) *
-        _scratchCamOffset.range,
-      -Math.cos(_scratchCamOffset.heading) *
-        Math.cos(_scratchCamOffset.pitch) *
-        _scratchCamOffset.range,
-      -Math.sin(_scratchCamOffset.pitch) * _scratchCamOffset.range,
-    );
-    Cesium.Matrix4.multiplyByPoint(
-      _scratchLookAtMtx,
-      localOffset,
-      _scratchTargetCamPos,
-    );
-    Cesium.Cartesian3.subtract(
-      targetPos,
-      _scratchTargetCamPos,
-      _scratchTargetCamDir,
-    );
-    Cesium.Cartesian3.normalize(_scratchTargetCamDir, _scratchTargetCamDir);
-    Cesium.Cartesian3.normalize(targetPos, _scratchTargetCamUp);
-
-    Cesium.Cartesian3.lerp(
-      state.followStartPos,
-      _scratchTargetCamPos,
-      ease,
-      _scratchPos,
-    );
-    const dir = Cesium.Cartesian3.lerp(
-      state.followStartDir,
-      _scratchTargetCamDir,
-      ease,
-      new Cesium.Cartesian3(),
-    );
-    Cesium.Cartesian3.normalize(dir, dir);
-    const up = Cesium.Cartesian3.lerp(
-      state.followStartUp,
-      _scratchTargetCamUp,
-      ease,
-      new Cesium.Cartesian3(),
-    );
-    Cesium.Cartesian3.normalize(up, up);
-
-    viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
-    viewer.camera.setView({
-      destination: _scratchPos,
-      orientation: { direction: dir, up },
-    });
-
-    if (t >= 1) {
-      state.followBlending = false;
-      viewer.camera.lookAt(targetPos, _scratchCamOffset);
-    }
   }
 
   function updateModelPose() {
@@ -406,7 +332,11 @@ export function createDemoScenarioPanel({
       show: true,
     })
       .then((model) => {
-        if (token !== state.modelToken || !state.active) {
+        if (
+          token !== state.modelToken ||
+          !state.active ||
+          viewer.isDestroyed()
+        ) {
           if (!model.isDestroyed()) model.destroy();
           return;
         }
@@ -591,6 +521,13 @@ export function createDemoScenarioPanel({
         const sample = sampleAt();
         return sample ? cartesianAt(sample, false) : undefined;
       }, false),
+      // EntityView 只有在实体存在可视对象、包围球状态为 DONE 时才逐帧更新
+      // trackedEntity。模型是独立 primitive，这里用透明 1px 点提供包围球，
+      // 不参与画面显示。
+      point: {
+        pixelSize: 1,
+        color: Cesium.Color.TRANSPARENT,
+      },
     });
     loadScenarioModel(route);
     createRoutePolylines();
@@ -637,6 +574,7 @@ export function createDemoScenarioPanel({
   }
 
   function destroyEntities() {
+    exitFollow();
     state.modelToken += 1;
     if (state.modelPrimitive) {
       viewer.scene.primitives.remove(state.modelPrimitive);
@@ -680,7 +618,7 @@ export function createDemoScenarioPanel({
   }
 
   function pumpRenderLoop() {
-    if (!state.active || (!state.playing && !state.followBlending)) {
+    if (!state.active || !state.playing) {
       state.rafId = 0;
       return;
     }
@@ -689,7 +627,7 @@ export function createDemoScenarioPanel({
   }
 
   function ensureRenderPump() {
-    if (!state.rafId && (state.playing || state.followBlending)) {
+    if (!state.rafId && state.playing) {
       state.rafId = requestAnimationFrame(pumpRenderLoop);
     }
   }
@@ -703,34 +641,20 @@ export function createDemoScenarioPanel({
       updateModelPose();
       updateReadout();
     }
-    if (state.follow) {
-      applyFollowCamera(nowMs);
-    }
   }
 
   const removePreUpdate =
     viewer.scene.preUpdate.addEventListener(onScenePreUpdate);
 
-  // 使用捕获阶段监听画布手势，确保在 Cesium ScreenSpaceCameraController
-  // 处理滚轮/拖拽之前解除 lookAtTransform，不会先修改局部坐标再被覆盖。
-  const canvas = viewer.scene.canvas;
-  const onUserCameraInput = () => {
-    if (state.follow) exitFollow();
-  };
-  canvas.addEventListener('pointerdown', onUserCameraInput, {
-    capture: true,
-    passive: true,
-  });
-  canvas.addEventListener('wheel', onUserCameraInput, {
-    capture: true,
-    passive: true,
-  });
-  canvas.addEventListener('touchstart', onUserCameraInput, {
-    capture: true,
-    passive: true,
-  });
+  // 外部图层（实时航班、卫星等）抢占 viewer.trackedEntity 时，
+  // 与实时模式一样立即退出本面板的跟随，避免按钮高亮与实际相机状态不一致。
+  const removeTrackedChanged =
+    viewer.trackedEntityChanged?.addEventListener?.((entity) => {
+      if (state.follow && entity !== state.aircraft) exitFollow();
+    }) ?? null;
 
   function resetSimulation(index = state.index) {
+    const wasFollowing = state.follow;
     state.index = clamp(index, 0, EXTREME_ROUTES.length - 1);
     state.route = routeAt();
     state.progress = 0;
@@ -742,6 +666,7 @@ export function createDemoScenarioPanel({
     toggle.textContent = '收起';
     toggle.setAttribute('aria-expanded', 'true');
     body.hidden = false;
+    if (wasFollowing) enterFollow();
     viewer.scene.requestRender?.();
   }
 
@@ -773,13 +698,12 @@ export function createDemoScenarioPanel({
     rebuildTrailFromStart();
     updateModelPose();
     updateReadout(true);
-    if (state.follow) applyFollowCamera(performance.now());
     viewer.scene.requestRender?.();
   }
 
   function open(index = state.index) {
     resetSimulation(index);
-    enterFollow(false);
+    if (!state.follow) enterFollow();
     if (!state.playing) playSimulation();
     ensureRenderPump();
   }
@@ -793,13 +717,8 @@ export function createDemoScenarioPanel({
     }
     exitFollow();
     removePreUpdate?.();
-    canvas.removeEventListener('pointerdown', onUserCameraInput, {
-      capture: true,
-    });
-    canvas.removeEventListener('wheel', onUserCameraInput, { capture: true });
-    canvas.removeEventListener('touchstart', onUserCameraInput, {
-      capture: true,
-    });
+    removeTrackedChanged?.();
+    unregisterPickOwner(PICK_OWNER_ID);
     destroyEntities();
     root.remove();
   }
@@ -818,7 +737,6 @@ export function createDemoScenarioPanel({
   });
   reset.addEventListener('click', () => {
     resetSimulation();
-    if (state.follow) applyFollowCamera(performance.now());
     updateReadout(true);
   });
   locate.addEventListener('click', () => {
@@ -830,7 +748,7 @@ export function createDemoScenarioPanel({
   follow.addEventListener('click', () => {
     if (state.follow) exitFollow();
     else {
-      enterFollow(true);
+      enterFollow();
       ensureRenderPump();
     }
   });

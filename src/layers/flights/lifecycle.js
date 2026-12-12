@@ -137,7 +137,9 @@ export function createLifecycle({
         const epoch = flightState.fleetView.modelEpoch;
         Cesium.Model.fromGltfAsync({
           url: resolveAsset(PLANE_MODEL_URL),
-          asynchronous: false,
+          // P2：同步解析会在 init 阶段占住主线程、推迟首帧；异步交给 worker，
+          // 预热目的（把 GLB 放进缓存）不变。
+          asynchronous: true,
         })
           .then((m) => {
             if (epoch === flightState.fleetView.modelEpoch) {

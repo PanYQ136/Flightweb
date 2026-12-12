@@ -52,6 +52,8 @@ export function createRenderingModelSpecs({
 }) {
   /** 机载灯光系统（懒建）：一个 BillboardCollection 挂全机队光点。 */
   let _aircraftLights = null;
+  /** 每 tick 复用的 retain 集合：同一批机模反复 new Set 只会给 GC 添垃圾。 */
+  const _lightSeen = new Set();
 
   function _ensureAircraftLights() {
     if (_aircraftLights) return _aircraftLights;
@@ -66,7 +68,8 @@ export function createRenderingModelSpecs({
     const sys = _ensureAircraftLights();
     if (!sys) return;
     const t = performance.now() / 1000;
-    const seen = new Set();
+    const seen = _lightSeen;
+    seen.clear();
     for (const [icao, model] of flightState.fleetView.models) {
       // 追踪机在下面以 __tracked__ 单独挂灯；如果机队表里还留着同一架，
       // 会重复生成一整组灯点，灯组数量翻倍并互相叠影。

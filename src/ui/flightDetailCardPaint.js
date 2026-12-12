@@ -6,7 +6,10 @@ import {
   DETAIL_PLACEHOLDER,
   routeProgress,
 } from '../data/flightDetailModel.js';
-import { fetchPhotoEntries } from '../data/planePhoto.js';
+import {
+  fetchPhotoEntries,
+  filterPhotoEntriesByRegistration,
+} from '../data/planePhoto.js';
 import {
   formatAgo,
   formatClock,
@@ -37,7 +40,15 @@ export function createFlightDetailCardPaint(ctx) {
     onSelect,
   } = ctx;
   const GROUP_KEY = 'gev:flight-detail-open-group';
-  const BLOCK_KEYS = ['ident', 'flightlog', 'ops', 'weather', 'diag'];
+  const BLOCK_KEYS = [
+    'ident',
+    'flightlog',
+    'variflight-ops',
+    'variflight-cabin',
+    'ops',
+    'weather',
+    'diag',
+  ];
   let applyingGroup = false;
 
   function paintLabels() {
@@ -63,10 +74,16 @@ export function createFlightDetailCardPaint(ctx) {
 
   const setFieldText = (field, value) => {
     const cell = $(`[data-f="${field}"]`);
+    // 同一字段每次轮询都重写一遍文本会清掉选区、重建无障碍读序；值没变就跳过。
+    const stateKey = `text:${value}`;
+    if (cell.dataset.stateKey === stateKey) return;
+    cell.dataset.stateKey = stateKey;
     cell.textContent = value;
     cell.removeAttribute('aria-busy');
   };
   const skeletonInto = (cell) => {
+    if (cell.dataset.stateKey === 'skel') return;
+    cell.dataset.stateKey = 'skel';
     const bar = doc.createElement('span');
     bar.className = 'fd-skel';
     bar.setAttribute('aria-hidden', 'true');
@@ -84,6 +101,11 @@ export function createFlightDetailCardPaint(ctx) {
     }
     if (status === 'failed') {
       const cell = $(`[data-f="${field}"]`);
+      // 回调引用每次都要刷新，DOM 复用但重试仍指向最新的 onRetry。
+      cell._onRetry = onRetry;
+      const stateKey = `failed:${onRetry ? '1' : '0'}:${getLocale()}`;
+      if (cell.dataset.stateKey === stateKey) return;
+      cell.dataset.stateKey = stateKey;
       const badge = doc.createElement('span');
       badge.className = 'fd-unavail';
       badge.textContent = t('Unavailable');
@@ -94,7 +116,7 @@ export function createFlightDetailCardPaint(ctx) {
         retry.type = 'button';
         retry.className = 'fd-retry';
         retry.textContent = t('Retry');
-        retry.addEventListener('click', () => onRetry());
+        retry.addEventListener('click', () => cell._onRetry?.());
         cell.appendChild(retry);
       }
       return;
@@ -539,14 +561,28 @@ export function createFlightDetailCardPaint(ctx) {
       zh ? m.airlineNameZh || m.airlineName : m.airlineName || m.airlineNameZh,
     );
     paintLogo(m);
-    if (photo.dataset.hex !== m.icao24) {
-      photo.dataset.hex = m.icao24;
+    const photoKey = `${m.icao24}|${(m.registration || '').toLowerCase()}`;
+    if (photo.dataset.photoKey !== photoKey) {
+      photo.dataset.photoKey = photoKey;
       const seq = lightbox.nextRequest();
       lightbox.reset();
-      fetchPhotoEntries(m.icao24).then((list) => {
-        if (!lightbox.isCurrent(seq)) return;
-        lightbox.setEntries(list);
-      });
+      // 演示机队的合成 hex 可能命中真实飞机的 Planespotters/Airport-Data
+      // 照片；没有候选时不发请求。真机等到注册号到达后再取图，并只保留与
+      // 注册号对得上的照片，避免同 hex 的异注册号旧图/错图。
+      if (
+        Array.isArray(m.photoCandidates) &&
+        m.photoCandidates.length &&
+        m.registration
+      ) {
+        fetchPhotoEntries(m.icao24, { registration: m.registration }).then(
+          (list) => {
+            if (!lightbox.isCurrent(seq)) return;
+            lightbox.setEntries(
+              filterPhotoEntriesByRegistration(list, m.registration),
+            );
+          },
+        );
+      }
     }
     const photoAlt = [
       m.registration,
@@ -620,17 +656,22 @@ export function createFlightDetailCardPaint(ctx) {
       enrStatus,
       retryEnrichment,
     );
-    setAsyncField(
-      'age',
-      m.ageYears == null
-        ? null
-        : t(m.ageApproximate ? '~{n} years' : '{n} years').replace(
-            '{n}',
-            String(m.ageYears),
-          ),
-      enrStatus,
-      retryEnrichment,
-    );
+    const ageCell = $('[data-f="age"]')?.closest?.('.fd-cell');
+    const hideAge = m.ageYears == null && enrStatus === 'done';
+    if (ageCell) ageCell.hidden = hideAge;
+    if (!hideAge) {
+      setAsyncField(
+        'age',
+        m.ageYears == null
+          ? null
+          : t(m.ageApproximate ? '~{n} years' : '{n} years').replace(
+              '{n}',
+              String(m.ageYears),
+            ),
+        enrStatus,
+        retryEnrichment,
+      );
+    }
     set('icao24', detailText(m.icao24));
     set('squawk', m.squawk == null ? missing() : detailText(m.squawk));
     set('lat', fmtCoord(m.latitude, 'N', 'S'));
@@ -859,17 +900,22 @@ export function createFlightDetailCardPaint(ctx) {
         : ctx.airportsState === 'failed'
           ? 'failed'
           : 'done';
-    setAsyncField(
-      'freq',
-      freqs.length
-        ? freqs
-            .slice(0, 3)
-            .map((f) => `${f.type || 'VHF'} ${f.mhz.toFixed(3)}`)
-            .join(' · ')
-        : null,
-      freqStatus,
-      ctx.retryAirports,
-    );
+    const freqCell = $('[data-f="freq"]')?.closest?.('.fd-cell');
+    const hideFreq = freqStatus === 'done' && freqs.length === 0;
+    if (freqCell) freqCell.hidden = hideFreq;
+    if (!hideFreq) {
+      setAsyncField(
+        'freq',
+        freqs.length
+          ? freqs
+              .slice(0, 3)
+              .map((f) => `${f.type || 'VHF'} ${f.mhz.toFixed(3)}`)
+              .join(' · ')
+          : null,
+        freqStatus,
+        ctx.retryAirports,
+      );
+    }
     root.classList.toggle('is-coast', m.coast === true);
     root.classList.toggle('is-expanded', ctx.expanded === true);
     paintBadges(m);
@@ -889,6 +935,8 @@ export function createFlightDetailCardPaint(ctx) {
     $('.fd-more').hidden = !ctx.expanded;
     $('.fd-toggle').setAttribute('aria-expanded', String(ctx.expanded));
     ctx.paintFlightLog(m);
+    ctx.paintRotation(m);
+    ctx.paintCabin(m);
     ctx.paintProfile();
   }
 

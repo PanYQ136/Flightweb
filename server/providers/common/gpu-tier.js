@@ -8,6 +8,7 @@
  */
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { sendJson } from './http.js';
 import { admitSameSiteKeyless } from './same-site.js';
 import { clientNetworkKey, makeRateLimiter } from './rate-limit.js';
 
@@ -27,15 +28,6 @@ function appendBoundedLine(file, line) {
     /* 文件尚不存在 */
   }
   appendFileSync(file, `${line}\n`);
-}
-
-function sendJson(res, status, body, extra = {}) {
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store',
-    ...extra,
-  });
-  res.end(body === undefined ? undefined : JSON.stringify(body));
 }
 
 /**
@@ -77,7 +69,7 @@ export function gpuTierProxy({ root = process.cwd() } = {}) {
           overflow = true;
           body = '';
           req.resume();
-          sendJson(res, 413, { error: 'payload-too-large' });
+          sendJson(req, res, 413, { error: 'payload-too-large' });
         }
       });
       req.on('end', () => {
@@ -93,9 +85,9 @@ export function gpuTierProxy({ root = process.cwd() } = {}) {
           });
           mkdirSync(logDir, { recursive: true });
           appendBoundedLine(join(logDir, 'gpu-tier.json'), line);
-          sendJson(res, 204);
+          sendJson(req, res, 204);
         } catch {
-          sendJson(res, 400, { error: 'bad-json' });
+          sendJson(req, res, 400, { error: 'bad-json' });
         }
       });
     });

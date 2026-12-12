@@ -19,6 +19,7 @@ import { createWeatherFetchers } from './flightDetailWeather.js';
 import { createFlightDetailCardLightbox } from './flightDetailCardLightbox.js';
 import { createFlightDetailCardSheet } from './flightDetailCardSheet.js';
 import { createFlightDetailCardPaint } from './flightDetailCardPaint.js';
+import { formatPredecessorFlight } from './flightRotationFormat.js';
 
 /**
  * R5/R8：选中分层详情卡（DOM，fixed 右下；不占状态栏 layout 断言；非常驻侧栏）。
@@ -26,9 +27,10 @@ import { createFlightDetailCardPaint } from './flightDetailCardPaint.js';
  * 展开层 = 全口径字段（呼号/航班号/航司+logo/icao24/注册号/机型全称/机龄、航段
  * IATA+ICAO+中文名+计划/实际/预计、实时经纬度/高度 m+ft/地速 km/h/垂直速率/航向/
  * squawk/更新时间/数据源/新鲜度）+ 高度/速度剖面迷你曲线（复用已缓存航迹，折叠零请求）。
- * 照片：planespotters 远端单源 —— 选中机 hex 变化时经同源 /api/photo-meta
- * （服务端带合规 UA 只转发 JSON）取接口返回的原始图 URL 赋给 img.src；一张加载
- * 失败（error / 1×1）顺延下一张，全部失败或无图走 CSS 斜纹占位，零本地落盘。
+ * 照片：Planespotters 主源、Airport-Data 注册号核验兜底 —— 选中机 hex 变化时经
+ * 同源 /api/photo-meta（服务端带合规 UA 只转发 JSON）取接口返回的展示图 URL
+ * 赋给 img.src；Planespotters 直连官方图床，Airport-Data 走同源流式代理（防盗链）。
+ * 一张加载失败（error / 1×1）顺延下一张，全部失败或无图走 CSS 斜纹占位，零本地落盘。
  * 展示与使用方式（64×44 图框、换机刷新、error 回退）不变。更新只由 app 的
  * pump/awareness/moveEnd 驱动 —— 零定时器。
  */
@@ -91,6 +93,18 @@ export function createFlightDetailCard({
   let flightLogKey = null;
   let flightLogState = 'idle'; // idle | loading | done | empty | failed
   let flightLogSeq = 0;
+  // Variflight rotation chain and cabin profile are lazy per selected aircraft,
+  // requested only when the matching details block opens.
+  const variflight = {
+    ops: { cache: new Map(), key: null, query: null, state: 'idle', seq: 0 },
+    cabin: {
+      cache: new Map(),
+      key: null,
+      query: null,
+      state: 'idle',
+      seq: 0,
+    },
+  };
   // adsb.fi 单机元数据补全：只在 core 字段缺失时补，不覆盖已有 adsbdb 值。
   const metaCache = new Map();
   let metaKey = null;
@@ -189,7 +203,7 @@ export function createFlightDetailCard({
 
   /** adsb.fi/HexDB 单机元数据只补空字段，绝不覆盖 adsbdb 已给的注册号/机型。 */
   function withLocalMeta(detail) {
-    if (!detail) return detail;
+    if (!detail || detail.sourceMode === 'demo') return detail;
     const meta = metaCache.get(detail.icao24);
     if (!meta) return detail;
     const patch = {};
@@ -212,6 +226,9 @@ export function createFlightDetailCard({
 
   function ensureMeta(icao) {
     if (!icao || metaKey === icao) return;
+    // 演示机队的合成 hex 会撞真实飞机（a1e015 在 adsbdb 是 Diamond DA 40），
+    // 详情卡不得用外部元数据覆盖演示机型/注册号，也不为此消耗上游额度。
+    if (lastDetail?.sourceMode === 'demo') return;
     metaKey = icao;
     if (metaCache.has(icao)) return;
     // 一条链：adsbdb → HexDB → adsb.fi。服务端负责主备切换，前端不再单独
@@ -327,6 +344,156 @@ export function createFlightDetailCard({
           : '—';
       li.append(callsign, route, time);
       list.appendChild(li);
+    }
+  }
+
+  function flightLookupParams(m) {
+    const code = (end) => end?.iata || end?.icao || end?.code || '';
+    const now = new Date();
+    const date = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+    const params = new URLSearchParams();
+    params.set('callsign', m.callsign || '');
+    params.set('dep', code(m.originDetail));
+    params.set('arr', code(m.destinationDetail));
+    params.set('date', date);
+    return params;
+  }
+
+  function ensureVariflight(kind, m) {
+    const block = variflight[kind];
+    if (!m?.icao24) return;
+    // Route enrichment can add callsign/dep/arr after the panel opened. Key by
+    // the actual query so a later, more complete lookup is not skipped.
+    const query = flightLookupParams(m).toString();
+    if (block.key === m.icao24 && block.query === query) return;
+    block.key = m.icao24;
+    block.query = query;
+    if (block.cache.has(m.icao24)) {
+      block.state = 'done';
+      return;
+    }
+    block.state = 'loading';
+    const seq = ++block.seq;
+    fetch(`/api/variflight/${kind}?${flightLookupParams(m)}`, {
+      signal: AbortSignal.timeout(kind === 'ops' ? 6000 : 5000),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((payload) => {
+        if (seq !== block.seq) return;
+        if (payload?.ok && payload.data) {
+          block.cache.set(m.icao24, payload.data);
+          while (block.cache.size > 20)
+            block.cache.delete(block.cache.keys().next().value);
+          block.state = 'done';
+        } else if (payload?.ok === false || payload === null) {
+          // Server degradation is HTTP 200 + {ok:false,degraded:true}. It is
+          // a failed request, not proof that the source has no data.
+          block.state = 'failed';
+        } else {
+          block.state = 'empty';
+        }
+        if (last?.icao24 === m.icao24 && !root.hidden) paint();
+      })
+      .catch(() => {
+        if (seq !== block.seq) return;
+        block.state = 'failed';
+        if (last?.icao24 === m.icao24 && !root.hidden) paint();
+      });
+  }
+
+  function paintRotation(m) {
+    const block = $('.fd-block-variflight-ops');
+    if (!block) return;
+    const stateEl = $('.fd-block-variflight-ops .fd-flightlog-state');
+    const list = $('.fd-block-variflight-ops .fd-flightlog-list');
+    if (!stateEl || !list) return;
+    if (expanded && block.open && m?.icao24) ensureVariflight('ops', m);
+    const state =
+      variflight.ops.key === m?.icao24 ? variflight.ops.state : 'idle';
+    const data = variflight.ops.cache.get(m?.icao24) || null;
+    list.replaceChildren();
+    stateEl.hidden = state === 'done' && data;
+    if (state === 'loading') {
+      stateEl.textContent = t('Loading…');
+      return;
+    }
+    if (state === 'failed') {
+      stateEl.textContent = t('History source unavailable');
+      return;
+    }
+    if (state === 'empty' || !data) {
+      stateEl.textContent = t('Source not provided');
+      return;
+    }
+    const rows = [
+      [t('Aircraft number'), data.aircraftNumber || '—'],
+      [t('Predecessor impact'), data.impact || '—'],
+    ];
+    for (const [label, value] of rows) {
+      const li = doc.createElement('li');
+      const labelEl = doc.createElement('b');
+      labelEl.textContent = label;
+      const valueEl = doc.createElement('span');
+      valueEl.textContent = String(value);
+      li.append(labelEl, valueEl);
+      list.appendChild(li);
+    }
+    for (const flight of data.predecessorFlights || []) {
+      const label = formatPredecessorFlight(flight);
+      if (!label) continue;
+      const li = doc.createElement('li');
+      li.textContent = label;
+      list.appendChild(li);
+    }
+  }
+
+  function paintCabin(m) {
+    const block = $('.fd-block-variflight-cabin');
+    if (!block) return;
+    if (expanded && block.open && m?.icao24) ensureVariflight('cabin', m);
+    const state =
+      variflight.cabin.key === m?.icao24 ? variflight.cabin.state : 'idle';
+    const data = variflight.cabin.cache.get(m?.icao24) || null;
+    const stateEl = $('.fd-block-variflight-cabin .fd-flightlog-state');
+    if (stateEl) {
+      if (state === 'loading') {
+        stateEl.hidden = false;
+        stateEl.textContent = t('Loading…');
+      } else if (state === 'failed') {
+        stateEl.hidden = false;
+        stateEl.textContent = t('Source unavailable');
+      } else if (state === 'empty' || (state === 'done' && !data)) {
+        stateEl.hidden = false;
+        stateEl.textContent = t('Source not provided');
+      } else {
+        stateEl.hidden = true;
+        stateEl.textContent = '';
+      }
+    }
+    const seat = data?.seatInfo;
+    const seatText =
+      seat && typeof seat === 'object'
+        ? Object.entries(seat)
+            .map(([key, value]) => `${key}: ${String(value)}`)
+            .join(' · ')
+        : seat == null
+          ? '—'
+          : String(seat);
+    const cells = {
+      cabinType: data?.aircraftType,
+      cabinAge: data?.aircraftAge,
+      cabinComfort: data?.comfortScore,
+      cabinWifi: data?.wifi,
+      cabinMeal: data?.meal,
+      cabinSeats: seatText,
+    };
+    for (const [field, value] of Object.entries(cells)) {
+      const cell = $(`[data-f="${field}"]`);
+      if (cell) cell.textContent = value == null ? '—' : String(value);
     }
   }
 
@@ -629,6 +796,8 @@ export function createFlightDetailCard({
     fetchTaf,
     retryAirports,
     paintFlightLog,
+    paintRotation,
+    paintCabin,
     paintProfile,
   });
   const paint = paintCtl.paint;
@@ -640,6 +809,22 @@ export function createFlightDetailCard({
     if (block.open) {
       ensureFlightLog(last.icao24);
       paintFlightLog(last);
+    }
+  });
+  $('.fd-block-variflight-ops')?.addEventListener('toggle', () => {
+    if (!last) return;
+    const block = $('.fd-block-variflight-ops');
+    if (block.open) {
+      ensureVariflight('ops', last);
+      paintRotation(last);
+    }
+  });
+  $('.fd-block-variflight-cabin')?.addEventListener('toggle', () => {
+    if (!last) return;
+    const block = $('.fd-block-variflight-cabin');
+    if (block.open) {
+      ensureVariflight('cabin', last);
+      paintCabin(last);
     }
   });
 

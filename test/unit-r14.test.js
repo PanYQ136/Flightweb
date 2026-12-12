@@ -6,7 +6,10 @@ import {
   MEASURE_RADIUS_M,
 } from '../src/ui/mapTools.js';
 import { parseStorms, projectWind } from '../src/ui/weatherSuite.js';
-import { buildAirportView } from '../src/ui/airportDetail.js';
+import {
+  buildAirportView,
+  boardRowsFromPayload,
+} from '../src/ui/airportDetail.js';
 import { buildAirportScenePlan } from '../src/domain/airportScenePlan.js';
 
 test('R14 大圆距离：同点=0，赤道 1°≈111km，对称', () => {
@@ -74,6 +77,23 @@ test('R14 机场视图：源未提供字段一律 null，附近航班截断', ()
   assert.equal(v.gates, null);
   assert.equal(v.delays, null);
   assert.equal(v.nearby.length, 20);
+});
+
+test('R14 机场大屏：HTTP 200 降级响应不得退化成空列表', () => {
+  assert.equal(boardRowsFromPayload({ ok: true, data: [] })?.length, 0);
+  assert.equal(
+    boardRowsFromPayload({ ok: true, data: [{ flightNumber: 'CA1234' }] })
+      ?.length,
+    1,
+  );
+  assert.equal(
+    boardRowsFromPayload({
+      ok: false,
+      degraded: true,
+      reason: 'upstream-error',
+    }),
+    null,
+  );
 });
 
 test('R14 机场场景：固定三件地面/通信资产，偏移落在机场周边且抬到地面', () => {

@@ -39,9 +39,26 @@ export function normalizeSubscribeSrc(payload) {
  * 把内部 middleware 栈包成一个可调用的取快照函数。
  * 复用 server.mjs 已安装的 providers，不新开 fetch、不碰上游。
  */
-export function internalFlightFetcher(stack) {
+export function internalFlightFetcher(stack, { timeoutMs = 10_000 } = {}) {
   return function fetchSnapshot(query = {}) {
     return new Promise((resolve, reject) => {
+      let settled = false;
+      let timer;
+      const done = (result, error) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        if (error) reject(error);
+        else resolve(result);
+      };
+      // Keep this timer ref'd: a snapshot that never answers must still settle
+      // the promise; unref would let an otherwise-idle process exit first.
+      timer = setTimeout(() => {
+        done(
+          null,
+          new Error(`flights snapshot timed out after ${timeoutMs}ms`),
+        );
+      }, timeoutMs);
       const FakeRes = class {
         constructor() {
           this.headers = {};
@@ -81,15 +98,11 @@ export function internalFlightFetcher(stack) {
             );
           }
           this.body = Buffer.concat(this.chunks).toString('utf8');
-          try {
-            resolve({
-              status: this.statusCode,
-              headers: this.headers,
-              body: this.body,
-            });
-          } catch (e) {
-            reject(e);
-          }
+          done({
+            status: this.statusCode,
+            headers: this.headers,
+            body: this.body,
+          });
         }
       };
       const params = new URLSearchParams();
@@ -108,9 +121,11 @@ export function internalFlightFetcher(stack) {
       };
       const res = new FakeRes();
       try {
-        stack.handle(req, res);
+        stack.handle(req, res, (error) => {
+          if (error) done(null, error);
+        });
       } catch (e) {
-        reject(e);
+        done(null, e);
       }
     });
   };

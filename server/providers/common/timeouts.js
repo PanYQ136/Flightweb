@@ -69,3 +69,19 @@ export const SENIVERSE_TIMEOUT_MS = 5_000;
 export const WEATHERCN_TIMEOUT_MS = 6_000;
 /** NASA GIBS / 天地图 tile fetch budget (both imagery proxies). */
 export const IMAGERY_TILE_TIMEOUT_MS = 15_000;
+
+/**
+ * 飞常准（Variflight）四类能力的上游单次预算。P0 骨架阶段上游报文契约尚未
+ * 定稿，预算口径沿用方案确认文档：轨迹 8 s、运营态势（风险/前序链）6 s、
+ * 机场大屏 6 s、舱内舒适度 5 s。
+ */
+export const VARIFLIGHT_TRACK_TIMEOUT_MS = 8_000;
+export const VARIFLIGHT_OPS_TIMEOUT_MS = 6_000;
+export const VARIFLIGHT_AIRPORT_BOARD_TIMEOUT_MS = 6_000;
+export const VARIFLIGHT_CABIN_TIMEOUT_MS = 5_000;
+/**
+ * 熔断器：连续失败/超时达到阈值后进入开路状态，冷却期内直接返回降级桩，
+ * 不再消耗上游配额；冷却结束后允许下一次试探请求。
+ */
+export const VARIFLIGHT_BREAKER_FAIL_THRESHOLD = 3;
+export const VARIFLIGHT_BREAKER_COOLDOWN_MS = 60_000;

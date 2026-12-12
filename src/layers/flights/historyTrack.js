@@ -41,10 +41,15 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
     }
   }
 
-  async function showEntity(id, positions) {
+  async function showEntity(id, positions, source = 'local') {
     const prev = activeEntityByIcao.get(id);
     if (prev) viewer.entities.remove(prev);
     const Cesium = toPosition ? null : await import('cesium');
+    const cesiumColor = toPosition
+      ? null
+      : source === 'variflight'
+        ? Cesium.Color.ORANGE
+        : Cesium.Color.CYAN;
     let entity;
     try {
       entity = viewer.entities.add({
@@ -53,8 +58,8 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
           positions,
           width: 2,
           material: toPosition
-            ? { color: 'cyan' }
-            : Cesium.Color.CYAN.withAlpha(0.7),
+            ? { color: source === 'variflight' ? 'orange' : 'cyan' }
+            : cesiumColor.withAlpha(0.7),
           arcType: toPosition ? 'geodesic' : Cesium.ArcType.GEODESIC,
         },
       });
@@ -105,7 +110,24 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
     }
   }
 
-  async function load(icao24, hours = 24) {
+  function supplementalUrl(id, context) {
+    const params = new URLSearchParams({ icao24: id });
+    for (const field of [
+      'callsign',
+      'fnum',
+      'dep',
+      'arr',
+      'date',
+      'lat',
+      'lon',
+    ]) {
+      const value = String(context?.[field] ?? '').trim();
+      if (value) params.set(field, value);
+    }
+    return `/api/variflight/track?${params}`;
+  }
+
+  async function load(icao24, hours = 24, context = {}) {
     const id = String(icao24 || '').toLowerCase();
     if (!/^[0-9a-f]{6}$/.test(id)) return { ok: false, reason: 'bad-id' };
     const h = [6, 24, 72].includes(Number(hours)) ? Number(hours) : 24;
@@ -120,7 +142,7 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
         hit.positions?.length >= 2 &&
         activeEntityByIcao.get(id) !== hit.entities[0]
       ) {
-        const entity = await showEntity(id, hit.positions);
+        const entity = await showEntity(id, hit.positions, hit.source);
         if (clearGen !== cGen || loadGenByIcao.get(id) !== gen) {
           viewer.entities.remove(entity);
           if (activeEntityByIcao.get(id) === entity)
@@ -129,7 +151,12 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
         }
         hit.entities = [entity];
       }
-      return { ok: true, cached: true, count: hit.count };
+      return {
+        ok: true,
+        cached: true,
+        count: hit.count,
+        source: hit.source,
+      };
     }
     let promise = inFlight.get(key);
     if (!promise) {
@@ -146,8 +173,50 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
           return { ok: false, reason: err?.name || 'fetch-failed' };
         }
         const path = Array.isArray(body?.path) ? body.path : [];
-        if (!path.length) return { ok: false, reason: 'empty' };
-        const pts = downsamplePath(path, MAX_POINTS);
+        let pts = path.length ? downsamplePath(path, MAX_POINTS) : null;
+        let source = 'local';
+        if (!pts) {
+          if (!context?.callsign && !context?.fnum)
+            return { ok: false, reason: 'empty' };
+          let supplementalBody;
+          try {
+            const supplementalRes = await doFetch(
+              supplementalUrl(id, context),
+              { signal: AbortSignal.timeout(8000) },
+            );
+            if (!supplementalRes.ok)
+              return { ok: false, reason: `http-${supplementalRes.status}` };
+            supplementalBody = await supplementalRes.json();
+            if (supplementalBody?.ok !== true)
+              return {
+                ok: false,
+                reason: supplementalBody?.reason || 'upstream-error',
+              };
+          } catch (err) {
+            return { ok: false, reason: err?.name || 'fetch-failed' };
+          }
+          const lines = Array.isArray(supplementalBody?.data?.lines)
+            ? supplementalBody.data.lines
+            : [];
+          const rows = lines
+            .filter(
+              (row) =>
+                row &&
+                Number.isFinite(Number(row.lat ?? row.latitude)) &&
+                Number.isFinite(Number(row.lon ?? row.longitude)),
+            )
+            .map((row) => [
+              null,
+              Number(row.lat ?? row.latitude),
+              Number(row.lon ?? row.longitude),
+              0,
+              null,
+              null,
+            ]);
+          if (rows.length < 2) return { ok: false, reason: 'empty' };
+          pts = downsamplePath(rows, MAX_POINTS);
+          source = 'variflight';
+        }
         const positions = [];
         for (const r of pts) {
           if (
@@ -160,7 +229,7 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
         }
         if (positions.length < 2)
           return { ok: false, reason: 'too-few-points' };
-        return { ok: true, positions, pts };
+        return { ok: true, positions, pts, source };
       })().finally(() => {
         if (inFlight.get(key) === promise) inFlight.delete(key);
       });
@@ -171,7 +240,7 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
     if (clearGen !== cGen || loadGenByIcao.get(id) !== gen) {
       return { ok: false, reason: 'superseded' };
     }
-    const entity = await showEntity(id, res.positions);
+    const entity = await showEntity(id, res.positions, res.source);
     if (clearGen !== cGen || loadGenByIcao.get(id) !== gen) {
       viewer.entities.remove(entity);
       if (activeEntityByIcao.get(id) === entity) activeEntityByIcao.delete(id);
@@ -183,9 +252,15 @@ export function createHistoryTrack(viewer, { fetchImpl, toPosition } = {}) {
       count: res.positions.length,
       at: Date.now(),
       rows: res.pts,
+      source: res.source,
     });
     evictIfNeeded();
-    return { ok: true, cached: false, count: res.positions.length };
+    return {
+      ok: true,
+      cached: false,
+      count: res.positions.length,
+      source: res.source,
+    };
   }
 
   function dispose() {

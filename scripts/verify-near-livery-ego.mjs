@@ -46,7 +46,7 @@ await sleep(7000);
 
 // 已接入清单：直接读前端模块，保证与运行时同源
 const manifest = await page.evaluate(async () => {
-  const mod = await import('/src/layers/flights/assets/liveryManifest.js');
+  const mod = await import('/src/layers/flights/assets/b789LiveryManifest.js');
   return Object.keys(mod.B789_LIVERIES || {});
 });
 

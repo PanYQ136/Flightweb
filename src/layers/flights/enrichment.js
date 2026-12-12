@@ -160,6 +160,9 @@ export function createEnrichment({
         meta.typeCode = data.typeCode || meta.typeCode;
         meta.typeName = data.typeName || meta.typeName;
         meta.registration = data.registration || meta.registration;
+        const ageYears = Number(data.ageYears);
+        if (Number.isFinite(ageYears) && ageYears >= 0)
+          meta.ageYears = ageYears;
         if (meta.typeCode) {
           const klass = classifyAircraft({
             typeCode: meta.typeCode,
@@ -295,6 +298,11 @@ export function createEnrichment({
     flightState.enrichment.ambientRefillAnchorMs += windows * windowMs;
   }
 
+  /**
+   * 环境补全闸门：这里只允许现有机型/航段类按需补全排队到队尾。
+   * Variflight 的运行风险/前序链、机场大屏、舱内舒适度请求必须由当前跟踪目标、
+   * 点击事件或面板打开事件单独触发；严禁挂入本扫描，也不得进入快照渲染链路。
+   */
   function _sweepAmbientEnrichment() {
     _refillAmbientBudget(Date.now());
     if (
@@ -364,6 +372,9 @@ export function createEnrichment({
       flightState.enrichment.seen.delete(key);
       flightState.enrichment.status.delete(key);
     }
+    // Retry must bypass the cached route, otherwise the freshly enqueued job
+    // returns the old answer without touching the network.
+    if (cs) routeCache.delete(cs);
     _requestTypeEnrichment(icao24, true);
     if (cs) _requestRouteEnrichment(icao24);
   }

@@ -56,7 +56,7 @@ globalThis.__variflightDemoScenario.reset();
 globalThis.__variflightDemoScenario.getState();
 ```
 
-面板按钮：播放/暂停、重置、定位（总览）、跟随（近景）、1×/10×/30×。计划航线蓝色、已飞轨迹绿色、事件点/标签黄色；事件标签只显示当前航段附近。
+面板按钮：播放/暂停、重置、定位（总览）、跟随（近景）、0.5×/1×/10×/30× 快捷档与无级倍速滑块。计划航线蓝色、已飞轨迹绿色、事件点/标签黄色；事件标签只显示当前航段附近。
 
 ## 验证
 
@@ -72,4 +72,5 @@ globalThis.__variflightDemoScenario.getState();
 
 - 合成航路不是真实航迹；真实调查报告只用于事件语义与阶段顺序。
 - ego 浏览器后台页会节流 Cesium 渲染循环，验收脚本在截图前强制 `viewer.scene.render()` 两帧，让 `Model._modelMatrix` 追上当前采样；正常前台渲染无需此步。
-- 面板相机为手动 `camera.lookAt` 跟随，不启用 `viewer.trackedEntity`，避免模型异步加载时 boundingSphere 未就绪导致镜头卡在全球视角。
+- 面板跟随复用实时模式的 `viewer.trackedEntity` + `applyTrackedCameraFrame`，滚轮/拖拽不退出；demo 飞机实体用透明 1px 点提供 EntityView 所需包围球，点本身可被 `scene.pick` 命中，已通过 `pickRegistry` 登记为独立 pick owner，实时航班点击不会误清跟踪。
+- 跟随 `viewFrom` 是固定 ENU 偏移（初始 480 m），不随航向自动转到机尾；需要追尾视角时手动拖拽调整，避免与实时模式产生坐标系跳变。

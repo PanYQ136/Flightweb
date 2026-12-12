@@ -5,7 +5,11 @@
 
 import { state } from './state.js';
 
-export function overlayRectIntersectsAny(rect, exclusions, count = exclusions.length) {
+export function overlayRectIntersectsAny(
+  rect,
+  exclusions,
+  count = exclusions.length,
+) {
   for (let i = 0; i < count; i++) {
     const other = exclusions[i];
     if (

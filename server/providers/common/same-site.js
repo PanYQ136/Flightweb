@@ -1,4 +1,5 @@
 import { admitSameSiteRequest } from '../../../src/localRequestGate.mjs';
+import { resolveProxyTrust } from './proxy-trust.js';
 
 /**
  * Cross-site request gate for cost-bearing and log endpoints. Feeds the
@@ -32,12 +33,6 @@ export function admitSameSite(req, res) {
   return true;
 }
 
-const LOOPBACK_PEERS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-
-function isLoopbackPeer(req) {
-  return LOOPBACK_PEERS.has(String(req.socket?.remoteAddress || ''));
-}
-
 /**
  * Gate for routes that spend a server-side key (天地图、天气 provider).
  *
@@ -47,14 +42,17 @@ function isLoopbackPeer(req) {
  * Nginx/Cloudflare Tunnel deployment on this host) is trusted automatically:
  * its peer address cannot be reached from the LAN, and the keyless gate still
  * checks the browser's Origin/`Sec-Fetch-Site`. Operators running a remote
- * proxy can set `FLIGHTWEB_TRUST_PROXY=1` explicitly.
+ * proxy list its exit IPs in `FLIGHTWEB_TRUST_PROXY` (comma-separated; the
+ * legacy `TRUSTED_PROXY` name still works). A boolean `1` no longer trusts
+ * arbitrary peers — that would let any direct client forge XFF.
  *
  * @param {import('node:http').IncomingMessage} req
  * @param {import('node:http').ServerResponse} res
  * @returns {boolean} True when a 403 was sent.
  */
 export function admitCostBearing(req, res) {
-  if (process.env.FLIGHTWEB_TRUST_PROXY === '1' || isLoopbackPeer(req)) {
+  const trust = resolveProxyTrust(req);
+  if (trust.isLoopback || trust.trusted) {
     return admitSameSiteKeyless(req, res);
   }
   return admitSameSite(req, res);

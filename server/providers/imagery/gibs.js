@@ -13,6 +13,8 @@ import {
   coalesceProxyRequest,
   readResponseBytesCapped,
 } from '../common/http.js';
+import { createLruCache } from '../common/lru.js';
+import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { IMAGERY_TILE_TIMEOUT_MS } from '../common/timeouts.js';
 
@@ -23,14 +25,36 @@ const GIBS_BASE =
 const MAX_LEVEL = 8;
 const CACHE_MAX = 600;
 const MAX_CONCURRENT_FETCH = 8;
-const cache = new Map(); // key -> { buf }
+const MAX_FETCH_QUEUE = 64;
+const cache = createLruCache(CACHE_MAX); // key -> { buf }
 const inFlight = new Map();
 let activeFetches = 0;
 const fetchQueue = [];
+const tileLimiter = makeRateLimiter({
+  windowMs: 60_000,
+  max: 180,
+  globalMax: 720,
+});
 
-async function withFetchSlot(fn) {
+async function withFetchSlot(fn, signal) {
+  if (signal?.aborted) throw signal.reason ?? new Error('aborted');
   if (activeFetches >= MAX_CONCURRENT_FETCH) {
-    await new Promise((resolve) => fetchQueue.push(resolve));
+    if (fetchQueue.length >= MAX_FETCH_QUEUE) {
+      throw Object.assign(new Error('queue full'), { code: 'QUEUE_FULL' });
+    }
+    await new Promise((resolve, reject) => {
+      const onAbort = () => {
+        const idx = fetchQueue.indexOf(wake);
+        if (idx >= 0) fetchQueue.splice(idx, 1);
+        reject(signal.reason ?? new Error('aborted'));
+      };
+      const wake = () => {
+        signal?.removeEventListener?.('abort', onAbort);
+        resolve();
+      };
+      signal?.addEventListener?.('abort', onAbort, { once: true });
+      fetchQueue.push(wake);
+    });
   }
   activeFetches += 1;
   try {
@@ -55,10 +79,6 @@ function parseTile(pathname) {
 }
 
 function remember(key, value) {
-  if (cache.size >= CACHE_MAX) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
-  }
   cache.set(key, value);
 }
 
@@ -72,6 +92,16 @@ export function gibsImageryProxy() {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { Allow: 'GET, HEAD' });
         res.end();
+        return;
+      }
+      // P2-2：与 tianditu 同口径的每 IP 令牌桶 + 全局兜底。瓦片请求量随
+      // Cesium 视口放大，单靠并发槽位挡不住同一 IP 的持续刷取。
+      if (!tileLimiter(clientNetworkKey(req))) {
+        res.writeHead(429, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Retry-After': '10',
+        });
+        res.end(req.method === 'HEAD' ? undefined : 'too many requests');
         return;
       }
       const tile = parseTile((req.url || '').split('?')[0]);
@@ -95,11 +125,14 @@ export function gibsImageryProxy() {
         else res.end(hit.buf);
         return;
       }
+      // 超时信号前移到拿槽位之前：排队等待也算在总预算里，否则队列深处的
+      // 请求会在「排到时才开始计时」，把一次慢上游拖成几倍时长。
+      const signal = AbortSignal.timeout(IMAGERY_TILE_TIMEOUT_MS);
       const { promise } = coalesceProxyRequest(inFlight, key, () =>
         withFetchSlot(async () => {
           try {
             const upstream = await fetch(`${GIBS_BASE}/${key}.jpeg`, {
-              signal: AbortSignal.timeout(IMAGERY_TILE_TIMEOUT_MS),
+              signal,
             });
             if (!upstream.ok) {
               return { status: 502, text: `upstream ${upstream.status}` };
@@ -129,12 +162,23 @@ export function gibsImageryProxy() {
             }
             return { status: 502, text: 'upstream unavailable' };
           }
+        }, signal).catch((error) => {
+          // QUEUE_FULL 由 withFetchSlot 自身抛出，必须在外层接住；放在上面
+          // 的回调 try/catch 里永远捕不到。
+          if (error?.code === 'QUEUE_FULL') {
+            return { status: 503, text: 'upstream queue full' };
+          }
+          if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+            return { status: 504, text: 'upstream timeout' };
+          }
+          return { status: 502, text: 'upstream unavailable' };
         }),
       );
       const outcome = await promise;
       if (outcome.status !== 200) {
         res.writeHead(outcome.status, {
           'Content-Type': 'text/plain; charset=utf-8',
+          'Retry-After': '2',
         });
         res.end(req.method === 'HEAD' ? undefined : outcome.text);
         return;

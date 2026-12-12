@@ -1,0 +1,48 @@
+{
+  "currentFlight": {
+    "fnum": "MU5101",
+    "depCode": "SHA",
+    "arrCode": "PEK",
+    "flightStatus": "flying"
+  },
+  "aircraftNumber": "B-1234",
+  "impactAssessment": "medium",
+  "dataCompleteness": {
+    "flightData": true,
+    "flightService": false,
+    "comfort": true
+  },
+  "aircraftFlights": [
+    {
+      "flightNumber": "MU5100",
+      "departureCode": "PEK",
+      "arrivalCode": "SHA"
+    },
+    {
+      "fnum": "MU5102",
+      "depCode": "CAN",
+      "arrCode": "SZX"
+    }
+  ],
+  "predecessorFlights": [
+    {
+      "flightNumber": "MU5100",
+      "departureCode": "PEK",
+      "arrivalCode": "SHA"
+    },
+    {
+      "fnum": "MU5102",
+      "depCode": "CAN",
+      "arrCode": "SZX"
+    },
+    {
+      "flightNo": "MU5104",
+      "origin": "SHA",
+      "destination": "PEK"
+    },
+    {
+      "note": "备降后补班",
+      "tailNumber": "B-1234"
+    }
+  ]
+}

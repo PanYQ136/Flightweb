@@ -1,7 +1,7 @@
 import {
   useIdentitySource,
   useLiveMilitarySource,
-} from '../../domain/militaryRegistry.js';
+} from '../../services/militaryRegistry.js';
 
 /**
  * Classification adapter: demo follows the demo source's identities, live

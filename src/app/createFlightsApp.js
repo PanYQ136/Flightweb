@@ -1,4 +1,4 @@
-import flightsLayer from '../data/flights.js';
+import flightsLayer from './flightsLayer.js';
 import { t } from '../i18n/index.js';
 import { configureSourceClassification } from '../adapter/flights/classification.js';
 import {
@@ -90,6 +90,7 @@ export function createFlightsApp({
   // R8：剖面曲线数据源（main 注入已缓存航迹的 series；折叠态零请求）。
   getProfileSeries = null,
   onLayerDestroy = null,
+  onModeChange = null,
 } = {}) {
   if (!viewer) throw new TypeError('A Cesium viewer is required');
   if (!flights) throw new TypeError('A flights layer is required');
@@ -172,6 +173,7 @@ export function createFlightsApp({
     readout,
     polling,
     onLayerDestroy,
+    onModeChange,
   });
   const { setReadoutError } = readout;
   const { pump, ensureTimer, startRealtime } = polling;

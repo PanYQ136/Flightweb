@@ -65,19 +65,34 @@ export const MODEL_ALL_KEEP_M = 450000;
 // all: KEEP modeled planes out to 450 km
 
 export const MODEL_HEADING_OFFSET_DEG = 180;
-export const FSLTL_NEAR_HEADING_OFFSET_DEG = 270;
-// Far/CSL models have the nose on local -Y, opposite Cesium heading-0 after
-// the glTF axis conversion; they keep 180. FSLTL baked near models put the
-// nose on local +X, so they need 270° (not 0°); 0° made every near jet fly
-// 90° sideways. Prefer the asset URL when available so a near-tier fallback
-// to a legacy/CSL URL still gets the far offset.
+export const FSLTL_NEAR_HEADING_OFFSET_DEG = 0;
+export const FSLTL_OFFICIAL_HEADING_OFFSET_DEG = 270;
+/** SF34 CSL fallback keeps the legacy /models/liveries/sf34 frame: raw -X. */
+export const FSLTL_SF34_CSL_HEADING_OFFSET_DEG = 180;
+// Far/CSL models keep 180°: their nose is opposite Cesium heading-0 after the
+// glTF axis conversion. FSLTL near assets are NOT one frame, however:
+//   - <family>-wide.glb / <family>-line.glb / <family>/liveries/*.glb
+//     have the nose on local +X → 0° (verified on B789/BCS1 wide);
+//   - official/<TYPE>.glb and baked/<TYPE>_<CODE>.glb have the nose on
+//     local -Y → 270° (verified on B788 official).
+// A single near constant is therefore wrong for the majority of hinge-family
+// models (B737/B738/A320/BCS1...), which produced the reported 90° sideways
+// flight. Resolve by URL, not tier alone.
 export function modelHeadingOffsetDeg(tier, modelUrl) {
   const url = String(modelUrl || '');
   const isNear = modelUrl ? /\/models\/fsltl\//i.test(url) : tier === 'near';
-  // CSL 版 SF34 机头朝本地 +Z（FSLTL 家族朝 +X）；近景默认 270° 会让它横着飞，
-  // 这里单独归零。仅匹配 /sf34/csl/ 整机，不影响其他近景机型。
-  if (isNear && /\/sf34\/csl\//i.test(url)) return 0;
-  return isNear ? FSLTL_NEAR_HEADING_OFFSET_DEG : MODEL_HEADING_OFFSET_DEG;
+  if (!isNear) return MODEL_HEADING_OFFSET_DEG;
+  // Official FSLTL base and baked whole-livery frames share the -Y nose axis.
+  if (/\/fsltl\/official\//i.test(url) || /\/fsltl\/baked\//i.test(url)) {
+    return FSLTL_OFFICIAL_HEADING_OFFSET_DEG;
+  }
+  // SF34 CSL fallback comes from the old /models/liveries/sf34 frame; audit
+  // shows raw -X, so it needs the far-style 180° correction.
+  if (/\/fsltl\/sf34\/csl\//i.test(url)) {
+    return FSLTL_SF34_CSL_HEADING_OFFSET_DEG;
+  }
+  // All wide/line/livery variants keep +X nose.
+  return FSLTL_NEAR_HEADING_OFFSET_DEG;
 }
 
 // Owner launch-polish direction: models should read as clean light silhouettes,

@@ -351,12 +351,31 @@ test('3b. cost-bearing routes trust loopback proxies and explicit opt-in', () =>
     assert.equal(admitCostBearing(crossSite, crossRes), true);
     assert.equal(crossRes.statusCode, 403);
 
-    process.env.FLIGHTWEB_TRUST_PROXY = '1';
+    // Explicit reverse-proxy allow-list: forwarding headers are accepted only
+    // from the listed exit IP, and the browser-origin checks still run.
+    process.env.FLIGHTWEB_TRUST_PROXY = '10.0.0.2';
     const optInRes = makeMockRes();
-    // Explicit reverse-proxy opt-in keeps the browser-origin checks but stops
-    // rejecting the forwarding headers the proxy itself adds.
-    assert.equal(admitCostBearing(proxied, optInRes), false);
+    assert.equal(
+      admitCostBearing(
+        { ...proxied, socket: { remoteAddress: '10.0.0.2' } },
+        optInRes,
+      ),
+      false,
+    );
     assert.equal(optInRes.statusCode, 0);
+
+    // A boolean opt-in no longer trusts arbitrary remote peers: on its own it
+    // would let any direct client forge XFF and mint fresh quota.
+    process.env.FLIGHTWEB_TRUST_PROXY = '1';
+    const boolRes = makeMockRes();
+    assert.equal(
+      admitCostBearing(
+        { ...proxied, socket: { remoteAddress: '10.0.0.2' } },
+        boolRes,
+      ),
+      true,
+    );
+    assert.equal(boolRes.statusCode, 403);
   } finally {
     if (prev === undefined) delete process.env.FLIGHTWEB_TRUST_PROXY;
     else process.env.FLIGHTWEB_TRUST_PROXY = prev;

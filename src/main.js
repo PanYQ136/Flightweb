@@ -32,7 +32,10 @@ async function boot() {
   const bootLocale = resolveLocale({ languages: [] });
   applyDocumentLanguage(document, bootLocale);
   // P1-13：词表加载失败（null）时回退英文首帧，而不是带着空词表渲染键名。
-  const bootCatalog = await preloadLocale(bootLocale);
+  // P2 启动并行：词表与 Cesium 运行时互不依赖，串行 await 会多一次完整往返。
+  const bootCatalogPromise = preloadLocale(bootLocale);
+  const runtimeModulePromise = import('./adapter/cesium/runtime.js');
+  const bootCatalog = await bootCatalogPromise;
   const effectiveLocale =
     bootLocale !== 'en' && !bootCatalog ? 'en' : bootLocale;
   if (effectiveLocale !== bootLocale) {
@@ -45,21 +48,29 @@ async function boot() {
   if (new URLSearchParams(globalThis.location?.search || '').get('lang'))
     persistLocale(effectiveLocale);
 
-  const { waitForCesiumRuntime } = await import('./adapter/cesium/runtime.js');
+  const { waitForCesiumRuntime } = await runtimeModulePromise;
   const connection = globalThis.navigator?.connection;
   const slowNetwork =
     Boolean(connection?.saveData) ||
     /^(slow-2g|2g|3g)$/.test(connection?.effectiveType || '');
   await waitForCesiumRuntime({ timeoutMs: slowNetwork ? 45_000 : 30_000 });
-  const { createViewer } = await import('./adapter/cesium/viewer.js');
-  const { createFlightsApp, isVerifyMode } =
-    await import('./app/createFlightsApp.js');
-  const { initWorldOverlay, destroyWorldOverlay } =
-    await import('./overlays/worldOverlay.js');
-  const { initTrackedReadout, destroyTrackedReadout } =
-    await import('./view/trackedReadout.js');
-  const { detectGpuProfile } = await import('./compat/legacyCapabilities.js');
-  const { setCoordFrame } = await import('./geo/coordFrame.js');
+  // P2 首帧并行：六个模块彼此独立，Promise.all 让它们的网络请求同时出发；
+  // 执行顺序仍由解构后的调用顺序决定（GPU 探测依旧在 createViewer 之前）。
+  const [
+    { createViewer },
+    { createFlightsApp, isVerifyMode },
+    { initWorldOverlay, destroyWorldOverlay },
+    { initTrackedReadout, destroyTrackedReadout },
+    { detectGpuProfile },
+    { setCoordFrame },
+  ] = await Promise.all([
+    import('./adapter/cesium/viewer.js'),
+    import('./app/createFlightsApp.js'),
+    import('./overlays/worldOverlay.js'),
+    import('./view/trackedReadout.js'),
+    import('./compat/legacyCapabilities.js'),
+    import('./geo/coordFrame.js'),
+  ]);
 
   // 增强 D：GPU 探测必须在 createViewer 之前（探测上下文会主动 lose）。
   // ?gpu=low|medium|high 覆盖；localStorage 记住自动降档结果。
@@ -117,6 +128,8 @@ async function boot() {
       historyTrack.clear();
       historyPanel?.resetState?.();
     },
+    // 极端场景面板跟随数据源模式：只有 demo 时挂载，live 时立即卸载。
+    onModeChange: syncDemoPanel,
   });
   // 验收钩子：teardown 断言需要 app 级 destroy（停 pump + 拆 layer），
   // 仅拆 layer 会留下 app 自己的 poll interval，属误报残留。
@@ -139,7 +152,7 @@ async function boot() {
    * world-overlay host already listen for; no new mechanism is introduced.
    */
   const { toggleTr3b } = await import('./domain/tr3bRegistry.js');
-  const { default: flightsLayer } = await import('./data/flights.js');
+  const { default: flightsLayer } = await import('./app/flightsLayer.js');
   let cockpitOn = document.body.classList.contains('cockpit-mode');
   const onEntryKey = (event) => {
     const tag = event.target?.tagName;
@@ -177,6 +190,7 @@ async function boot() {
       document.querySelector('#flight-status .status-body') ||
       document.querySelector('#flight-status'),
     getTrackedId: () => flightsLayer.getTrackedSubject?.()?.id || null,
+    getTrackedInfo: () => flightsLayer.getTrackedInfo?.() ?? null,
     history: historyTrack,
   });
   let lastHistRefreshMs = 0;
@@ -247,21 +261,37 @@ async function boot() {
   });
 
   /*
-   * 离线演示的极端场景模拟：只在 ?demo=... 启动时挂载，默认折叠，
-   * 不改变普通实时地图的启动路径。场景航路来自 src/sources/demo/extremeScenarios.js，
-   * 素材出处写在模块注释与场景 references 里。
+   * 极端场景面板跟当前数据源模式绑定：demo 时挂载、live 时立即卸载。
+   * ?demo 冷启动、状态栏手动切 demo、实时失败自动回退都会触发；
+   * 面板自身默认折叠，未展开时不会启动模拟或改相机。
    */
   let demoScenarioPanel = null;
-  const demoParam = bootParams.get('demo');
-  if (demoParam != null && demoParam !== '0' && demoParam !== 'false') {
-    const { createDemoScenarioPanel } =
-      await import('./ui/demoScenarioPanel.js');
-    demoScenarioPanel = createDemoScenarioPanel({
-      viewer,
-      host: document.querySelector('#cesiumContainer'),
-      enabled: true,
-    });
-    globalThis.__variflightDemoScenario = demoScenarioPanel;
+  let demoPanelLoading = null;
+  function syncDemoPanel(mode) {
+    if (mode === 'demo') {
+      if (demoScenarioPanel || demoPanelLoading) return;
+      demoPanelLoading = import('./ui/demoScenarioPanel.js')
+        .then(({ createDemoScenarioPanel }) => {
+          // 异步加载期间可能已经切回 live，不能再把面板补出来。
+          if (app.mode !== 'demo' || demoScenarioPanel) return;
+          demoScenarioPanel = createDemoScenarioPanel({
+            viewer,
+            host: document.querySelector('#cesiumContainer'),
+            enabled: true,
+          });
+          globalThis.__variflightDemoScenario = demoScenarioPanel;
+        })
+        .catch((error) => {
+          console.error('[DemoScenario] mount failed', error);
+        })
+        .finally(() => {
+          demoPanelLoading = null;
+        });
+      return;
+    }
+    demoScenarioPanel?.dispose();
+    demoScenarioPanel = null;
+    globalThis.__variflightDemoScenario = null;
   }
 
   // 验收/外部调用 seam：只读，不新增网络/定时器。
@@ -271,7 +301,9 @@ async function boot() {
     airportScene,
     layers: weatherSuite,
     tools: mapTools,
-    demoScenario: demoScenarioPanel,
+    get demoScenario() {
+      return demoScenarioPanel;
+    },
     statusFold,
   };
   // 可选机场入口：?airport=ZBAA 直接打开详情并把镜头落到机场场景；
@@ -460,16 +492,19 @@ async function boot() {
     },
   });
 
-  void app.start().catch((error) => {
-    console.error('[Flights] startup failed', error);
-    const banner = document.querySelector('#fallback-banner');
-    if (banner) {
-      banner.textContent = t('Startup failed: {error}', {
-        error: error?.message || error,
-      });
-      banner.hidden = false;
-    }
-  });
+  void app
+    .start()
+    .then(() => syncDemoPanel(app.mode))
+    .catch((error) => {
+      console.error('[Flights] startup failed', error);
+      const banner = document.querySelector('#fallback-banner');
+      if (banner) {
+        banner.textContent = t('Startup failed: {error}', {
+          error: error?.message || error,
+        });
+        banner.hidden = false;
+      }
+    });
 }
 
 boot().catch(showStartupFailure);

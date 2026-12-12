@@ -73,7 +73,7 @@ export const DETAIL_CARD_HTML = `
         <summary class="fd-block-title" data-l="identity"></summary>
         <div class="fd-hero">
           <img class="fd-photo-large" alt="" role="button" tabindex="0" />
-          <a class="fd-photo-credit" target="_blank" rel="noopener noreferrer" hidden></a>
+          <a class="fd-photo-credit" target="_blank" rel="noopener" hidden></a>
         </div>
         <div class="fd-raw" hidden>
           <b data-f="flightNo"></b><b data-f="altM"></b><b data-f="speedKmh"></b>
@@ -92,6 +92,25 @@ export const DETAIL_CARD_HTML = `
         <div class="fd-flightlog">
           <div class="fd-flightlog-state"></div>
           <ul class="fd-flightlog-list"></ul>
+        </div>
+      </details>
+      <details class="fd-block fd-block-variflight-ops" data-block="variflight-ops">
+        <summary class="fd-block-title" data-l="rotationBlock"></summary>
+        <div class="fd-flightlog">
+          <div class="fd-flightlog-state"></div>
+          <ul class="fd-flightlog-list"></ul>
+        </div>
+      </details>
+      <details class="fd-block fd-block-variflight-cabin" data-block="variflight-cabin">
+        <summary class="fd-block-title" data-l="cabinBlock"></summary>
+        <div class="fd-flightlog-state"></div>
+        <div class="fd-grid">
+          <span class="fd-cell"><i data-l="type"></i><b data-f="cabinType"></b></span>
+          <span class="fd-cell"><i data-l="age"></i><b data-f="cabinAge"></b></span>
+          <span class="fd-cell"><i data-l="comfortScore"></i><b data-f="cabinComfort"></b></span>
+          <span class="fd-cell"><i data-l="wifi"></i><b data-f="cabinWifi"></b></span>
+          <span class="fd-cell"><i data-l="meal"></i><b data-f="cabinMeal"></b></span>
+          <span class="fd-cell fd-wide"><i data-l="seatInfo"></i><b data-f="cabinSeats"></b></span>
         </div>
       </details>
       <details class="fd-block fd-block-ops" data-block="ops">
@@ -144,7 +163,7 @@ export const LIGHTBOX_HTML = `
     <button type="button" class="fd-lightbox-nav fd-lightbox-prev" aria-label="Previous">‹</button>
     <figure class="fd-lightbox-figure">
       <img class="fd-lightbox-img" alt="" />
-      <a class="fd-lightbox-credit" target="_blank" rel="noopener noreferrer" hidden></a>
+      <a class="fd-lightbox-credit" target="_blank" rel="noopener" hidden></a>
     </figure>
     <button type="button" class="fd-lightbox-nav fd-lightbox-next" aria-label="Next">›</button>
     <span class="fd-lightbox-count" aria-live="polite"></span>`;
@@ -192,6 +211,14 @@ export const LABELS = {
   destTaf: 'Arrival airport TAF',
   freq: 'Airport frequencies (OurAirports)',
   profile: 'Altitude / speed profile',
+  rotationBlock: 'Rotation & predecessor chain',
+  cabinBlock: 'Cabin & service profile',
+  impact: 'Predecessor impact',
+  aircraftNumber: 'Aircraft number',
+  comfortScore: 'Comfort score',
+  wifi: 'Wi-Fi',
+  meal: 'Meal',
+  seatInfo: 'Seat information',
   identity: 'Aircraft identity',
   position: 'Position',
   weatherBlock: 'Weather & airports',

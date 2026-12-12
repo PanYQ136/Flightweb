@@ -7,9 +7,9 @@
  *  - 附近航班：复用 flights.getNearby(Cesium.Cartesian3.fromDegrees(lon, lat, h),
  *    range, maxCount)。注意 fromDegrees 顺序是 (lon, lat, h)；wgsToGcj(lat, lon)
  *    返回 [lat, lon]。这是"附近航班"近似，不是官方进离港时刻表——UI 明确标注。
- *  - 进离港：OpenSky 认证历史接口 /flights/arrival、/flights/departure，夜间
- *    批处理，只覆盖到昨日；UI 标注“昨日”，不冒充实时时刻表。
- *  - 机位 / 延误返航：Variflight 接口实测匿名 401，无免费源 → 明确显示"源未提供"。
+ *  - 进离港大屏：服务端同源代理 Variflight getAirportFlightBoard；只在机场面板
+ *    打开时请求当前机场，不做全量机队扫描。
+ *  - 机位 / 延误返航：当前四类范围未接入 → 明确显示"源未提供"。
  *
  * 独立容器 #airport-detail；不碰 #map-controls（3 键）与 #command-dock（3 按钮）。
  */
@@ -21,6 +21,17 @@ import {
 } from '../data/generated/airportsOpenAccessor.js';
 import { airportNameZh } from '../domain/airportNamesZh.js';
 import { esc } from './escape.js';
+
+/**
+ * Project an airport-board response to rows. `null` means the source failed;
+ * an empty array means it answered with no flights.
+ * @param {unknown} payload
+ * @returns {Array<Record<string, unknown>>|null}
+ */
+export function boardRowsFromPayload(payload) {
+  if (payload?.ok !== true) return null;
+  return Array.isArray(payload.data) ? payload.data : [];
+}
 
 const NEARBY_RADIUS_M = 100_000; // 机场 100km 内的航班作"附近航班"近似
 const NEARBY_LIMIT = 20;
@@ -54,9 +65,8 @@ export function buildAirportView(
       : [],
     metar,
     nearby: Array.isArray(nearby) ? nearby.slice(0, NEARBY_LIMIT) : [],
-    // OpenSky historical arrivals/departures are night-batched: up to yesterday,
-    // never a live timetable. `null` means the source failed; `[]` means the
-    // source answered and had no rows for that UTC day.
+    // Variflight live board rows; `null` means the source failed, `[]` means
+    // the source answered and returned no rows.
     arrivals: Array.isArray(arrivals) ? arrivals.slice(0, 8) : null,
     departures: Array.isArray(departures) ? departures.slice(0, 8) : null,
     gates: null,
@@ -75,7 +85,10 @@ export function buildAirportBodyHtml(v, t) {
     ? v.frequencies
         .map((f) => `${f.type || 'VHF'} ${Number(f.mhz).toFixed(3)}`)
         .join(' · ')
-    : missing();
+    : '';
+  const freqRowHtml = freq
+    ? `\n      <div class="ad-row"><i>${esc(t('Airport frequencies (OurAirports)'))}</i><b>${esc(freq)}</b></div>`
+    : '';
   const metarLine = v.metar?.raw
     ? `${esc(v.metar.raw)}${v.metar.category ? ` · ${esc(v.metar.category)}` : ''}`
     : esc(missing());
@@ -87,38 +100,25 @@ export function buildAirportBodyHtml(v, t) {
         )
         .join('')
     : `<li>${esc(t('No aircraft nearby'))}</li>`;
-  const hhmm = (epochSec) => {
-    const ms = Number(epochSec) * 1000;
-    if (!Number.isFinite(ms)) return '—';
-    try {
-      return new Date(ms).toLocaleTimeString(undefined, {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      });
-    } catch {
-      return '—';
-    }
-  };
-  const historyRows = (rows) => {
+  const boardRows = (rows) => {
     if (rows === null) return `<li>${esc(missing())}</li>`;
     if (rows.length === 0)
       return `<li>${esc(t('No historical flights for yesterday'))}</li>`;
-    return rows
-      .map(
-        (f) =>
-          `<li>${esc(f.callsign || f.icao24 || '—')} · ${esc(f.estDepartureAirport || '—')} → ${esc(f.estArrivalAirport || '—')} · ${esc(hhmm(f.lastSeen))}</li>`,
-      )
-      .join('');
+    return rows.map((f) => {
+      const plan = f.arrPlanHour || f.depPlanHour || '—';
+      const actual = f.arrActHour || f.depActHour;
+      const status = f.status ? ` · ${esc(f.status)}` : '';
+      return `<li>${esc(f.callsign || '—')} · ${esc(f.estDepartureAirport || '—')} → ${esc(f.estArrivalAirport || '—')} · ${esc(plan)}${actual ? ` / ${esc(actual)}` : ''}${status}</li>`;
+    });
   };
   return `
       <div class="ad-row"><i>${esc(t('Coordinates'))}</i><b>${v.lat != null && v.lon != null ? `${v.lat.toFixed(3)}, ${v.lon.toFixed(3)}` : esc(missing())}</b></div>
       <div class="ad-row"><i>${esc(t('Runways'))}</i><b>${v.runways != null ? esc(v.runways) : esc(missing())}</b></div>
-      <div class="ad-row"><i>${esc(t('Airport frequencies (OurAirports)'))}</i><b>${esc(freq)}</b></div>
+      ${freqRowHtml}
       <div class="ad-row"><i>${esc(t('Airport weather (METAR)'))}</i><b>${metarLine}</b></div>
       <div class="ad-section"><i>${esc(t('Nearby flights (approximate, within {km} km)', { km: NEARBY_RADIUS_M / 1000 }))}</i><ul>${flightsHtml}</ul></div>
-      <div class="ad-section"><i>${esc(t('Historical arrivals (yesterday)'))}</i><ul>${historyRows(v.arrivals)}</ul></div>
-      <div class="ad-section"><i>${esc(t('Historical departures (yesterday)'))}</i><ul>${historyRows(v.departures)}</ul></div>
+      <div class="ad-section"><i>${esc(t('Historical arrivals (yesterday)'))}</i><ul>${boardRows(v.arrivals)}</ul></div>
+      <div class="ad-section"><i>${esc(t('Historical departures (yesterday)'))}</i><ul>${boardRows(v.departures)}</ul></div>
       <div class="ad-row"><i>${esc(t('Gates'))}</i><b>${esc(missing())}</b></div>
       <div class="ad-row"><i>${esc(t('Delays / diversions'))}</i><b>${esc(missing())}</b></div>
       <div class="ad-credit">3D scene: BlueMesh (CC BY-NC 4.0) · codexito (CC BY 4.0) · Apokalips123 (CC BY 4.0)</div>
@@ -164,19 +164,33 @@ export function createAirportDetail({
   };
 
   /**
-   * OpenSky historical movements for one airport/kind. Returns an array when
-   * the source answered (even empty), null when it failed — the panel keeps the
+   * Variflight board movements for one airport/kind. Returns an array when the
+   * source answered (even empty), null when it failed — the panel keeps the
    * distinction visible instead of turning a failure into “no flights”.
    */
-  const fetchAirportFlights = async (icao, kind) => {
+  const fetchBoardFlights = async (icao, kind) => {
     try {
+      const out = kind === 'arrival' ? '1' : '0';
       const res = await fetch(
-        `/api/airport/flights?icao=${encodeURIComponent(icao)}&kind=${kind}&days=1`,
+        `/api/variflight/airport-board?code=${encodeURIComponent(icao)}&out=${out}`,
         { signal: AbortSignal.timeout(10000) },
       );
       if (!res.ok) return null;
       const payload = await res.json();
-      return Array.isArray(payload?.flights) ? payload.flights : null;
+      // Server-side degradation stays HTTP 200 with {ok:false,degraded:true}.
+      // Treat it as a failed source, not as an empty board.
+      const rows = boardRowsFromPayload(payload);
+      if (rows === null) return null;
+      return rows.map((row) => ({
+        callsign: row.flightNumber,
+        estDepartureAirport: row.departureCode,
+        estArrivalAirport: row.arrivalCode,
+        status: row.status,
+        depPlanHour: row.depPlanHour,
+        depActHour: row.depActHour,
+        arrPlanHour: row.arrPlanHour,
+        arrActHour: row.arrActHour,
+      }));
     } catch {
       return null;
     }
@@ -225,8 +239,8 @@ export function createAirportDetail({
     })();
     const historyValues = await Promise.all([
       metarPromise,
-      fetchAirportFlights(icao, 'arrival'),
-      fetchAirportFlights(icao, 'departure'),
+      fetchBoardFlights(icao, 'arrival'),
+      fetchBoardFlights(icao, 'departure'),
     ]);
     metar = historyValues[0];
     arrivals = historyValues[1];

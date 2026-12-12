@@ -232,12 +232,10 @@ export function createRendering({
           : undefined,
         id: icao24, // so scene.pick returns the icao for click-to-track
       });
-      // FSLTL near models have the nose on +X (after their FSLTL_YAW root);
-      // legacy/CSL fleet models have it on -X. Carry the per-model offset on
-      // the primitive so pose updates never mix the two.
-      // FSLTL near models use a 270° offset because Cesium's heading frame
-      // puts local +X at heading + 90°; legacy/CSL far models keep 180°.
-      // Carry the per-model offset on the primitive so pose updates never mix them.
+      // FSLTL near assets split by frame: wide/line/livery variants carry the
+      // nose on local +X (0°), while official/baked whole models carry it on
+      // local -Y (270°). Carry the URL-derived offset on the primitive so pose
+      // updates never mix the groups.
       model._gevHeadingOffsetDeg = modelHeadingOffsetDeg(spec.tier, spec.url);
       // Cesium advances Model resources only after the primitive is attached to
       // an updateable collection. Attach it hidden before checking readiness;

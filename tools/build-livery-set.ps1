@@ -6,7 +6,7 @@ param(
   [Parameter(Mandatory = $true)][string]$Palette,
   [string]$Base = 'public\models\fsltl\b789\b789-wide.glb',
   [string]$OutDir = 'public\models\fsltl\b789\liveries',
-  [string]$Manifest = 'src\layers\flights\assets\liveryManifest.js',
+  [string]$Manifest = 'src\layers\flights\assets\b789LiveryManifest.js',
   [string]$Skip = '',
   [string]$Only = ''
 )

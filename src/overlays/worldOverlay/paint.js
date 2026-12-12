@@ -53,10 +53,7 @@ import {
   pruneKeyedIndex,
 } from '../worldOverlayPrimitives.js';
 
-import {
-  getProjectionRecord,
-  prepareProjection,
-} from './paintProjection.js';
+import { getProjectionRecord, prepareProjection } from './paintProjection.js';
 import {
   acceptSeparationAnchor,
   anchorSeparationClear,
@@ -363,7 +360,6 @@ function snapshotAndProject(entry, source, viewProjection, keyhole) {
  * homogeneous within a source), and cell records are frame-stamped so nothing
  * is cleared or reallocated per frame in steady state.
  */
-
 
 /**
  * Project every active cohort into the pooled per-domain candidate buffers.

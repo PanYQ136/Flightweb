@@ -20,6 +20,7 @@ export function createAppSwitching({
   readout,
   polling,
   onLayerDestroy = null,
+  onModeChange = null,
 }) {
   const { setReadoutError, renderReadout } = readout;
   const { stopTimer, ensureTimer, startRealtime, stopRealtime } = polling;
@@ -35,8 +36,11 @@ export function createAppSwitching({
     // destroy: an abort during init/update must not leave the layer on `next`
     // while app.mode still points at `previous`.
     ctx.mode = next;
+    // 模式一确定就通知宿主：离开 demo 时先拆演示面板，避免它的 preUpdate /
+    // 相机跟随跨进 live 初始化；进入 demo 时只挂一个默认折叠的空面板。
     if (next === 'demo') stopRealtime?.();
     try {
+      onModeChange?.(next);
       onLayerDestroy?.();
       flights.destroy?.(viewer);
       ctx.initialized = false;
@@ -65,7 +69,10 @@ export function createAppSwitching({
       }
       return true;
     } catch (error) {
-      if (!ctx.controller.signal.aborted) ctx.mode = previous;
+      if (!ctx.controller.signal.aborted) {
+        ctx.mode = previous;
+        onModeChange?.(previous);
+      }
       throw error;
     }
   };

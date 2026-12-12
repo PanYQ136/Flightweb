@@ -8,10 +8,7 @@ import {
   WORLD_OVERLAY_STYLE,
   WORLD_OVERLAY_CARD_METRICS,
 } from './worldOverlayTokens.js';
-import {
-  roundedRectPath,
-  trackDisplayText,
-} from './worldOverlayMetrics.js';
+import { roundedRectPath, trackDisplayText } from './worldOverlayMetrics.js';
 export {
   destroyWorldOverlayDraw,
   distanceFade,

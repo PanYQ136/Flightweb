@@ -11,7 +11,7 @@ export function createFlightDetailCardLightbox({
   photoOpen,
   t,
 }) {
-  /** @type {Array<{src:string, photographer:string|null, link:string|null}>} */
+  /** @type {Array<{src:string, photographer:string|null, link:string|null, source:string, registration:string|null}>} */
   let list = [];
   let index = 0;
   let current = null;
@@ -25,9 +25,10 @@ export function createFlightDetailCardLightbox({
       target.textContent = '';
       return;
     }
+    const source = entry.source || 'Planespotters';
     const author = entry.photographer
-      ? `© ${entry.photographer} · Planespotters`
-      : 'Planespotters';
+      ? `© ${entry.photographer} · ${source}`
+      : source;
     target.textContent = author;
     target.hidden = false;
     if (entry.link) {

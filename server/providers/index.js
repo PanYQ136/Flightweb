@@ -9,7 +9,9 @@ import { sourceHealthProxy } from './common/source-health.js';
 import { gpuTierProxy } from './common/gpu-tier.js';
 import { terrainHeightsProxy } from './terrain.js';
 import { photoProxy, photoMetaProxy } from './aircraft/photo.js';
+import { airportDataPhotoProxy } from './aircraft/airportDataImage.js';
 import { trackHistoryProxy } from './aircraft/history.js';
+import { variflightProxies } from './aircraft/variflight.js';
 import { metarProxy } from './weather/metar.js';
 import { tafProxy } from './weather/taf.js';
 import { openMeteoProxy } from './weather/openMeteo.js';
@@ -36,6 +38,7 @@ export function createApiProxyPlugins({ root } = {}) {
     ),
     trackBackfillProxies(),
     openSkyHistoryProxies(),
+    variflightProxies(),
     sourceHealthProxy(),
     gpuTierProxy(root ? { root } : undefined),
     terrainHeightsProxy(),
@@ -43,6 +46,7 @@ export function createApiProxyPlugins({ root } = {}) {
     // 详情卡照片元数据（只转发 JSON，不落地）；须排在 /api/photo 之后无歧义：
     // Connect 前缀匹配只认 '/api/photo' 与其子路径，不会吞掉 /api/photo-meta。
     photoMetaProxy(),
+    airportDataPhotoProxy(),
     metarProxy(),
     tafProxy(),
     openMeteoProxy(),

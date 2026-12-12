@@ -13,6 +13,7 @@ import {
   sourceHealthSnapshot,
   sourceMetricsSnapshot,
 } from './source-chain.js';
+import { sendJson } from './http.js';
 import { admitSameSiteKeyless } from './same-site.js';
 import { timingSafeEqual } from 'node:crypto';
 
@@ -98,15 +99,6 @@ function authorizeMetrics(req, res) {
   return false;
 }
 
-function sendJson(req, res, body) {
-  const text = JSON.stringify(body);
-  res.writeHead(200, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-  });
-  res.end(req.method === 'HEAD' ? undefined : text);
-}
-
 const escapeLabel = (value) =>
   String(value)
     .replaceAll('\\', '\\\\')
@@ -187,7 +179,7 @@ export function sourceHealthProxy() {
       if (!methodAllowed(req, res)) return;
       if (!authorizeMetrics(req, res)) return;
       if (admitSameSiteKeyless(req, res)) return;
-      sendJson(req, res, {
+      sendJson(req, res, 200, {
         chains: SOURCE_CHAINS,
         slo: PIPELINE_SLO,
         health: sourceHealthSnapshot(),

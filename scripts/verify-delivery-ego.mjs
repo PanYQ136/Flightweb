@@ -105,7 +105,7 @@ async function scanSources() {
     ),
     'no-placeholder-stubs': !has(
       (await readIfPresent('src/main.js')) +
-        (await readIfPresent('src/data/flights.js')),
+        (await readIfPresent('src/app/flightsLayer.js')),
       /TODO|FIXME|throw new Error\(['"]not implemented/i,
     ),
     'logo-scaling-not-applicable': !has(

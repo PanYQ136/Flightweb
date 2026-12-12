@@ -15,6 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readResponseBytesCapped } from '../common/http.js';
+import { createLruCache } from '../common/lru.js';
 import { admitCostBearing } from '../common/same-site.js';
 import { IMAGERY_TILE_TIMEOUT_MS } from '../common/timeouts.js';
 
@@ -25,7 +26,7 @@ const LAYERS = {
 };
 const MAX_TILE_MATRIX = 18;
 const CACHE_MAX = 600;
-const cache = new Map();
+const cache = createLruCache(CACHE_MAX);
 
 function readLocalKey() {
   const fromEnv = String(
@@ -74,10 +75,6 @@ export function parseTiandituTile(pathname) {
 }
 
 function remember(key, value) {
-  if (cache.size >= CACHE_MAX) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
-  }
   cache.set(key, value);
 }
 

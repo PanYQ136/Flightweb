@@ -1131,13 +1131,29 @@ test('attitude: follow step honors pitch and roll slew limits', () => {
   assert.ok(Math.abs(pose.rollDeg - 0.6) < 1e-9, 'roll capped at 6 deg/s');
 });
 
-test('model heading offset: near FSLTL 270, far/CSL 180, URL wins on fallback', () => {
-  assert.equal(modelHeadingOffsetDeg('near'), 270);
+test('model heading offset: near FSLTL split by frame, far/CSL 180, URL wins on fallback', () => {
+  assert.equal(modelHeadingOffsetDeg('near'), 0);
   assert.equal(modelHeadingOffsetDeg('far'), 180);
   assert.equal(modelHeadingOffsetDeg(undefined), 180);
   assert.equal(
+    modelHeadingOffsetDeg('near', '/models/fsltl/b789/b789-wide.glb'),
+    0,
+  );
+  assert.equal(
+    modelHeadingOffsetDeg('near', '/models/fsltl/b789/liveries/CSN.glb'),
+    0,
+  );
+  assert.equal(
+    modelHeadingOffsetDeg('near', '/models/fsltl/official/B788.glb'),
+    270,
+  );
+  assert.equal(
     modelHeadingOffsetDeg('near', '/models/fsltl/baked/A359_CSZ.glb'),
     270,
+  );
+  assert.equal(
+    modelHeadingOffsetDeg('near', '/models/fsltl/sf34/csl/AAL.glb'),
+    180,
   );
   assert.equal(
     modelHeadingOffsetDeg('near', '/models/liveries/a320/CCA.glb'),
@@ -1182,10 +1198,7 @@ test('trail body final tangent follows the displayed model course', () => {
       b,
       new Cesium.Cartesian3(),
     );
-    return (
-      ((Math.atan2(pb.x - pa.x, pb.y - pa.y) * 180) / Math.PI + 360) %
-      360
-    );
+    return ((Math.atan2(pb.x - pa.x, pb.y - pa.y) * 180) / Math.PI + 360) % 360;
   };
   const straight = buildTrailBody(fixes, 10, {
     maxPoints: 64,
@@ -1497,7 +1510,11 @@ test('fleet model per-frame pass: skips tracked, hidden, unready, and avoids ful
   );
   assert.deepEqual(touched, ['visible']);
   assert.equal(count, 1);
-  assert.equal(samples.size, 1, 'lazy prune leaves only the live visible sample');
+  assert.equal(
+    samples.size,
+    1,
+    'lazy prune leaves only the live visible sample',
+  );
 });
 
 test('attitude: fix boundary C0 continuity and 2.5-4s smooth roll transition', () => {
@@ -1521,8 +1538,14 @@ test('attitude: fix boundary C0 continuity and 2.5-4s smooth roll transition', (
   let pose = { pitchDeg: 0, rollDeg: 0 };
   const target = { pitchDeg: 8, rollDeg: 15 };
   for (let i = 0; i < 180; i++) pose = stepAttitude(pose, target, 1 / 60);
-  assert.ok(Math.abs(pose.rollDeg - 15) < 0.01, 'linear ramp reaches 15° in 2.5 s');
-  assert.ok(Math.abs(pose.pitchDeg - 8) < 0.01, 'linear ramp reaches 8° in 2.67 s');
+  assert.ok(
+    Math.abs(pose.rollDeg - 15) < 0.01,
+    'linear ramp reaches 15° in 2.5 s',
+  );
+  assert.ok(
+    Math.abs(pose.pitchDeg - 8) < 0.01,
+    'linear ramp reaches 8° in 2.67 s',
+  );
 });
 
 test('attitude: linear ramp follows a slow moving target without tail lag', () => {

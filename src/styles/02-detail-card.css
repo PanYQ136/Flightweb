@@ -178,6 +178,10 @@
   gap: 1px;
   min-width: 0;
 }
+/* .fd-cell 的 display:flex 会压过 hidden 属性；隐藏空字段时必须显式恢复。 */
+#flight-detail .fd-cell[hidden] {
+  display: none;
+}
 #flight-detail .fd-cell i {
   font-style: normal;
   font-size: 10.5px;

@@ -1,6 +1,6 @@
 import { getOpenSkyToken } from './opensky.js';
 import { queryLocalTrack } from './history.js';
-import { readCappedResponseText } from '../common/http.js';
+import { readCappedResponseText, sendJsonText } from '../common/http.js';
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { reportSourceResult } from '../common/source-chain.js';
@@ -145,18 +145,8 @@ export function trackBackfillProxies({
     }
   }
 
-  function sendJson(res, status, body, headers = {}) {
-    res.statusCode = status;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
-    for (const [name, value] of Object.entries(headers)) {
-      if (value != null) res.setHeader(name, String(value));
-    }
-    res.end(res.requestMethod === 'HEAD' ? undefined : body);
-  }
-
   function sendCached(res, cached) {
-    sendJson(res, cached.status, cached.body, {
+    sendJsonText(res, cached.status, cached.body, {
       'X-Track-Source': cached.source,
       'X-Track-Fallback': cached.fallback,
     });
@@ -178,7 +168,7 @@ export function trackBackfillProxies({
   function serveLastGoodTrack(res, icao24, reason) {
     const good = lastGoodTracks.get(icao24);
     if (!good || Date.now() - good.at > LAST_GOOD_TTL_MS) return false;
-    sendJson(res, 200, good.body, {
+    sendJsonText(res, 200, good.body, {
       'X-Track-Source': 'opensky-cache',
       'X-Track-Fallback': reason,
       'X-Track-Cache-Age': Math.round((Date.now() - good.at) / 1000),
@@ -215,7 +205,7 @@ export function trackBackfillProxies({
         source: 'local-sqlite',
         fallback: reason,
       });
-      sendJson(res, 200, serialized, {
+      sendJsonText(res, 200, serialized, {
         'X-Track-Source': 'local-sqlite',
         'X-Track-Fallback': reason,
       });
@@ -322,7 +312,7 @@ export function trackBackfillProxies({
       // upstream is already refusing; fall back to the local archive if the
       // process has not seen a good OpenSky body yet.
       if (await serveTrackFallback(res, icao24, 'cooldown', key)) return;
-      sendJson(
+      sendJsonText(
         res,
         429,
         JSON.stringify({
@@ -415,7 +405,7 @@ export function trackBackfillProxies({
         });
       }
       if (await serveTrackFallback(res, icao24, 'network_error', key)) return;
-      sendJson(
+      sendJsonText(
         res,
         502,
         JSON.stringify({ error: 'OpenSky track fetch failed' }),
@@ -444,7 +434,7 @@ export function trackBackfillProxies({
       }
       if (await serveTrackFallback(res, icao24, 'response_too_large', key))
         return;
-      sendJson(
+      sendJsonText(
         res,
         502,
         JSON.stringify({ error: 'Upstream track response too large' }),
@@ -472,7 +462,7 @@ export function trackBackfillProxies({
       }
       if (await serveTrackFallback(res, icao24, `http_${upstream.status}`, key))
         return;
-      sendJson(
+      sendJsonText(
         res,
         upstream.status === 429
           ? 429
@@ -508,7 +498,7 @@ export function trackBackfillProxies({
         reportSourceResult('track', 'opensky', { ok: true, ms: elapsed });
       }
       if (await serveTrackFallback(res, icao24, 'empty_path', key)) return;
-      sendJson(res, 200, text, { 'X-Track-Source': 'opensky' });
+      sendJsonText(res, 200, text, { 'X-Track-Source': 'opensky' });
       return;
     }
 
@@ -523,7 +513,7 @@ export function trackBackfillProxies({
         source: 'opensky',
       });
     }
-    sendJson(res, 200, text, { 'X-Track-Source': 'opensky' });
+    sendJsonText(res, 200, text, { 'X-Track-Source': 'opensky' });
   }
 
   function install(middlewares) {
@@ -537,7 +527,7 @@ export function trackBackfillProxies({
           .trim()
           .toLowerCase();
         if (!/^[0-9a-f]{6}$/.test(icao24)) {
-          sendJson(
+          sendJsonText(
             res,
             400,
             JSON.stringify({ error: 'icao24 must be a 6-char hex string' }),
@@ -548,9 +538,14 @@ export function trackBackfillProxies({
         // the icao24 check above stays first because it is free and rejects the
         // malformed traffic that dominates a scan.
         if (!allow(clientNetworkKey(req))) {
-          sendJson(res, 429, JSON.stringify({ error: 'Rate limit exceeded' }), {
-            'Retry-After': 10,
-          });
+          sendJsonText(
+            res,
+            429,
+            JSON.stringify({ error: 'Rate limit exceeded' }),
+            {
+              'Retry-After': 10,
+            },
+          );
           return;
         }
         // P1-5：token + 上游共用一个 8s 预算，并与客户端断开联动，放弃后不再烧信用。
@@ -596,7 +591,7 @@ export function trackBackfillProxies({
         }
       } catch (error) {
         if (res.writableEnded) return;
-        sendJson(
+        sendJsonText(
           res,
           502,
           JSON.stringify({ error: 'OpenSky track fetch failed' }),
@@ -614,14 +609,14 @@ export function trackBackfillProxies({
           .trim()
           .toLowerCase();
         if (!/^[0-9a-f~]{6,7}$/.test(hex)) {
-          sendJson(
+          sendJsonText(
             res,
             400,
             JSON.stringify({ error: 'hex must be a 6-7 char hex string' }),
           );
           return;
         }
-        sendJson(
+        sendJsonText(
           res,
           503,
           JSON.stringify({
@@ -632,7 +627,7 @@ export function trackBackfillProxies({
           { 'Retry-After': 1800 },
         );
       } catch (error) {
-        sendJson(
+        sendJsonText(
           res,
           502,
           JSON.stringify({ error: 'adsb.lol trace fetch failed' }),

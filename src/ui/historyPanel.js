@@ -8,6 +8,7 @@ import { getCoordFrame, setCoordFrame } from '../geo/coordFrame.js';
 export function createHistoryPanel({
   host,
   getTrackedId,
+  getTrackedInfo,
   history,
   storage = globalThis.localStorage,
 }) {
@@ -52,10 +53,20 @@ export function createHistoryPanel({
   const onClick = async () => {
     const id = getTrackedId?.();
     if (!id || busy) return;
+    const info = getTrackedInfo?.() ?? null;
+    const context = info
+      ? {
+          callsign: info.callsign,
+          dep: info.origin,
+          arr: info.destination,
+          lat: info.latitude,
+          lon: info.longitude,
+        }
+      : {};
     busy = true;
     state.textContent = '…';
     try {
-      const res = await history.load(id, Number(hours.value));
+      const res = await history.load(id, Number(hours.value), context);
       state.textContent = res?.ok
         ? t('{n} points', { n: res.count })
         : t('History unavailable');

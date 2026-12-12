@@ -69,8 +69,6 @@ export default [
       'public/**',
       'src/vendor/**',
       'vendor/**',
-      // G-1：一次性排查探针的历史归档，保留可追溯性但退出 lint 门禁。
-      'scripts/_archive/**',
     ],
   },
   {
