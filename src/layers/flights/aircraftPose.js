@@ -33,6 +33,7 @@ import {
   SPOILER_FAMILY_BLOCKLIST,
 } from './aircraftPoseCore.js';
 import { modelNodeName, modelNodeTransformToRoot } from './cesiumModelNodes.js';
+import { liftKindOfChannel, liftNodeSafety } from './poseSafety.js';
 
 export { loadPoseMap } from './aircraftPoseCore.js';
 
@@ -191,6 +192,8 @@ export function createPoseDriver(model, poseMap, options = {}) {
   // 用 /flap/i 而不是 /FLAPS/i：E75L 是 "DOUBLE INBOARD FLAP LEFT1"、
   // SF34 是 "flap.left.001"、CRJX 是 "flap_traf_026"，都不含 FLAPS 字样。
   let flapPartsBound = 0;
+  let slatBound = 0;
+  let slatPartsBound = 0;
   // 其中不是同名命中、而是靠后缀模糊匹配绑上的（同一后缀可能有几十个候选，
   // 等于按顺序猜）。b744 的 FLAPS_left 有 4 个走这条，验收要看这个数。
   let flapFuzzy = 0;
@@ -221,15 +224,22 @@ export function createPoseDriver(model, poseMap, options = {}) {
     // 襟翼组：按源轨道的“相对首帧增量”逐节点过滤，>90° 视为作动筒/摇臂
     // （B789 node31/32 132.6°、B788 node50/51 132.6°），两条路径（retarget /
     // 精确名）都生效。过滤不重排配对索引，只丢该节点自身。
-    const isFlapAnim = isFlapName(name);
+    // 升力面组（襟翼 + 缝翼）：按源轨道相对首帧的行程逐节点过滤。>90°
+    // 基本不是翼面，而是作动筒/摇臂/整组机翼（B789 node31/32 132.6°、
+    // B788 node50/51 132.6°、A306/B744 的 SLATS 107–124°）。
+    const liftKind = liftKindOfChannel(name);
+    const isLiftAnim = liftKind !== null;
     for (const [nodeName, nd] of Object.entries(def.nodes)) {
-      if (isFlapAnim) {
+      if (isLiftAnim) {
         const rot = maxTrackRotationDeg(nd.tracks);
-        if (rot > 90) {
+        const verdict = liftNodeSafety(liftKind, rot, 0);
+        if (!verdict.safe) {
           flapDropped.push({
             anim: name,
             node: nodeName,
             deg: Number(rot.toFixed(1)),
+            reason: verdict.reason === 'travel' ? 'travel' : 'bad-travel',
+            lift: liftKind,
           });
           continue;
         }
@@ -261,27 +271,39 @@ export function createPoseDriver(model, poseMap, options = {}) {
         }
       }
       if (!node) {
-        if (isFlapAnim)
-          flapDropped.push({ anim: name, node: nodeName, reason: 'noNode' });
+        if (isLiftAnim)
+          flapDropped.push({
+            anim: name,
+            node: nodeName,
+            reason: 'noNode',
+            lift: liftKind,
+          });
         continue;
       }
-      if (isFlapAnim) {
+      if (isLiftAnim) {
         // 静止朝向校验：applyNode 写的是源节点绝对 TRS，成品 rest 与源 rest
         // 差得多时（A332 实测 6 对约 90°），一拖襟翼整块会被拽到源朝向，
-        // 表现为常驻错位而不是动画。超过 10° 判为不可用，宁可不转。
+        // 表现为常驻错位而不是动画。襟翼 >10°、缝翼 >15° 判为不可用。
         const delta = matrixVsQuatDeg(node.matrix, nd.rest && nd.rest.r);
-        if (delta > 10) {
+        const verdict = liftNodeSafety(liftKind, 0, delta);
+        if (!verdict.safe) {
           flapDropped.push({
             anim: name,
             node: nodeName,
             deg: Number(delta.toFixed(1)),
             reason: 'rest',
+            lift: liftKind,
           });
           continue;
         }
-        flapBound += 1;
-        if (fuzzy) flapFuzzy += 1;
-        if (/flap/i.test(nodeName)) flapPartsBound += 1;
+        if (liftKind === 'flaps') {
+          flapBound += 1;
+          if (fuzzy) flapFuzzy += 1;
+          if (/flap/i.test(nodeName)) flapPartsBound += 1;
+        } else {
+          slatBound += 1;
+          if (/slat/i.test(nodeName)) slatPartsBound += 1;
+        }
       }
       const targetRest = nodeRestFromMatrix(node.matrix);
       if (!targetRest) {
@@ -911,6 +933,12 @@ export function createPoseDriver(model, poseMap, options = {}) {
     // 上者中节点名自带 FLAPS 的部分，即真正的襟翼/后缘件
     get flapPartsBound() {
       return flapPartsBound;
+    },
+    get slatBound() {
+      return slatBound;
+    },
+    get slatPartsBound() {
+      return slatPartsBound;
     },
     // 上者中靠后缀模糊匹配（非同名）绑上的部分
     get flapFuzzy() {

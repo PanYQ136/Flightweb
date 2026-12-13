@@ -499,6 +499,8 @@ export function createQueryMethods({
         poseAnims: pose?.animNames?.length ?? 0,
         flapNodes: pose?.flapChannels?.reduce((s, a) => s + a.nodes, 0) ?? 0,
         slatNodes: pose?.slatChannels?.reduce((s, a) => s + a.nodes, 0) ?? 0,
+        slatBound: pose?.slatBound ?? 0,
+        slatPartsBound: pose?.slatPartsBound ?? 0,
         flapBound: pose?.flapBound ?? 0,
         flapDropped: pose?.flapDropped?.slice(0, 12) ?? [],
         flapChannelNames: [
