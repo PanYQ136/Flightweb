@@ -105,8 +105,30 @@ function buildRetargetMap(model, poseMap) {
   const runtimeNodeNames = listModelNodeNames(model);
   if (!runtimeNodeNames.length) return new Map();
 
+  // 关键：gltfpack 只重排未命名节点，`-kn` 已保留的节点名必须原样优先。
+  // 旧实现无条件按“基名 + 变体号 + 节点号”重排，导致 a306/a332/a343/a346/
+  // a388/b772/bcs3 等 12 族把起落架 node71 配到 node70：静止姿态被写成
+  // 隔壁零件的 90°~180° 朝向，运行时表现为起落架断裂、襟翼/扰流板炸开。
+  // 成品里同名节点就是同一零件，先锁定同名对，剩下没有同名的才做变体重排。
+  const runtimeByName = new Map(
+    runtimeNodeNames.map((name) => [name, parseAnimNodeName(name)]),
+  );
+  const map = new Map();
+  const claimedProd = new Set();
+  for (const def of Object.values(poseMap.anims || {})) {
+    for (const nodeName of Object.keys(def.nodes || {})) {
+      if (runtimeByName.has(nodeName) && !claimedProd.has(nodeName)) {
+        map.set(nodeName, nodeName);
+        claimedProd.add(nodeName);
+      }
+    }
+  }
+
+  const unmatchedProd = runtimeNodeNames.filter(
+    (name) => !claimedProd.has(name),
+  );
   const prodByBase = new Map();
-  for (const name of runtimeNodeNames) {
+  for (const name of unmatchedProd) {
     const p = parseAnimNodeName(name);
     if (!prodByBase.has(p.base)) prodByBase.set(p.base, new Map());
     addToGroup(prodByBase.get(p.base), p.variant, { name, num: p.num });
@@ -115,13 +137,13 @@ function buildRetargetMap(model, poseMap) {
   const sourceByBase = new Map();
   for (const def of Object.values(poseMap.anims || {})) {
     for (const nodeName of Object.keys(def.nodes || {})) {
+      if (map.has(nodeName)) continue;
       const p = parseAnimNodeName(nodeName);
       if (!sourceByBase.has(p.base)) sourceByBase.set(p.base, new Map());
       addToGroup(sourceByBase.get(p.base), p.variant, { nodeName, num: p.num });
     }
   }
 
-  const map = new Map();
   for (const [base, sourceVariants] of sourceByBase) {
     const prodVariants = prodByBase.get(base);
     if (!prodVariants) continue;
@@ -138,8 +160,10 @@ function buildRetargetMap(model, poseMap) {
         .slice()
         .sort((a, b) => a.num - b.num);
       const count = Math.min(sourceNodes.length, prodNodes.length);
-      for (let j = 0; j < count; j += 1)
+      for (let j = 0; j < count; j += 1) {
         map.set(sourceNodes[j].nodeName, prodNodes[j].name);
+        claimedProd.add(prodNodes[j].name);
+      }
     }
   }
   return map;

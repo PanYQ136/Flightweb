@@ -873,7 +873,8 @@ export function createTracking({
             flightState.tracking.icao &&
             flightState._viewer &&
             flightState._viewer.trackedEntity &&
-            flightState._viewer.trackedEntity !== flightState.tracking.entity
+            flightState._viewer.trackedEntity !== flightState.tracking.entity &&
+            flightState.tracking.scrub?.active !== true
           ) {
             _clearTracking(true, {
               origin:
@@ -887,6 +888,7 @@ export function createTracking({
     flightState._clickHandler = new Cesium.ScreenSpaceEventHandler(
       viewer.scene.canvas,
     );
+    trail.scrub.attachInput();
     bindTrackingClickGesture(flightState._clickHandler, (click, gesture) => {
       // Camera drags never select or deselect, even if they finish over a plane.
       // Duration alone is allowed through so a stationary long press can still
@@ -897,6 +899,10 @@ export function createTracking({
       // first-person reference. A globe click must not fall through to the
       // normal empty-space deselection path; cockpit has explicit exit controls.
       if (document.body.classList.contains('cockpit-mode')) return;
+      // Trail scrub owns its own pointer gestures; a click that enters,
+      // drags, or exits the trail must never fall through to selection or
+      // empty-space deselection.
+      if (flightState.tracking.scrub?.consumeClick()) return;
       const picked = pickContact
         ? pickContact(viewer.scene, click.position)
         : viewer.scene.pick(click.position);

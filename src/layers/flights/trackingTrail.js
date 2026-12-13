@@ -19,6 +19,8 @@ import {
   TRAIL_BODY_MAX_POINTS,
 } from '../../render/trailPath.js';
 import { trailColorAt } from '../../render/trailColor.js';
+import { nearestFixMetadata } from './trailScrubCore.js';
+import { createTrailScrub } from './trailScrub.js';
 import { RENDER_DELAY_SEC, TRAIL_COLOR, TRAIL_MAX_POINTS } from './policy.js';
 
 const MIN_FIX_DISTANCE_SQ = 0.05 * 0.05;
@@ -125,6 +127,14 @@ export function createTrackingTrail({ flightState, parts, services }) {
     // 2026-12-13: heights ride along with positions so the renderer can grade
     // each segment by altitude (src/render/trailColor.js).
     flightState.tracking.trail.setPositions(built.positions, built.heights);
+    flightState.tracking.trailPathPositions = built.positions;
+    flightState.tracking.trailPathHeights = built.heights;
+    const meta = nearestFixMetadata(
+      built.positions,
+      flightState.tracking.trailFixes.slice(0, built.endIndex + 1),
+    );
+    flightState.tracking.trailPathTimes = meta.times;
+    flightState.tracking.trailPathSpeeds = meta.speeds;
 
     // Keep the live head in the same hue family as the body's last point, or
     // a warm low-altitude tail would end in a cyan line.
@@ -286,6 +296,7 @@ export function createTrackingTrail({ flightState, parts, services }) {
     }
     startFrameLoop();
     refreshDisplay();
+    scrub.attachInput();
 
     const oldestFixEpochSec = history.length
       ? Cesium.JulianDate.toDate(history[0].time).getTime() / 1000
@@ -461,6 +472,7 @@ export function createTrackingTrail({ flightState, parts, services }) {
 
   /** Clear the rendered trail and accumulation; invalidate pending backfills. */
   function clearTrail() {
+    scrub.dispose();
     flightState.tracking.trailBackfillToken += 1;
     flightState.tracking.trailFixes = [];
     flightState.tracking.trailBodyEndFix = null;
@@ -490,16 +502,91 @@ export function createTrackingTrail({ flightState, parts, services }) {
       }
     }
     flightState.tracking.trailHeadEntity = null;
+    flightState.tracking.trailPathPositions = [];
+    flightState.tracking.trailPathHeights = [];
+    flightState.tracking.trailPathTimes = [];
+    flightState.tracking.trailPathSpeeds = [];
   }
 
   /** Destroy the trail primitive entirely (layer disable/teardown). */
   function destroyTrail() {
+    scrub.dispose();
     clearTrail();
     if (flightState.tracking.trail) {
       flightState.tracking.trail.destroy();
       flightState.tracking.trail = null;
     }
   }
+
+  /**
+   * Path consumed by the scrub controller. The body is the full visible
+   * history; the live head is appended so dragging to the right end reaches
+   * the aircraft's current position rather than the 30 s-delayed body end.
+   */
+  function scrubPath() {
+    const tracking = flightState.tracking;
+    const basePositions = Array.isArray(tracking.trailPathPositions)
+      ? tracking.trailPathPositions
+      : [];
+    const baseHeights = Array.isArray(tracking.trailPathHeights)
+      ? tracking.trailPathHeights
+      : [];
+    const baseTimes = Array.isArray(tracking.trailPathTimes)
+      ? tracking.trailPathTimes
+      : [];
+    const baseSpeeds = Array.isArray(tracking.trailPathSpeeds)
+      ? tracking.trailPathSpeeds
+      : [];
+    const positions = basePositions.slice();
+    const heights = baseHeights.slice();
+    const times = baseTimes.slice();
+    const speeds = baseSpeeds.slice();
+    if (positions.length < 2) {
+      const history = flightState.fleetView.positionHistory.get(tracking.icao);
+      if (Array.isArray(history)) {
+        for (
+          let i = Math.max(0, history.length - 12);
+          i < history.length;
+          i++
+        ) {
+          const fix = history[i];
+          if (!fix?.position) continue;
+          positions.push(Cesium.Cartesian3.clone(fix.position));
+          heights.push(trailHeight(fix.position));
+          times.push(Cesium.JulianDate.toDate(fix.time).getTime() / 1000);
+          speeds.push(Number.isFinite(fix.velocity) ? fix.velocity : null);
+        }
+      }
+    }
+    const head =
+      parts.motion._trackedTrailCached?.() ||
+      parts.motion._trackedDisplayPosition?.(tracking.icao);
+    if (head) {
+      const last = positions[positions.length - 1];
+      if (!last || Cesium.Cartesian3.distanceSquared(last, head) > 0.25) {
+        positions.push(Cesium.Cartesian3.clone(head));
+        heights.push(trailHeight(head));
+        times.push(Date.now() / 1000);
+        const velocity = flightState.store.records.data.get(
+          tracking.icao,
+        )?.velocity;
+        speeds.push(Number.isFinite(velocity) ? velocity : null);
+      }
+    }
+    return { positions, heights, times, speeds };
+  }
+
+  function trailHeight(position) {
+    const carto = Cesium.Cartographic.fromCartesian(position);
+    return carto && Number.isFinite(carto.height) ? carto.height : 0;
+  }
+
+  const scrub = createTrailScrub({
+    flightState,
+    parts,
+    services,
+    getPath: scrubPath,
+  });
 
   return {
     appendFix,
@@ -510,5 +597,6 @@ export function createTrackingTrail({ flightState, parts, services }) {
     startTrail,
     clearTrail,
     destroyTrail,
+    scrub,
   };
 }

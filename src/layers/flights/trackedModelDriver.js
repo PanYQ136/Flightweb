@@ -378,13 +378,12 @@ export function createTrackedModelDriver({
                       // 官方 GLB 的通用动画名 → 襟翼/缝翼语义（A321F 的
                       // SIM_ON_GROUND_05 等）；通道内已有真实铰链 pivot。
                       liftGroups: liftPoseGroupsFor(trackedSpec.nearFamily),
-                      // B2 铰链族交给 flapDriver；其余族仍按 LIFT_HINGE_READY
-                      // 决定是否冻结升力面（a388/su95 baked 涂装走内置动画）。
-                      skipLiftDevices: hingeFlapFamily
-                        ? true
-                        : !LIFT_HINGE_READY.has(
-                            String(trackedSpec.nearFamily || '').toLowerCase(),
-                          ),
+                      // B2 铰链族交给 flapDriver，pose 只跳过襟翼避免双重驱动；
+                      // 其余升力面（缝翼）仍由 pose 驱动，不能再整组冻结。
+                      // 非铰链族不再默认冻结：buildRetargetMap 同名锁定 +
+                      // rest/转轴门禁已能保证成品节点安全。
+                      skipFlaps: hingeFlapFamily,
+                      skipLiftDevices: false,
                     },
                   );
                   m._gevPoseCount = flightState.tracking.poseDriver.nodeCount;

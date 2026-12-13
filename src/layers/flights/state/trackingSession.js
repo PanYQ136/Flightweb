@@ -75,5 +75,24 @@ export function createTrackingSession() {
     trailHeadEntity: null,
     trailHeadSeq: 0,
     trailBackfillToken: 0,
+    /**
+     * Rendered body path for the trail-scrub hit test. These arrays are
+     * index-aligned; times/speeds are nearest-fix metadata, not re-sampled
+     * geometry. Cleared with the trail.
+     * @type {import('cesium').Cartesian3[]}
+     */
+    trailPathPositions: [],
+    /** @type {number[]} */
+    trailPathHeights: [],
+    /** @type {Array<number|null>} */
+    trailPathTimes: [],
+    /** @type {Array<number|null>} */
+    trailPathSpeeds: [],
+    /**
+     * 7-point trail scrub interaction state. Created lazily by trailScrub.js
+     * so tracking.js can guard its normal click path without importing it.
+     * @type {object|null}
+     */
+    scrub: null,
   };
 }

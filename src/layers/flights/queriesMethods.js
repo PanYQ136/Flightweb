@@ -422,6 +422,60 @@ export function createQueryMethods({
       );
     },
 
+    /** 跟随航迹抓取交互诊断（`?verify=1` 的运行态验收用，纯读）。 */
+    trailScrubStats() {
+      const t = flightState.tracking || {};
+      const fixes = Array.isArray(t.trailFixes) ? t.trailFixes : [];
+      const points = Array.isArray(t.trailPathPositions)
+        ? t.trailPathPositions
+        : [];
+      const scrub = t.scrub || null;
+      const viewer = flightState._viewer;
+      const screenSamples =
+        viewer && points.length > 1
+          ? [0.25, 0.5, 0.75, 0.9, 0.98].map((fraction) => {
+              const index = Math.min(
+                points.length - 1,
+                Math.max(0, Math.round((points.length - 1) * fraction)),
+              );
+              const screen = viewer.scene.cartesianToCanvasCoordinates(
+                points[index],
+                new Cesium.Cartesian2(),
+              );
+              return screen
+                ? {
+                    fraction,
+                    index,
+                    x: Math.round(screen.x),
+                    y: Math.round(screen.y),
+                  }
+                : { fraction, index, x: null, y: null };
+            })
+          : [];
+      return {
+        icao: t.icao || null,
+        fixes: fixes.length,
+        pathPoints: points.length,
+        firstFixSec: fixes[0]?.timeSec ?? null,
+        lastFixSec: fixes[fixes.length - 1]?.timeSec ?? null,
+        spanSec:
+          fixes.length > 0
+            ? Math.round(fixes[fixes.length - 1].timeSec - fixes[0].timeSec)
+            : 0,
+        active: scrub?.active === true,
+        animating: scrub?.animating === true,
+        dragging: scrub?.dragging === true,
+        screenSamples,
+        grab: scrub?.grab
+          ? {
+              timeSec: scrub.grab.timeSec ?? null,
+              heightM: scrub.grab.heightM ?? null,
+              speedMps: scrub.grab.speedMps ?? null,
+            }
+          : null,
+      };
+    },
+
     /** 跟随态模型诊断（`?verify=1` 的应用内逐型实飞验收用，纯读）。 */
     trackedModelStats() {
       const t = flightState.tracking || {};

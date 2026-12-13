@@ -37,6 +37,124 @@ import { modelNodeName, modelNodeTransformToRoot } from './cesiumModelNodes.js';
 export { loadPoseMap } from './aircraftPoseCore.js';
 
 /**
+ * 从成品节点矩阵安全拆出 rest TRS。
+ * MSFS 的显隐控制节点常带 0 缩放或镜像负缩放；直接把矩阵转四元数会得到
+ * 非单位旋转，写入 Cesium 后会 updateFrustums 崩。这里先按列长拆缩放，
+ * 负行列式时把 X 轴符号归给缩放，再用“去缩放后的正交矩阵”求旋转。
+ */
+function nodeRestFromMatrix(matrix) {
+  if (!matrix) return null;
+  const m3 = Matrix4.getMatrix3(matrix, new Matrix3());
+  const c0 = Matrix3.getColumn(m3, 0, new Cartesian3());
+  const c1 = Matrix3.getColumn(m3, 1, new Cartesian3());
+  const c2 = Matrix3.getColumn(m3, 2, new Cartesian3());
+  const sx = Cartesian3.magnitude(c0);
+  const sy = Cartesian3.magnitude(c1);
+  const sz = Cartesian3.magnitude(c2);
+  if (sx < 1e-8 || sy < 1e-8 || sz < 1e-8) return null;
+  const det = Matrix3.determinant(m3);
+  const scale = [det < 0 ? -sx : sx, sy, sz];
+  const rotM3 = new Matrix3();
+  for (const [i, col] of [c0, c1, c2].entries()) {
+    const normalized = Cartesian3.divideByScalar(
+      col,
+      scale[i],
+      new Cartesian3(),
+    );
+    Matrix3.setColumn(rotM3, i, normalized, rotM3);
+  }
+  const q = Quaternion.fromRotationMatrix(rotM3, new Quaternion());
+  return {
+    t: [matrix[12], matrix[13], matrix[14]],
+    r: [q.x, q.y, q.z, q.w],
+    s: scale,
+  };
+}
+
+/**
+ * Angle between two quaternion orientations (radians).
+ *
+ * Cesium 1.138 has no `Quaternion.angleBetween`; its absence made the whole
+ * pose driver reject every FSLTL animation with `poseError`, which is why
+ * gear/flaps stayed at the source rest. q and -q represent the same
+ * orientation, so the dot product is taken absolute before acos.
+ */
+function quaternionAngleBetween(a, b) {
+  const dot = Math.min(
+    1,
+    Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w),
+  );
+  return 2 * Math.acos(dot);
+}
+
+/**
+ * 把一条按“源 glTF 绝对局部 TRS”烘焙的轨道，重定基到成品节点的 rest。
+ *
+ * FSLTL 源机和 gltfpack 成品即便同名同零件，根节点/父链仍可能带一点平移
+ * （A388 扰流板实测 0.16~0.45 m）；直接把源绝对值写进成品节点会常驻错位。
+ * 这里保留“相对源 rest 的增量”，再套到成品 rest：
+ *   q_out = q_key × q_srcRest⁻¹ × q_targetRest   （父空间增量，右乘）
+ *   t_out = t_targetRest + (t_key − t_srcRest)   （平移在父空间，不能再转）
+ * 静止帧因此精确落在成品 rest，不会再把襟翼/起落架/扰流板拽离机体。
+ */
+function rebaseToTarget(node, src, targetRest) {
+  const srcRest = src.rest || {};
+  const sq = Quaternion.unpack(srcRest.r || [0, 0, 0, 1], 0, new Quaternion());
+  const invSq = Quaternion.inverse(sq, new Quaternion());
+  const tq = Quaternion.unpack(targetRest.r, 0, new Quaternion());
+  const st = srcRest.t || [0, 0, 0];
+  const tracks = { ...(src.tracks || {}) };
+
+  if (tracks.translation?.keys) {
+    tracks.translation = {
+      ...tracks.translation,
+      keys: tracks.translation.keys.map((k) => [
+        k[0],
+        targetRest.t[0] + (k[1] - st[0]),
+        targetRest.t[1] + (k[2] - st[1]),
+        targetRest.t[2] + (k[3] - st[2]),
+      ]),
+    };
+  }
+  if (tracks.rotation?.keys) {
+    const keys = tracks.rotation.keys.map((k) => {
+      const q = new Quaternion(k[1], k[2], k[3], k[4]);
+      const d = Quaternion.multiply(q, invSq, new Quaternion());
+      const out = Quaternion.multiply(d, tq, new Quaternion());
+      return [k[0], out.x, out.y, out.z, out.w];
+    });
+    // 相邻关键帧反向时 slerp 会走长弧（180° 附近尤其明显），统一翻到同半球。
+    let prev = null;
+    for (const k of keys) {
+      if (
+        prev &&
+        prev[1] * k[1] + prev[2] * k[2] + prev[3] * k[3] + prev[4] * k[4] < 0
+      ) {
+        k[1] = -k[1];
+        k[2] = -k[2];
+        k[3] = -k[3];
+        k[4] = -k[4];
+      }
+      prev = k;
+    }
+    tracks.rotation = { ...tracks.rotation, keys };
+  }
+  if (tracks.scale?.keys) {
+    const ss = srcRest.s || [1, 1, 1];
+    tracks.scale = {
+      ...tracks.scale,
+      keys: tracks.scale.keys.map((k) => [
+        k[0],
+        Math.abs(ss[0]) < 1e-8 ? k[1] : targetRest.s[0] * (k[1] / ss[0]),
+        Math.abs(ss[1]) < 1e-8 ? k[2] : targetRest.s[1] * (k[2] / ss[1]),
+        Math.abs(ss[2]) < 1e-8 ? k[3] : targetRest.s[2] * (k[3] / ss[2]),
+      ]),
+    };
+  }
+  return { ...src, node, rest: targetRest, tracks };
+}
+
+/**
  * 创建姿态驱动器。model 必须已 ready 且 GLB 由 --keep-nodes 转换。
  * 缺失节点自动跳过（轻量档/减面变体兼容）。
  */
@@ -57,6 +175,9 @@ export function createPoseDriver(model, poseMap, options = {}) {
     liftAlias.get(name) === 'flaps' || isFlapChannel(name);
   const isSlatName = (name) =>
     liftAlias.get(name) === 'slats' || isSlatChannel(name);
+  // FSLTL 的起落架通道名并不统一：GEAR、GEAR_CENTER、SIM_GEAR、
+  // LANDING_GEAR 都有。只按 /gear/ 识别，避免把 "gear" 之外的门/翼面误并。
+  const isGearChannel = (name) => /gear/i.test(String(name || ''));
   const steerBlocked = STEER_FAMILY_BLOCKLIST.has(String(family).toLowerCase());
   const retarget = buildRetargetMap(model, poseMap);
   const flapBases = planFlapRetargetBases(model, poseMap);
@@ -75,6 +196,9 @@ export function createPoseDriver(model, poseMap, options = {}) {
   let flapFuzzy = 0;
   // 轮/桨通道整条绑不上时的诊断（验收用）
   const poseDropped = [];
+  // 同一成品节点被多条动画同时驱动时，低优先级通道必须让位；否则后执行的
+  // SIM_ON_GROUND / 杂项通道会覆盖起落架/襟翼矩阵，造成“明明收上却偏转”。
+  const conflictDropped = [];
   for (const [name, def] of Object.entries(poseMap.anims || {})) {
     const nodes = [];
     // FSLTL 的襟翼/缝翼轨道以 MSFS 源模型为基准，转成 Cesium ModelNode 后
@@ -159,7 +283,50 @@ export function createPoseDriver(model, poseMap, options = {}) {
         if (fuzzy) flapFuzzy += 1;
         if (/flap/i.test(nodeName)) flapPartsBound += 1;
       }
-      nodes.push({ node, rest: nd.rest, tracks: nd.tracks, srcName: nodeName });
+      const targetRest = nodeRestFromMatrix(node.matrix);
+      if (!targetRest) {
+        poseDropped.push({
+          anim: name,
+          node: nodeName,
+          reason: 'rest-scale-zero',
+        });
+        continue;
+      }
+      // 错配零件的静止朝向差通常 60°~180°；重定基只能修正基准，救不了错误
+      // 转轴。起落架/襟翼/扰流板遇到这种节点宁可冻结在该节点 rest，也不驱动。
+      const sr = nd.rest?.r || [0, 0, 0, 1];
+      const restAngle =
+        quaternionAngleBetween(
+          Quaternion.unpack(sr, 0, new Quaternion()),
+          Quaternion.unpack(targetRest.r, 0, new Quaternion()),
+        ) *
+        (180 / Math.PI);
+      const liftLike =
+        isGearChannel(name) ||
+        isFlapName(name) ||
+        isSlatName(name) ||
+        isSpoilerChannel(name);
+      if (liftLike && restAngle > 15) {
+        poseDropped.push({
+          anim: name,
+          node: nodeName,
+          reason: 'rest-rotation',
+          deg: Number(restAngle.toFixed(1)),
+        });
+        continue;
+      }
+      nodes.push(
+        rebaseToTarget(
+          node,
+          {
+            node,
+            rest: nd.rest,
+            tracks: nd.tracks,
+            srcName: nodeName,
+          },
+          targetRest,
+        ),
+      );
     }
     if (nodes.length) {
       // 绑错节点的纠正：把绝对四元数换成「目标 rest × (源 rest⁻¹ × 该帧)」的增量，
@@ -218,11 +385,9 @@ export function createPoseDriver(model, poseMap, options = {}) {
           if (!tgtName) continue;
           const tgt = model.getNode(tgtName);
           if (!tgt) continue;
-          const tgtM = Matrix4.clone(tgt.matrix, new Matrix4());
-          const tgtQ = Quaternion.fromRotationMatrix(
-            Matrix4.getMatrix3(tgtM, new Matrix3()),
-            new Quaternion(),
-          );
+          const tgtRest = nodeRestFromMatrix(tgt.matrix);
+          if (!tgtRest) continue;
+          const tgtQ = Quaternion.unpack(tgtRest.r, 0, new Quaternion());
           const axis = new Cartesian3(1, 0, 0);
           const tmax = def.tmax || 1;
           const SEG = 4;
@@ -238,11 +403,7 @@ export function createPoseDriver(model, poseMap, options = {}) {
           }
           nodes[i] = {
             node: tgt,
-            rest: {
-              t: [tgtM[12], tgtM[13], tgtM[14]],
-              r: [tgtQ.x, tgtQ.y, tgtQ.z, tgtQ.w],
-              s: [1, 1, 1],
-            },
+            rest: tgtRest,
             tracks: { ...nodes[i].tracks, rotation: { keys } },
             srcName: nodes[i].srcName,
           };
@@ -280,6 +441,41 @@ export function createPoseDriver(model, poseMap, options = {}) {
     }
   }
   const byName = new Map(anims.map((a) => [a.name, a]));
+
+  // 同一成品节点只能由一个语义通道拥有。优先级按物理关键性：
+  // gear > flaps > slats > spoiler > reverser > steer > doors/wing/onGround。
+  // 否则 onGround 等通道会在 setState 后执行并抹掉 gear/flap 的矩阵。
+  const posePriority = (name) => {
+    if (isGearChannel(name)) return 7;
+    if (isFlapName(name)) return 6;
+    if (isSlatName(name)) return 5;
+    if (isSpoilerChannel(name)) return 4;
+    if (isReverserChannel(name)) return 3;
+    if (isSteerChannel(name)) return 2;
+    return 1;
+  };
+  const claimedPoseNodes = new Map();
+  for (const a of [...anims].sort(
+    (x, y) => posePriority(y.name) - posePriority(x.name),
+  )) {
+    const kept = [];
+    for (const nd of a.nodes) {
+      const owner = claimedPoseNodes.get(nd.node);
+      if (owner) {
+        conflictDropped.push({
+          anim: a.name,
+          node: modelNodeName(nd.node),
+          owner,
+          priority: posePriority(a.name),
+        });
+        continue;
+      }
+      claimedPoseNodes.set(nd.node, a.name);
+      kept.push(nd);
+    }
+    a.nodes = kept;
+  }
+
   // 扰流板/反推通道（状态量驱动，见 SPOILER_SELECTORS 注释）
   const spoilerAnims = SPOILER_FAMILY_BLOCKLIST.has(
     String(family).toLowerCase(),
@@ -661,6 +857,9 @@ export function createPoseDriver(model, poseMap, options = {}) {
     },
     get poseDropped() {
       return poseDropped;
+    },
+    get conflictDropped() {
+      return conflictDropped;
     },
     // 襟翼诊断：被剔除的作动筒节点、实际绑定数（验收脚本用）
     get flapDropped() {
