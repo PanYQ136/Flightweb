@@ -165,9 +165,14 @@ export function createAppSwitching({
         if (!ok) return false;
         if (nextFeed === 'demo') ctx.feed = 'demo';
         if (prevTracked && !flights.getTrackedInfo?.()) {
+          const signal = ctx.controller.signal;
           await flights
-            .resolveTrackingRestoreTarget?.(prevTracked)
+            .resolveTrackingRestoreTarget?.(prevTracked, {
+              signal,
+              origin: 'source-switch',
+            })
             ?.catch?.(() => {});
+          if (signal.aborted) return false;
           renderReadout();
         }
         return true;

@@ -55,14 +55,33 @@ const FAMILY_ALIASES = Object.freeze({
  *  FSLTL 近景：x 机头向前、y 右展向、z 向上；旧模型/CSL：x 左展向、
  *  y 机尾向后、z 向上。两套轴不能共用一套映射，否则灯点绕机身转 90°。
  *  用 model 上的 heading offset 判定：近景 270°，远景 180°。 */
-export function toModelSpace([x, y, z], nearModel, cslSf34 = false) {
+export function toModelSpace(
+  [x, y, z],
+  nearModel,
+  cslSf34 = false,
+  result = [0, 0, 0],
+) {
   // CSL SF34 的灯位表已经是 Cesium 模型局部坐标（x 展向、y 垂向、z 前向），
   // 不能再套 FSLTL 源 glTF 的轴交换，否则灯组绕机身转 90°。
-  if (cslSf34) return [x, y, z];
+  if (cslSf34) {
+    result[0] = x;
+    result[1] = y;
+    result[2] = z;
+    return result;
+  }
   // 灯位表是源 glTF 坐标：[右展向, 上, 前向]。
   // 旧模型/CSL：Cesium Z-up 后 x=左展向、y=机尾、z=上，需左右+前后翻转。
   // FSLTL 近景：模型局部 x=机头、y=左展向、z=上。
-  return nearModel ? [z, -x, y] : [-x, -z, y];
+  if (nearModel) {
+    result[0] = z;
+    result[1] = -x;
+    result[2] = y;
+  } else {
+    result[0] = -x;
+    result[1] = -z;
+    result[2] = y;
+  }
+  return result;
 }
 
 /** 灯光原点用渲染器写入的机体实际落点 `_gevLightPosition`。
@@ -210,6 +229,7 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
   const sprite = glowDataUrl();
   const rigs = new Map();
   const _scratchLocal = new Cartesian3();
+  const _scratchModel = [0, 0, 0];
   const _scratchLightOffset = new Cartesian3();
   const _scratchLightWorld = new Cartesian3();
   const _scratchCenter = new Cartesian3();
@@ -313,7 +333,7 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
       // Model.scale 由 Cesium 在 modelMatrix 之后单独施加；灯点必须一起缩放，
       // 否则近景跟随时模型被缩到 0.3–0.4 倍，灯光仍按原尺寸偏移，看起来在漂。
       const local = Cartesian3.fromArray(
-        toModelSpace(def.p, nearModel, isCslSf34(model)),
+        toModelSpace(def.p, nearModel, isCslSf34(model), _scratchModel),
         0,
         _scratchLocal,
       );

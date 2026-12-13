@@ -19,7 +19,10 @@ export function shouldUseRealtime({
 } = {}) {
   if (mode !== 'live') return false;
   const q = new URLSearchParams(search);
-  if (q.get('demo') != null) return false;
+  const demo = q.get('demo');
+  // 与 createFlightsApp 的 readInitialMode() 同口径：?demo=0 / ?demo=false
+  // 是显式 live，不是 demo；只有其它非空取值才关闭实时加速。
+  if (demo != null && demo !== '0' && demo !== 'false') return false;
   if (q.get('realtime') === '0' || q.get('norealtime') === '1') return false;
   if (q.get('verify') === '1') return false;
   return true;

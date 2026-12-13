@@ -25,6 +25,11 @@ test('rendering delegates the tracked-model driver without a cycle', () => {
   assert.doesNotMatch(rendering, /function _updateTrackedModel/);
   const driver = read('src/layers/flights/trackedModelDriver.js');
   assert.match(driver, /export function createTrackedModelDriver/);
+  assert.match(driver, /trackedPoseFromRecord/);
+  assert.doesNotMatch(
+    driver,
+    /rec0?\?\.meta\?\.|groundSpeedKt|\.gsKt|\.speedKt/,
+  );
   assert.doesNotMatch(driver, /from '\.\/rendering\.js'/);
 });
 

@@ -157,6 +157,11 @@ test('FSLTL near assets are enabled after acceptance', () => {
     nearLiveryTexUrl('b789', 'CCA'),
     '/models/fsltl/tex/b789_CCA.png',
   );
+  // 变体后缀必须精确命中，不能先截断成 base 后返回 null。
+  assert.equal(
+    nearLiveryTexUrl('a20n', 'AAN_VA'),
+    '/models/fsltl/tex/a20n_AAN_VA.png',
+  );
   assert.equal(nearPosesUrl('b789'), '/models/fsltl/b789/b789.poses.json');
 });
 

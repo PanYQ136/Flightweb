@@ -10,7 +10,6 @@ tools/build_airline_logos.py writes to assets/logos/simple/.
 """
 import io
 import os
-import sys
 import urllib.request
 
 from PIL import Image
@@ -37,12 +36,9 @@ def fetch(url, retries=3):
 
 
 def main():
-    sys.path.insert(0, os.path.join(ROOT, 'src', 'data'))
     # Registry is ESM; read the generated palette data plus a small IATA map.
-    import json
-
     registry = {}
-    js = os.path.join(ROOT, 'src', 'data', 'airlineRegistry.js')
+    js = os.path.join(ROOT, 'src', 'domain', 'airlineRegistry.js')
     with open(js, encoding='utf8') as fh:
         text = fh.read()
     import re

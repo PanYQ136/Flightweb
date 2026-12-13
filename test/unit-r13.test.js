@@ -75,6 +75,12 @@ test('R13 内部取数：next(err) 与超时都会结算，不永久锁死 inFli
 test('R13 启用决策：demo/verify/显式关闭均不启用，live 默认启用', () => {
   assert.equal(shouldUseRealtime({ search: '', mode: 'live' }), true);
   assert.equal(shouldUseRealtime({ search: '?demo=1', mode: 'demo' }), false);
+  // ?demo=0/false 与 readInitialMode() 一致，仍是 live。
+  assert.equal(shouldUseRealtime({ search: '?demo=0', mode: 'live' }), true);
+  assert.equal(
+    shouldUseRealtime({ search: '?demo=false', mode: 'live' }),
+    true,
+  );
   assert.equal(shouldUseRealtime({ search: '?verify=1', mode: 'live' }), false);
   assert.equal(
     shouldUseRealtime({ search: '?realtime=0', mode: 'live' }),

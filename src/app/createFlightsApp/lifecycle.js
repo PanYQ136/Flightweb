@@ -68,6 +68,9 @@ export function installAppPageLifecycle({
     ctx.controller = new AbortController();
     const resumedSignal = ctx.controller.signal;
     void pump(resumedSignal, { force: true }).finally(() => {
+      // app.destroy() / 非 persisted pagehide 可能在 pump 期间已完成销毁；
+      // 此时定时器与实时 socket 都不允许被 finally 重新拉起来。
+      if (pageLifecycle.disposed) return;
       ctx.resumePumpInFlight = false;
       ensureTimer();
       startRealtime();

@@ -28,6 +28,7 @@ import {
   liveryTextureShaderFor,
 } from './assets/liveryShader.js';
 import { familyFromModelUrl } from './aircraftLightRig.js';
+import { trackedPoseFromRecord } from './trackedPose.js';
 import { modelHeadingOffsetDeg } from './policy.js';
 import { SELECTED_BASE_BLEND_AMOUNT, TRACKED_MODEL_MIN_PX } from './policy.js';
 import {
@@ -317,7 +318,7 @@ export function createTrackedModelDriver({
                     Cesium.Cartographic.fromCartesian(currentPos).height || 0,
                   )
                 : 0;
-              const ground0 = rec0?.meta?.onGround === true || alt0 < 60;
+              const ground0 = trackedPoseFromRecord(rec0, alt0).grounded;
               const gear0 = ground0 || alt0 < 900 ? 1 : 0;
               flightState.tracking.gearValue = gear0;
               driver.setState({
@@ -485,12 +486,10 @@ export function createTrackedModelDriver({
           0,
           Cesium.Cartographic.fromCartesian(displayPos).height || 0,
         );
-        const groundSpeedMs =
-          Number(rec?.groundSpeedKt ?? rec?.gsKt ?? rec?.speedKt ?? 0) *
-          0.514444;
         // on_ground 是权威地面态：高海拔机场（丹佛 1655 m）椭球高永远 >900，
         // 只看高度会在地面也保持收轮，必须并入记录里的 on_ground。
-        const grounded = rec?.meta?.onGround === true || altM < 60;
+        const poseRecord = trackedPoseFromRecord(rec, altM);
+        const { grounded, groundSpeedMs } = poseRecord;
         // 起落架目标 0/1，按 7 s 满行程限速插值（真实机型 6–10 s）；
         // 900 m 以下放轮、以上收轮，跨门限不再是单帧瞬移。
         const gearTarget = grounded || altM < 900 ? 1 : 0;
@@ -593,7 +592,7 @@ export function createTrackedModelDriver({
         // ADS-B 不广播 N1（发动机转速比），只能近似：地面怠速 0.25，滑跑随
         // 地速抬到 0.8（起飞推力）；空中用气压垂直速率当推力代理（爬升抬、
         // 下降收），巡航约 0.72。不是官方数据，仅用于风扇/螺旋桨视觉转速。
-        const vrMps = Number(rec?.meta?.verticalRate ?? 0);
+        const vrMps = poseRecord.verticalRateMps;
         const n1Air = Number.isFinite(vrMps)
           ? Math.max(0.45, Math.min(0.98, 0.72 + vrMps * 0.012))
           : 0.8;

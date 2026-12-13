@@ -528,7 +528,12 @@ async function main() {
   let report = await convert(opt);
   if (report.outMB > opt.maxMb && opt.maxTex > 512) {
     warn(`输出 ${report.outMB} MB 超过上限 ${opt.maxMb} MB，贴图减半重试`);
-    const opt2 = { ...opt, maxTex: Math.floor(opt.maxTex / 2), work: `${path.resolve(opt.work || os.tmpdir())}-r` };
+    // 未传 --work 时不能在 os.tmpdir() 的父目录拼 `-r`：那会创建/删除
+    // 同级目录。这里统一生成一个新的临时目录，避免误删用户目录。
+    const retryWork = opt.work
+      ? `${path.resolve(opt.work)}-r-${Date.now()}`
+      : fs.mkdtempSync(path.join(os.tmpdir(), 'fsltl-retry-'));
+    const opt2 = { ...opt, maxTex: Math.floor(opt.maxTex / 2), work: retryWork };
     report = await convert(opt2);
   }
   if (report.outMB > opt.maxMb) warn(`仍超过上限：${report.outMB} MB（可再降 --max-tex 或提高 --simplify 强度）`);

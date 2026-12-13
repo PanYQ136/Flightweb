@@ -732,6 +732,12 @@ export function createCommandDock({
 
   let replayBusyTimer = 0;
   function setReplayBusy(on) {
+    // 连点时先撤销上一轮定时器，否则旧定时器会把新一轮的 busy 状态
+    // 提前摘掉，按钮看起来闪一下就恢复。
+    if (replayBusyTimer) {
+      globalThis.clearTimeout(replayBusyTimer);
+      replayBusyTimer = 0;
+    }
     if (on) {
       replayBtn.classList.add('is-busy');
       replayBtn.setAttribute('aria-busy', 'true');
@@ -739,6 +745,7 @@ export function createCommandDock({
     }
     // 至少转满一圈（640ms）：即时返回也看得见「点到了」，不闪一下就没。
     replayBusyTimer = setTimeout(() => {
+      replayBusyTimer = 0;
       replayBtn.classList.remove('is-busy');
       replayBtn.removeAttribute('aria-busy');
     }, 640);

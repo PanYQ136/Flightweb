@@ -11,10 +11,8 @@ tools/download_airline_logos.py writes.
 Source: https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/<slug>.svg
 The icons are monochrome brand marks; no external image editor is required.
 """
-import json
 import os
 import re
-import sys
 import urllib.request
 
 from PIL import Image, ImageDraw
@@ -131,8 +129,9 @@ def rasterise(svg_text, size=SIZE):
 def registry_titles():
     """P1-12：覆盖率以 airlineRegistry.js 为唯一事实源（125 家），不再靠手写
     36 条字典漏掉其余航司。显式 LOGO_TITLES 仅作 simple-icons 标题别名覆盖。"""
-    js = open(os.path.join(ROOT, 'src', 'data', 'airlineRegistry.js'),
-              encoding='utf8').read()
+    js = os.path.join(ROOT, 'src', 'domain', 'airlineRegistry.js')
+    with open(js, encoding='utf8') as fh:
+        js = fh.read()
     out = {}
     for m in re.finditer(r"([A-Z0-9]{3}): A\(\s*'([A-Z0-9]{3})',\s*'[^']*',\s*'([^']*)'", js):
         out[m.group(1)] = m.group(3)

@@ -260,7 +260,13 @@ export function tiandituImageryProxy() {
         };
         task.then(settle, settle);
       }
-      const outcome = await task;
+      const taskOutcome = await task.catch((error) => ({
+        ok: false,
+        status: error?.name === 'TimeoutError' ? 504 : 502,
+        detail: 'upstream body read failed',
+        retryAfterSec: 0,
+      }));
+      const outcome = taskOutcome;
       if (outcome.ok) {
         const filled = cache.get(key);
         if (filled) {
@@ -410,7 +416,17 @@ async function fetchUpstreamTile(key, tile, tk) {
           retryAfterSec: 0,
         };
       }
-      throw error;
+      console.warn(
+        '[tianditu] upstream body read failed',
+        error?.name,
+        error?.message,
+      );
+      return {
+        ok: false,
+        status: error?.name === 'TimeoutError' ? 504 : 502,
+        detail: 'upstream body read failed',
+        retryAfterSec: 0,
+      };
     }
     remember(key, { buf });
     return { ok: true, status: 200, retryAfterSec: 0 };

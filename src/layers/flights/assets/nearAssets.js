@@ -385,8 +385,11 @@ export function nearLiveryTexUrl(family, airline, registration) {
   }
   const code = String(airline || '').toUpperCase();
   if (!code) return null;
+  // 精确 → 去后缀，两级回退（与 liveryCandidates 同口径）。先让
+  // AAN_VA/AIC_VTI 这类带变体后缀的航司命中真实贴图，再退回基名。
+  const exactFile = `${textureFamily}_${code}.png`;
+  if (FSLTL_TEXTURE_SET.has(exactFile)) return `${NEAR_ROOT}tex/${exactFile}`;
   const base = code.split('_')[0];
-  // 精确 → 去后缀，两级回退（与 liveryCandidates 同口径）。
   // 构建期清单先行判定：只有真实存在的 PNG 才发 URL，避免 404 后挂到
   // Cesium 的 1×1 默认贴图（表现为整机灰黑，而不是白模）。
   const file = `${textureFamily}_${base}.png`;
@@ -449,7 +452,7 @@ export function nearBakedLiveryUrl(family, airline, registration) {
  * SF34 家族命中时返回 CSL 整机，航司命中涂装则用带涂装版，否则用白模。
  *
  * 目录由 public/models/liveries/sf34 全量复制而来，保证仍在 NEAR_ROOT 边界内，
- * 不触发 assets/index.js 的跨模块断言。
+ * 由 tools/validate-asset-modules.mjs 的跨模块边界检查守住。
  */
 const SF34_CSL_ROOT = '/models/fsltl/sf34/csl/';
 const SF34_CSL_SET = new Set(SF34_CSL_LIVERIES);

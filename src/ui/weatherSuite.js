@@ -83,8 +83,8 @@ function round(value, digits = 0) {
   return Number.isFinite(value) ? Number(value).toFixed(digits) : '—';
 }
 
-function weatherRow(label, value) {
-  const row = document.createElement('div');
+function weatherRow(label, value, doc = globalThis.document) {
+  const row = doc.createElement('div');
   row.className = 'ws-brief-row';
   const k = document.createElement('span');
   k.textContent = label;
@@ -416,10 +416,11 @@ export function createWeatherSuite({
         weatherRow(
           t('Wind'),
           `${round(metar.windDirDeg)}° / ${round(metar.windSpeedKt)} kt`,
+          doc,
         ),
-        weatherRow(t('Visibility'), text(metar.visibilityMi)),
-        weatherRow(t('Temperature'), `${round(metar.tempC, 1)} °C`),
-        weatherRow(t('Dew point'), `${round(metar.dewpointC, 1)} °C`),
+        weatherRow(t('Visibility'), text(metar.visibilityMi), doc),
+        weatherRow(t('Temperature'), `${round(metar.tempC, 1)} °C`, doc),
+        weatherRow(t('Dew point'), `${round(metar.dewpointC, 1)} °C`, doc),
         weatherRow(
           t('Clouds'),
           metar.cloudLayers?.length
@@ -427,6 +428,7 @@ export function createWeatherSuite({
                 .map((c) => `${text(c.cover)} ${round(c.altitudeFt)} ft`)
                 .join(' · ')
             : '—',
+          doc,
         ),
       );
       briefing.appendChild(grid);

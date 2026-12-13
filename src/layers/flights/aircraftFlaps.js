@@ -50,6 +50,7 @@ export function createFlapDriver(model, meta) {
   const t = new Matrix4();
   const local = new Matrix4();
   const out = new Matrix4();
+  const transVec = new Cartesian3();
   const zero = Cartesian3.ZERO;
 
   function apply(panel, percent) {
@@ -60,7 +61,10 @@ export function createFlapDriver(model, meta) {
     Matrix3.fromQuaternion(q, m3);
     Matrix4.fromRotationTranslation(m3, zero, r);
     // glTF 的 pivot local +Z 指向机头，沿 -Z 后退
-    Matrix4.fromTranslation(new Cartesian3(0, 0, -panel.maxTranslate * e), t);
+    transVec.x = 0;
+    transVec.y = 0;
+    transVec.z = -panel.maxTranslate * e;
+    Matrix4.fromTranslation(transVec, t);
     Matrix4.multiply(t, r, local);
     Matrix4.multiply(panel.rest, local, out);
     panel.node.matrix = Matrix4.clone(out, panel.node.matrix);

@@ -4,7 +4,7 @@
 Usage:
     python extract-source-textures.py <input-dir> [<input-dir> ...] --out <dir>
 
-Supports .glb, .gltf, .zip and loose image folders. Output layout:
+Supports .glb, .gltf and .zip. Output layout:
     <out>/<package-stem>/<image-name>.<ext>
     <out>/<package-stem>/index.json
 The index records every image's pixel size so the restore step can pick the
@@ -104,13 +104,6 @@ def extract_zip(path: str, out_dir: str, index: list):
                        f"{os.path.basename(path)}:{info.filename}")
 
 
-def extract_folder(folder: str, out_dir: str, index: list):
-    for name in os.listdir(folder):
-        p = os.path.join(folder, name)
-        if os.path.isfile(p) and os.path.splitext(name)[1].lower() in IMG_EXT:
-            save_image(out_dir, name, open(p, "rb").read(), index, p)
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("inputs", nargs="+")
@@ -138,8 +131,6 @@ def main():
                         extract_gltf(p, out_dir, index)
                     elif ext == ".zip":
                         extract_zip(p, out_dir, index)
-                    else:
-                        extract_folder(root, out_dir, index)
                 except Exception as exc:  # keep going on a broken package
                     index.append({"error": str(exc), "origin": p})
                 if index:

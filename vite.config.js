@@ -120,20 +120,29 @@ function photoAssets() {
       return next();
     }
     const abs = resolve(root, rel);
-    if (
-      !abs.startsWith(root + sep) ||
-      !existsSync(abs) ||
-      !statSync(abs).isFile()
-    ) {
+    if (!abs.startsWith(root + sep) || !existsSync(abs)) {
       return next();
     }
+    let stat;
+    try {
+      stat = statSync(abs);
+    } catch {
+      return next();
+    }
+    if (!stat.isFile()) return next();
     res.setHeader(
       'Content-Type',
       mime[extname(abs).toLowerCase()] || 'application/octet-stream',
     );
     res.setHeader('Cache-Control', 'public, max-age=3600');
     if (req.method === 'HEAD') return res.end();
-    createReadStream(abs).pipe(res);
+    const stream = createReadStream(abs);
+    // stat 与 open 之间文件可能被删/换名；别让 stream error 变成未捕获异常。
+    stream.on('error', () => {
+      if (!res.headersSent) res.statusCode = 404;
+      res.end();
+    });
+    stream.pipe(res);
   };
   return {
     name: 'flight-photo-assets',

@@ -248,16 +248,26 @@ export function createAircraftLights(
     1,
   );
   const beamIntensity = [0, 0];
+  // uniform 回调每帧都会被 Cesium 调用；复用同一个对象，别每帧 new。
+  const _scratchViewport = new Cartesian2();
+  const _scratchBeamColor = new Cartesian3();
   const stage = new PostProcessStage({
     name: 'aircraft_landing_beam',
     fragmentShader: BEAM_FRAGMENT,
     uniforms: {
       u_beam0: () => beamUniform[0],
       u_beam1: () => beamUniform[1],
-      u_viewport: () =>
-        new Cartesian2(scene.canvas.clientWidth, scene.canvas.clientHeight),
-      u_color: () =>
-        new Cartesian3(beamColor.red, beamColor.green, beamColor.blue),
+      u_viewport: () => {
+        _scratchViewport.x = scene.canvas.clientWidth;
+        _scratchViewport.y = scene.canvas.clientHeight;
+        return _scratchViewport;
+      },
+      u_color: () => {
+        _scratchBeamColor.x = beamColor.red;
+        _scratchBeamColor.y = beamColor.green;
+        _scratchBeamColor.z = beamColor.blue;
+        return _scratchBeamColor;
+      },
       u_intensity0: () => beamIntensity[0],
       u_intensity1: () => beamIntensity[1],
     },

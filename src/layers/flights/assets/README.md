@@ -14,18 +14,19 @@
 
 1. `far` 不得引用 `/models/fsltl/**`；`near` 不得引用 `/models/liveries/**` 或任何远景底模。
 2. 近景缺某航司涂装时**回退到 FSLTL 底模**，不允许借用远景涂装。
-3. 任何跨模块取 URL 都会在 `assertInModule()` 抛错，属于硬闸而非约定。
+3. 跨模块取 URL 由 `tools/validate-asset-modules.mjs` 在构建/验收阶段校验，运行时只走各自模块的 `farAssets.js` / `nearAssets.js`，不提供混合入口。
 4. `public/models/fsltl/` 下不允许有未被 `nearAssets.js` 引用的孤儿文件。
 
 ## 用法
 
 ```js
-import { resolveModelUrl, resolveLiveryUrl } from './assets/index.js';
+import { farModelUrl, farLiveryUrl } from './assets/farAssets.js';
+import { nearModelUrl, nearLiveryUrl } from './assets/nearAssets.js';
 
-resolveModelUrl({ following: false }, { family: 'b789' });   // /models/b789.glb
-resolveModelUrl({ following: true }, { family: 'b789' });    // /models/fsltl/b789/b789.glb
-resolveLiveryUrl({ following: false }, { family: 'b789', airline: 'CSN' }); // /models/liveries/b789/CSN.glb
-resolveLiveryUrl({ following: true }, { family: 'b789', airline: 'CSN' });  // /models/fsltl/b789/b789-csn.glb
+farModelUrl('b789');                    // /models/b789.glb
+nearModelUrl('b789', 'base');           // /models/fsltl/b789/b789-wide.glb
+farLiveryUrl('b789', 'CSN');            // /models/liveries/b789/CSN.glb
+nearLiveryUrl('b789', 'CSN');           // /models/fsltl/b789/liveries/CSN.glb
 ```
 
 ## 体检

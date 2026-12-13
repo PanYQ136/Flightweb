@@ -84,14 +84,14 @@ async function fetchOnlineTrack(icao24) {
   }
 }
 
-function download(name, mime, text) {
+function download(name, mime, text, doc = globalThis.document) {
   const blob = new globalThis.Blob([text], { type: mime });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
+  const a = doc.createElement('a');
   a.href = url;
   a.download = name;
   a.rel = 'noopener';
-  document.body.appendChild(a);
+  doc.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1200);
@@ -331,6 +331,7 @@ export function createReplayPanel({
     playStartedAt: 0,
     playStartIndex: 0,
     marker: null,
+    cursor: null,
     loadToken: 0,
     disposed: false,
   };
@@ -395,6 +396,11 @@ export function createReplayPanel({
     );
     state.index = next;
     slider.value = String(next);
+    if (state.cursor) {
+      const x = (next / Math.max(1, state.points.length - 1)) * 100;
+      state.cursor.setAttribute('x1', String(x));
+      state.cursor.setAttribute('x2', String(x));
+    }
     const p = state.points[next];
     timeFrom.textContent = formatTime(p.tMs);
     if (viewer?.camera && Number.isFinite(p.lat) && Number.isFinite(p.lon)) {
@@ -434,6 +440,7 @@ export function createReplayPanel({
 
   const renderChart = () => {
     chart.replaceChildren();
+    state.cursor = null;
     if (!state.points.length) return;
     const width = 100;
     const height = 46;
@@ -487,6 +494,7 @@ export function createReplayPanel({
     cursor.setAttribute('y2', '46');
     cursor.setAttribute('stroke', 'rgba(234,246,255,.6)');
     chart.appendChild(cursor);
+    state.cursor = cursor;
   };
 
   const renderStats = () => {
@@ -715,6 +723,7 @@ export function createReplayPanel({
       `flight-${state.targetId || 'track'}-${state.hours}h.gpx`,
       'application/gpx+xml',
       gpxFor(state.points, state.targetLabel || state.targetId || 'flight'),
+      doc,
     );
   });
   csv.addEventListener('click', () => {
@@ -723,6 +732,7 @@ export function createReplayPanel({
       `flight-${state.targetId || 'track'}-${state.hours}h.csv`,
       'text/csv;charset=utf-8',
       csvFor(state.points),
+      doc,
     );
   });
   share.addEventListener('click', async () => {

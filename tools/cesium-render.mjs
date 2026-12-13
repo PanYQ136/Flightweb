@@ -46,7 +46,7 @@
  */
 
 import { readFileSync, mkdirSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { resolve, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectRoot } from '../scripts/project-root.mjs';
 import { createServer } from 'node:http';
@@ -258,7 +258,23 @@ function startServer() {
     } else if (url.pathname === '/' || url.pathname === '/index.html') {
       filePath = RENDER_HTML;
     } else if (url.pathname.startsWith('/cesium/')) {
-      filePath = join(CESIUM_ROOT, url.pathname.slice('/cesium/'.length));
+      let rel;
+      try {
+        rel = decodeURIComponent(url.pathname.slice('/cesium/'.length));
+      } catch {
+        res.writeHead(400);
+        res.end('Bad path');
+        return;
+      }
+      const root = resolve(CESIUM_ROOT);
+      const candidate = resolve(root, rel);
+      // 只放行 CESIUM_ROOT 目录内的文件；/cesium/../../.env 之类的穿越直接拒绝。
+      if (candidate !== root && !candidate.startsWith(`${root}${sep}`)) {
+        res.writeHead(403);
+        res.end('Forbidden');
+        return;
+      }
+      filePath = candidate;
     } else {
       res.writeHead(404);
       res.end('Not found');
