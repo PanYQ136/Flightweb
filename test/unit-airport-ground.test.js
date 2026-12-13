@@ -179,6 +179,37 @@ test('ZIP：能从顶层 .dat 或嵌套 zip 中提取 apt.dat', () => {
   assert.match(extractAptDat(outer), /^I\n1200/);
 });
 
+test('ZIP：跨条目累计解压上限，单条合法但总和超限必须拒绝', () => {
+  const chunk = Buffer.alloc(2 * 1024 * 1024, 0x61);
+  const bomb = buildZip(
+    Array.from({ length: 13 }, (_, i) => ({
+      name: `LAYER_${i}.dat`,
+      bytes: chunk,
+    })),
+  );
+  assert.throws(() => decodeZipEntries(bomb), /zip total size too large/);
+
+  const exact = buildZip([
+    { name: 'MAX.dat', bytes: Buffer.alloc(24 * 1024 * 1024, 0) },
+  ]);
+  assert.equal(decodeZipEntries(exact).length, 1);
+});
+
+test('ZIP：未知压缩方法跳过该条目后仍继续解析后续条目', () => {
+  const zip = buildZip([
+    { name: 'SKIP.dat', text: 'skip-me' },
+    { name: 'KEEP.dat', text: 'keep-me' },
+  ]);
+  // 把第一条的 local/central 压缩方法都改成 12（bzip2，解码器不支持）。
+  zip.writeUInt16LE(12, 8);
+  const centralOffset = zip.readUInt32LE(zip.length - 22 + 16);
+  zip.writeUInt16LE(12, centralOffset + 10);
+  const entries = decodeZipEntries(zip);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].name, 'KEEP.dat');
+  assert.equal(entries[0].data.toString('utf8'), 'keep-me');
+});
+
 test('TFR：只保留有 notamId 和描述的美国通告，州/设施字段清洗', () => {
   assert.deepEqual(
     normalizeTfrRow({

@@ -333,6 +333,24 @@ test('R14 OpenSky 回退：只给实际时间，不伪造计划/预计', () => {
   assert.equal(arrival.flightNumber, 'CCA862');
 });
 
+test('R14 机场照片：Wikidata 与 Wikipedia 均失败时不伪装成 no-photo', async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    throw new Error('upstream down');
+  };
+  await assert.rejects(
+    resolveAirportImage(
+      fetchImpl,
+      'ZBAD',
+      'Beijing Daxing International Airport',
+      new AbortController().signal,
+    ),
+    /airport-image upstream failed/,
+  );
+  assert.equal(calls, 2);
+});
+
 test('R14 机场照片代理：只允许 Wikimedia 图片域名', () => {
   assert.equal(
     wikimediaImageAllowed('https://upload.wikimedia.org/a/b.jpg'),

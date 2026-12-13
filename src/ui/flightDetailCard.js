@@ -361,9 +361,10 @@ export function createFlightDetailCard({
       String(now.getDate()).padStart(2, '0'),
     ].join('-');
     const params = new URLSearchParams();
-    params.set('callsign', m.callsign || '');
-    params.set('dep', code(m.originDetail));
-    params.set('arr', code(m.destinationDetail));
+    if (m?.icao24) params.set('icao24', m.icao24);
+    params.set('callsign', m?.callsign || '');
+    params.set('dep', code(m?.originDetail));
+    params.set('arr', code(m?.destinationDetail));
     params.set('date', date);
     return params;
   }
@@ -374,15 +375,20 @@ export function createFlightDetailCard({
     // Route enrichment can add callsign/dep/arr after the panel opened. Key by
     // the actual query so a later, more complete lookup is not skipped.
     const query = flightLookupParams(m).toString();
+    const cacheKey = `${m.icao24}:${query}`;
     if (block.key === m.icao24 && block.query === query) return;
+    // Commit the new key before the cache-hit return so paint() sees the same
+    // query as the cached entry instead of falling back to an idle state.
     block.key = m.icao24;
     block.query = query;
-    if (block.cache.has(m.icao24)) {
+    // Any query switch invalidates the previous in-flight lookup; otherwise a
+    // late failure from the old query can overwrite the cached new state.
+    const seq = ++block.seq;
+    if (block.cache.has(cacheKey)) {
       block.state = 'done';
       return;
     }
     block.state = 'loading';
-    const seq = ++block.seq;
     fetch(`/api/variflight/${kind}?${flightLookupParams(m)}`, {
       signal: AbortSignal.timeout(kind === 'ops' ? 6000 : 5000),
     })
@@ -390,7 +396,7 @@ export function createFlightDetailCard({
       .then((payload) => {
         if (seq !== block.seq) return;
         if (payload?.ok && payload.data) {
-          block.cache.set(m.icao24, payload.data);
+          block.cache.set(cacheKey, payload.data);
           while (block.cache.size > 20)
             block.cache.delete(block.cache.keys().next().value);
           block.state = 'done';
@@ -417,9 +423,14 @@ export function createFlightDetailCard({
     const list = $('.fd-block-variflight-ops .fd-flightlog-list');
     if (!stateEl || !list) return;
     if (expanded && block.open && m?.icao24) ensureVariflight('ops', m);
+    const query = m?.icao24 ? flightLookupParams(m).toString() : '';
     const state =
-      variflight.ops.key === m?.icao24 ? variflight.ops.state : 'idle';
-    const data = variflight.ops.cache.get(m?.icao24) || null;
+      variflight.ops.key === m?.icao24 && variflight.ops.query === query
+        ? variflight.ops.state
+        : 'idle';
+    const data = m?.icao24
+      ? variflight.ops.cache.get(`${m.icao24}:${query}`) || null
+      : null;
     list.replaceChildren();
     stateEl.hidden = state === 'done' && data;
     if (state === 'loading') {
@@ -460,9 +471,14 @@ export function createFlightDetailCard({
     const block = $('.fd-block-variflight-cabin');
     if (!block) return;
     if (expanded && block.open && m?.icao24) ensureVariflight('cabin', m);
+    const query = m?.icao24 ? flightLookupParams(m).toString() : '';
     const state =
-      variflight.cabin.key === m?.icao24 ? variflight.cabin.state : 'idle';
-    const data = variflight.cabin.cache.get(m?.icao24) || null;
+      variflight.cabin.key === m?.icao24 && variflight.cabin.query === query
+        ? variflight.cabin.state
+        : 'idle';
+    const data = m?.icao24
+      ? variflight.cabin.cache.get(`${m.icao24}:${query}`) || null
+      : null;
     const stateEl = $('.fd-block-variflight-cabin .fd-flightlog-state');
     if (stateEl) {
       if (state === 'loading') {

@@ -188,7 +188,7 @@ function pathnameOf(url) {
  */
 function createMiddlewareStack() {
   const stack = [];
-  const handle = (req, res) => {
+  const handle = (req, res, out) => {
     let index = 0;
     let removedRoute = '';
     req.originalUrl = req.url;
@@ -199,6 +199,7 @@ function createMiddlewareStack() {
         // "服务端坏了" 与 "空响应"。
         if (res.headersSent) {
           if (!res.writableEnded) res.destroy?.();
+          if (typeof out === 'function') return out(err);
           return;
         }
         res.writeHead(500, {
@@ -212,7 +213,10 @@ function createMiddlewareStack() {
         removedRoute = '';
       }
       const layer = stack[index++];
-      if (!layer) return notFound(res);
+      if (!layer) {
+        notFound(res);
+        return out?.();
+      }
       const current = req.url;
       if (layer.route) {
         const pathname = pathnameOf(current).toLowerCase();

@@ -15,6 +15,7 @@
  */
 
 import {
+  coalesceProxyRequest,
   readCappedResponseText,
   readResponseBytesCapped,
 } from '../common/http.js';
@@ -295,18 +296,22 @@ SELECT ?image ?category WHERE {
 
 export async function resolveAirportImage(fetchImpl, icao, name, signal) {
   let hit = null;
+  let upstreamFailed = false;
   try {
     hit = await wikidataLookup(fetchImpl, icao, signal);
   } catch {
+    upstreamFailed = true;
     hit = null;
   }
   if (!hit) {
     try {
       hit = await wikipediaLookup(fetchImpl, { name }, signal);
     } catch {
+      upstreamFailed = true;
       hit = null;
     }
   }
+  if (!hit && upstreamFailed) throw new Error('airport-image upstream failed');
   if (!hit) return { ok: false, reason: 'no-photo' };
 
   const photos = [];
@@ -365,6 +370,7 @@ export async function resolveAirportImage(fetchImpl, icao, name, signal) {
 export function airportImageProxy({ fetchImpl = globalThis.fetch } = {}) {
   /** @type {Map<string,{at:number,ttl:number,body:object}>} */
   const cache = new Map();
+  const inflight = new Map();
   const allow = makeRateLimiter({
     windowMs: 60_000,
     max: 60,
@@ -374,22 +380,30 @@ export function airportImageProxy({ fetchImpl = globalThis.fetch } = {}) {
   function cacheGet(key) {
     const hit = cache.get(key);
     if (!hit) return null;
-    return Date.now() - hit.at < hit.ttl ? hit.body : null;
+    if (Date.now() - hit.at >= hit.ttl) {
+      cache.delete(key);
+      return null;
+    }
+    // 命中后移到 Map 尾部，维持 O(1) LRU。
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit.body;
   }
 
   function cachePut(key, body, ttl) {
+    cache.delete(key);
     cache.set(key, { at: Date.now(), ttl, body });
     if (cache.size > LOOKUP_CACHE_MAX) {
-      const oldest = [...cache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
-      if (oldest) cache.delete(oldest[0]);
+      cache.delete(cache.keys().next().value);
     }
   }
 
-  function sendJson(res, status, payload, cacheControl) {
+  function sendJson(res, status, payload, cacheControl, extraHeaders = {}) {
     res.writeHead(status, {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': cacheControl,
       'x-content-type-options': 'nosniff',
+      ...extraHeaders,
     });
     res.end(JSON.stringify(payload));
   }
@@ -456,12 +470,9 @@ export function airportImageProxy({ fetchImpl = globalThis.fetch } = {}) {
       }
       if (admitSameSiteKeyless(req, res)) return;
       if (!allow(clientNetworkKey(req))) {
-        sendJson(
-          res,
-          429,
-          { ok: false, reason: 'rate-limit' },
-          'no-store, retry-after=10',
-        );
+        sendJson(res, 429, { ok: false, reason: 'rate-limit' }, 'no-store', {
+          'retry-after': '10',
+        });
         return;
       }
 
@@ -470,7 +481,12 @@ export function airportImageProxy({ fetchImpl = globalThis.fetch } = {}) {
       if (rawUrl) {
         try {
           if (!wikimediaImageAllowed(rawUrl)) throw new Error('not-allowed');
-          const image = await download(rawUrl);
+          const { promise: imagePromise } = coalesceProxyRequest(
+            inflight,
+            `url:${rawUrl}`,
+            () => download(rawUrl),
+          );
+          const image = await imagePromise;
           res.writeHead(200, {
             'content-type': image.type,
             'content-length': image.buf.length,
@@ -508,15 +524,30 @@ export function airportImageProxy({ fetchImpl = globalThis.fetch } = {}) {
       }
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), LOOKUP_TIMEOUT_MS);
       try {
-        const body = await resolveAirportImage(
-          fetchImpl,
-          icao,
-          name,
-          controller.signal,
+        const { promise: lookupPromise } = coalesceProxyRequest(
+          inflight,
+          `icao:${key}`,
+          async () => {
+            const timer = setTimeout(
+              () => controller.abort(),
+              LOOKUP_TIMEOUT_MS,
+            );
+            try {
+              const body = await resolveAirportImage(
+                fetchImpl,
+                icao,
+                name,
+                controller.signal,
+              );
+              cachePut(key, body, body.ok ? LOOKUP_CACHE_MS : FAILURE_CACHE_MS);
+              return body;
+            } finally {
+              clearTimeout(timer);
+            }
+          },
         );
-        cachePut(key, body, body.ok ? LOOKUP_CACHE_MS : FAILURE_CACHE_MS);
+        const body = await lookupPromise;
         sendJson(
           res,
           body.ok ? 200 : 404,
@@ -525,10 +556,7 @@ export function airportImageProxy({ fetchImpl = globalThis.fetch } = {}) {
         );
       } catch {
         const body = { ok: false, reason: 'upstream-error' };
-        cachePut(key, body, FAILURE_CACHE_MS);
-        sendJson(res, 502, body, 'private, max-age=3600');
-      } finally {
-        clearTimeout(timer);
+        sendJson(res, 502, body, 'no-store');
       }
     });
   }

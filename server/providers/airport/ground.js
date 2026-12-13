@@ -463,6 +463,7 @@ export function decodeZipEntries(buffer) {
   }
 
   const entries = [];
+  let totalUncompressed = 0;
   let cursor = cdOffset;
   for (let index = 0; index < count; index++) {
     if (cursor + 46 > buffer.length) throw new Error('zip entry truncated');
@@ -480,6 +481,10 @@ export function decodeZipEntries(buffer) {
     if (uncompressedSize > ZIP_MAX_BYTES || compressedSize > ZIP_MAX_BYTES) {
       throw new Error('zip entry too large');
     }
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > ZIP_MAX_BYTES) {
+      throw new Error('zip total size too large');
+    }
     if (localOffset + 30 > buffer.length) throw new Error('zip local offset');
     if (readUInt32(buffer, localOffset) !== 0x04034b50) {
       throw new Error('zip local signature');
@@ -495,11 +500,19 @@ export function decodeZipEntries(buffer) {
     if (method === 0) {
       data = compressed;
     } else if (method === 8) {
-      data = inflateRawSync(compressed, {
-        maxOutputLength: ZIP_MAX_BYTES,
-      });
+      const before = totalUncompressed - uncompressedSize;
+      const remaining = ZIP_MAX_BYTES - before;
+      if (remaining <= 0) throw new Error('zip total size too large');
+      data = inflateRawSync(compressed, { maxOutputLength: remaining });
     } else {
+      // 未支持的压缩方法也必须推进中央目录游标，否则会反复解析同一条目。
+      cursor += 46 + nameLength + extraLength + commentLength;
       continue;
+    }
+    // 中央目录的 uncompressedSize 可伪造；按实际 data.length 重新累计。
+    totalUncompressed = totalUncompressed - uncompressedSize + data.length;
+    if (totalUncompressed > ZIP_MAX_BYTES) {
+      throw new Error('zip total size too large');
     }
     entries.push({ name, data });
     cursor += 46 + nameLength + extraLength + commentLength;

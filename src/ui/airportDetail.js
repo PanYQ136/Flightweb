@@ -505,6 +505,18 @@ export function createAirportDetail({
   let miniTimer = 0;
   let photoGalleryCleanup = null;
   let loadSeq = 0;
+  let loadAbort = null;
+
+  const beginLoad = () => {
+    loadAbort?.abort();
+    loadAbort = new AbortController();
+    return loadAbort.signal;
+  };
+
+  const withDeadline = (signal, ms) => {
+    const timeout = AbortSignal.timeout(ms);
+    return signal ? AbortSignal.any([signal, timeout]) : timeout;
+  };
 
   const clearMiniTimer = () => {
     if (miniTimer) clearTimeout(miniTimer);
@@ -599,6 +611,7 @@ export function createAirportDetail({
     const next = gallery.querySelector('.ad-photo-next');
     let index = 0;
     let drag = null;
+    let rafId = 0;
 
     const paint = () => {
       if (count) count.textContent = `${index + 1} / ${slides.length}`;
@@ -618,7 +631,13 @@ export function createAirportDetail({
       const bounded = Math.max(0, Math.min(slides.length - 1, target));
       track.scrollTo({ left: bounded * track.clientWidth, behavior: 'smooth' });
     };
-    const onScroll = () => requestAnimationFrame(update);
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        update();
+      });
+    };
     const onPrev = () => goTo(index - 1);
     const onNext = () => goTo(index + 1);
     const onPointerDown = (event) => {
@@ -659,6 +678,10 @@ export function createAirportDetail({
     paint();
 
     photoGalleryCleanup = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       track.removeEventListener('scroll', onScroll);
       track.removeEventListener('pointerdown', onPointerDown);
       track.removeEventListener('pointermove', onPointerMove);
@@ -727,12 +750,12 @@ export function createAirportDetail({
    * when the source answered, null when it failed — the card keeps the
    * distinction visible instead of turning a failure into “no flights”.
    */
-  const fetchBoardFlights = async (icao, kind) => {
+  const fetchBoardFlights = async (icao, kind, signal) => {
     try {
       const out = kind === 'arrival' ? '1' : '0';
       const res = await fetch(
         `/api/variflight/airport-board?code=${encodeURIComponent(icao)}&out=${out}`,
-        { signal: AbortSignal.timeout(10000) },
+        { signal: withDeadline(signal, 10000) },
       );
       if (!res.ok) return null;
       const payload = await res.json();
@@ -745,11 +768,11 @@ export function createAirportDetail({
   };
 
   /** OpenSky 近 24h 实际起降；只在 Variflight 失败时调用。 */
-  const fetchHistoryFlights = async (icao, kind) => {
+  const fetchHistoryFlights = async (icao, kind, signal) => {
     try {
       const res = await fetch(
         `/api/airport/flights?icao=${encodeURIComponent(icao)}&kind=${kind}&days=1`,
-        { signal: AbortSignal.timeout(8000) },
+        { signal: withDeadline(signal, 8000) },
       );
       if (!res.ok) return null;
       const payload = await res.json();
@@ -762,12 +785,12 @@ export function createAirportDetail({
     }
   };
 
-  const fetchPhoto = async (icao, name) => {
+  const fetchPhoto = async (icao, name, signal) => {
     try {
       const query = new URLSearchParams({ icao });
       if (name) query.set('name', name);
       const res = await fetch(`/api/airport-image?${query.toString()}`, {
-        signal: AbortSignal.timeout(9000),
+        signal: withDeadline(signal, 9000),
       });
       if (!res.ok) return null;
       const payload = await res.json();
@@ -777,10 +800,10 @@ export function createAirportDetail({
     }
   };
 
-  const fetchMetar = async (icao) => {
+  const fetchMetar = async (icao, signal) => {
     try {
       const res = await fetch(`/api/metar?icao=${encodeURIComponent(icao)}`, {
-        signal: AbortSignal.timeout(8000),
+        signal: withDeadline(signal, 8000),
       });
       return res.ok ? await res.json() : null;
     } catch {
@@ -793,11 +816,11 @@ export function createAirportDetail({
    * card and shared with airportScene, so the gateway's 1–2 MB pack is
    * downloaded once per opened airport, not once per layer.
    */
-  const fetchGround = async (icao) => {
+  const fetchGround = async (icao, signal) => {
     try {
       const res = await fetch(
         `/api/airport/ground?icao=${encodeURIComponent(icao)}`,
-        { signal: AbortSignal.timeout(22000) },
+        { signal: withDeadline(signal, 22000) },
       );
       if (!res.ok) return null;
       const payload = await res.json();
@@ -813,11 +836,11 @@ export function createAirportDetail({
    * 20 s client budget leaves room for the server's 10 s token + 15 s data
    * deadlines without turning a slow upstream into a false “unavailable”.
    */
-  const fetchNotams = async (icao) => {
+  const fetchNotams = async (icao, signal) => {
     try {
       const res = await fetch(
         `/api/airport/notam?icao=${encodeURIComponent(icao)}`,
-        { signal: AbortSignal.timeout(20000) },
+        { signal: withDeadline(signal, 20000) },
       );
       if (!res.ok) return notamViewFromPayload({ ok: false });
       return notamViewFromPayload(await res.json());
@@ -832,14 +855,16 @@ export function createAirportDetail({
       .toUpperCase();
     if (!/^[A-Z0-9]{3,4}$/.test(icao)) return false;
     const loadId = ++loadSeq;
+    const loadSignal = beginLoad();
     if (current !== icao) resetMini();
     current = icao;
     await loadAirport(icao);
+    if (loadId !== loadSeq) return false;
     const info = airportOpenInfo(icao) || findOpenAirport(icao);
     const zh = airportNameZh?.(icao) || null;
     // Share one Gateway request with the scene layer.
-    const groundPromise = fetchGround(icao);
-    const notamPromise = fetchNotams(icao);
+    const groundPromise = fetchGround(icao, loadSignal);
+    const notamPromise = fetchNotams(icao, loadSignal);
     paintLoading(icao, info, zh);
 
     // 镜头先落到机场，数据继续后台加载；机场场景是可选层，失败不影响卡片。
@@ -881,13 +906,13 @@ export function createAirportDetail({
       }
     }
 
-    const metarPromise = fetchMetar(icao);
+    const metarPromise = fetchMetar(icao, loadSignal);
     const photoPromise = info?.nameEn
-      ? fetchPhoto(icao, info.nameEn)
-      : fetchPhoto(icao);
+      ? fetchPhoto(icao, info.nameEn, loadSignal)
+      : fetchPhoto(icao, null, loadSignal);
     const boardPromise = Promise.all([
-      fetchBoardFlights(icao, 'arrival'),
-      fetchBoardFlights(icao, 'departure'),
+      fetchBoardFlights(icao, 'arrival', loadSignal),
+      fetchBoardFlights(icao, 'departure', loadSignal),
     ]);
 
     const [metar, photo, board] = await Promise.all([
@@ -903,10 +928,10 @@ export function createAirportDetail({
       const history = await Promise.all([
         arrivals
           ? Promise.resolve(arrivals)
-          : fetchHistoryFlights(icao, 'arrival'),
+          : fetchHistoryFlights(icao, 'arrival', loadSignal),
         departures
           ? Promise.resolve(departures)
-          : fetchHistoryFlights(icao, 'departure'),
+          : fetchHistoryFlights(icao, 'departure', loadSignal),
       ]);
       if (!arrivals && history[0]) {
         arrivals = history[0];
@@ -972,6 +997,8 @@ export function createAirportDetail({
 
   const onClose = () => {
     root.hidden = true;
+    loadAbort?.abort();
+    loadAbort = null;
     current = null;
     currentView = null;
     loadSeq += 1;
@@ -1015,6 +1042,9 @@ export function createAirportDetail({
       return expanded;
     },
     dispose() {
+      loadSeq += 1;
+      loadAbort?.abort();
+      loadAbort = null;
       photoGalleryCleanup?.();
       photoGalleryCleanup = null;
       close.removeEventListener('click', onClose);
