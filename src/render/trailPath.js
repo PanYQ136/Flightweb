@@ -349,7 +349,12 @@ function _smoothFixPath(fixes, maxPoints) {
       Cesium.Cartesian3.distance(fixes[i - 1].position, fixes[i].position);
   }
   const total = cumulative[cumulative.length - 1];
-  const out = [Cesium.Cartesian3.clone(fixes[0].position)];
+  // Keep the dense 40 km head exact and only thin the older history. The old
+  // whole-array decimation could drop the freshly densified turn samples when
+  // a long flight crossed the point cap, making the line near the aircraft
+  // coarser than the history behind it.
+  const historyOut = [Cesium.Cartesian3.clone(fixes[0].position)];
+  const headOut = [];
   for (let i = 0; i < fixes.length - 1; i++) {
     const chord = cumulative[i + 1] - cumulative[i];
     if (chord < MIN_SEGMENT_DISTANCE_M) continue;
@@ -360,10 +365,27 @@ function _smoothFixPath(fixes, maxPoints) {
         ? 1
         : _clamp(Math.ceil(chord / spacing), 1, MAX_STEPS_PER_SEGMENT);
     const samples = _segmentSamples(fixes[i], fixes[i + 1], steps);
-    for (let j = 1; j < samples.length; j++) out.push(samples[j]);
+    const target = distanceFromHead > DENSIFY_HISTORY_M ? historyOut : headOut;
+    for (let j = 1; j < samples.length; j++) target.push(samples[j]);
   }
+  // Reserve the head first, then give the rest of the budget to history. A
+  // caller that opts into a tiny maxPoints still gets a hard cap after the
+  // final merge; the default 6,000-point budget leaves the whole head intact.
+  const headBudget =
+    headOut.length > 0
+      ? Math.min(headOut.length, Math.max(2, maxPoints - 1))
+      : 0;
+  const thinnedHead =
+    headOut.length > headBudget ? _decimate(headOut, headBudget) : headOut;
+  const historyBudget = Math.max(2, maxPoints - thinnedHead.length);
+  const thinnedHistory =
+    historyOut.length > historyBudget
+      ? _decimate(historyOut, historyBudget)
+      : historyOut;
+  let out = thinnedHistory.concat(thinnedHead);
   if (out.length < 2) out.push(Cesium.Cartesian3.clone(fixes[0].position));
-  return _decimate(out, maxPoints);
+  if (out.length > maxPoints) out = _decimate(out, maxPoints);
+  return out;
 }
 
 function _spacingForDistanceFromHead(distanceM) {

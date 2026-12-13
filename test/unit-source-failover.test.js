@@ -155,6 +155,22 @@ test('track fallback: local archive keeps only the last continuous segment', asy
   assert.equal(body.startTime, t0 + 5000);
 });
 
+test('track fallback: an oceanic high-altitude gap keeps the current flight', () => {
+  const t0 = 1_796_200_000;
+  const path = [
+    [t0, 50, -30, 10500, 90, 0],
+    [t0 + 3600, 50, -22, 10600, 90, 0],
+    [t0 + 3650, 50, -21.8, 10600, 90, 0],
+  ];
+  const local = lastContinuousTrack(path);
+  assert.equal(
+    local.length,
+    3,
+    'a 60-minute cruise gap must not cut the origin',
+  );
+  assert.equal(local[0][0], t0);
+});
+
 test('track fallback: OAuth failure uses the local archive instead of 502', async () => {
   const t0 = 1_796_200_000;
   const path = [

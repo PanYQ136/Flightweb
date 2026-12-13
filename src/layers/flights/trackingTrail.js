@@ -23,6 +23,30 @@ import { RENDER_DELAY_SEC, TRAIL_COLOR, TRAIL_MAX_POINTS } from './policy.js';
 
 const MIN_FIX_DISTANCE_SQ = 0.05 * 0.05;
 
+/**
+ * Cap a chronological fix list without dropping its origin or live tail.
+ * `slice(-maxPoints)` used to remove the OLDEST fixes once a full-flight
+ * backfill plus live accumulation crossed the cap, which is exactly the
+ * "history ends mid-cruise" failure the owner reported. Decimation preserves
+ * `fixes[0]` and `fixes[last]`; the renderer still caps its own geometry at
+ * TRAIL_BODY_MAX_POINTS.
+ * @param {Array<object>} fixes
+ * @param {number} maxPoints
+ * @returns {Array<object>}
+ */
+function capTrailFixes(fixes, maxPoints) {
+  if (!Array.isArray(fixes) || fixes.length <= maxPoints) return fixes;
+  if (maxPoints <= 1) return fixes.slice(0, Math.max(1, maxPoints));
+  const out = new Array(maxPoints);
+  const stride = (fixes.length - 1) / (maxPoints - 1);
+  for (let i = 0; i < maxPoints; i += 1) {
+    out[i] = fixes[Math.round(i * stride)];
+  }
+  out[0] = fixes[0];
+  out[maxPoints - 1] = fixes[fixes.length - 1];
+  return out;
+}
+
 export function createTrackingTrail({ flightState, parts, services }) {
   const { create: createTrail } = services.trail;
   const { ensureGeoidReady, geoidHeight } = services.terrain.geoid;
@@ -56,7 +80,10 @@ export function createTrackingTrail({ flightState, parts, services }) {
         return;
     }
     fixes.push(normalized);
-    if (fixes.length > TRAIL_MAX_POINTS) fixes.shift();
+    if (fixes.length > TRAIL_MAX_POINTS) {
+      const capped = capTrailFixes(fixes, TRAIL_MAX_POINTS);
+      fixes.splice(0, fixes.length, ...capped);
+    }
     // A late fix (at/behind the display clock) belongs in the body right away.
     // A future fix waits for trailFrame to cross it; marking the body dirty
     // here would rebuild identical geometry on the next frame.
@@ -282,24 +309,53 @@ export function createTrackingTrail({ flightState, parts, services }) {
    * generic recent slice. Any failure (404/429/timeout/malformed) silently
    * keeps the local-only trail.
    */
-  async function backfillTrail(icao24, token, oldestFixEpochSec) {
+  async function backfillTrail(icao24, token, oldestFixEpochSec, attempt = 0) {
     let path = null;
     let replace = false;
     try {
+      const timeoutSignal =
+        typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(8000)
+          : undefined;
+      const signal =
+        typeof AbortSignal.any === 'function' && timeoutSignal
+          ? AbortSignal.any([flightState.lifetime.signal, timeoutSignal])
+          : flightState.lifetime.signal;
       const track = await flightState.store.feed._source.getTrack?.(
         flightState.store.records.data.get(icao24)?.sourceReference ?? icao24,
-        {
-          signal: AbortSignal.any([
-            flightState.lifetime.signal,
-            AbortSignal.timeout(8000),
-          ]),
-        },
+        { signal },
       );
       path = track?.records ?? null;
       // 源声明“这是一整段完整历史”（离线演示）时，替换本地按 30 s 快照
       // 累积的种子，避免旧的最近点把回填挡在 `oldestFixEpochSec` 之外。
       replace = track?.replace === true;
     } catch {
+      // OpenSky 429/timeout is transient; a single failed attempt used to
+      // leave the rest of the session with no history at all. Retry twice with
+      // a short backoff while this aircraft is still the tracked target.
+      if (
+        attempt < 2 &&
+        token === flightState.tracking.trailBackfillToken &&
+        icao24 === flightState.tracking.icao &&
+        !flightState.lifetime.signal.aborted
+      ) {
+        setTimeout(
+          () => {
+            if (
+              token === flightState.tracking.trailBackfillToken &&
+              icao24 === flightState.tracking.icao
+            ) {
+              backfillTrail(
+                icao24,
+                token,
+                oldestFixEpochSec,
+                attempt + 1,
+              ).catch(() => {});
+            }
+          },
+          15_000 * (attempt + 1),
+        );
+      }
       return; // silent fallback to the accumulated trail
     }
     if (
@@ -393,9 +449,12 @@ export function createTrackingTrail({ flightState, parts, services }) {
       });
     }
 
-    flightState.tracking.trailFixes = normalizeTrailFixes(
-      replace ? older : older.concat(flightState.tracking.trailFixes),
-    ).slice(-TRAIL_MAX_POINTS);
+    flightState.tracking.trailFixes = capTrailFixes(
+      normalizeTrailFixes(
+        replace ? older : older.concat(flightState.tracking.trailFixes),
+      ),
+      TRAIL_MAX_POINTS,
+    );
     flightState.tracking.trailBodyDirty = true;
     refreshDisplay();
   }

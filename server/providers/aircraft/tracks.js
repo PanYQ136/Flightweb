@@ -36,14 +36,30 @@ import { OPENSKY_TRACK_TIMEOUT_MS } from '../common/timeouts.js';
 export function lastContinuousTrack(path, maxGapSec = 1800) {
   if (!Array.isArray(path) || path.length < 2) return [];
   let start = 0;
+  // A 30-minute rule is right for a ground stop, wrong for an oceanic/ polar
+  // ADS-B hole: cruise fixes routinely go 35-90 minutes without a receiver.
+  // Keep the current flight when both ends are high and airborne; a gap over
+  // two hours (or any low-altitude/ground end) still starts a new segment.
+  const HARD_GAP_SEC = Math.max(maxGapSec, 7200);
+  const CRUISE_GAP_ALT_M = 1500;
   for (let i = 1; i < path.length; i++) {
     const previous = Number(path[i - 1]?.[0]);
     const current = Number(path[i]?.[0]);
-    if (
-      Number.isFinite(previous) &&
-      Number.isFinite(current) &&
-      current - previous > maxGapSec
-    ) {
+    if (!Number.isFinite(previous) || !Number.isFinite(current)) continue;
+    const gap = current - previous;
+    if (gap <= maxGapSec) continue;
+    const prevAlt = Number(path[i - 1]?.[3]);
+    const currAlt = Number(path[i]?.[3]);
+    const prevGround = Boolean(path[i - 1]?.[5]);
+    const currGround = Boolean(path[i]?.[5]);
+    const bothHighCruise =
+      Number.isFinite(prevAlt) &&
+      Number.isFinite(currAlt) &&
+      prevAlt >= CRUISE_GAP_ALT_M &&
+      currAlt >= CRUISE_GAP_ALT_M &&
+      !prevGround &&
+      !currGround;
+    if (gap > HARD_GAP_SEC || !bothHighCruise) {
       start = i;
     }
   }

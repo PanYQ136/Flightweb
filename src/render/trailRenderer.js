@@ -52,12 +52,9 @@ const TRAIL_OCCLUDED_ALPHA = 0.4;
 /** @constant {number} Squared distance (m^2) below which consecutive points are merged. */
 const MIN_SEGMENT_DISTANCE_SQ = 0.01;
 /** @constant {number} Hard cap on gradient segments per trail body. Each
- *  segment is one entity; 64 keeps the hue step below ~2 degrees on the
- *  cruise ramp while staying inside the polling budget. */
+ *  segment is one entity; 64 keeps the vertex/entity budget bounded while
+ *  adaptive Δalt splitting puts the steps where the eye actually sees them. */
 const MAX_TRAIL_SEGMENTS = 64;
-/** @constant {number} Points per segment target — fewer points means wider
- *  hue steps, so segments are sized by point count, not by distance. */
-const POINTS_PER_SEGMENT = 6;
 
 /**
  * Create an always-visible polyline trail bound to a viewer.
@@ -138,17 +135,39 @@ export function createTrail(
   }
 
   /**
-   * Split [0, n) into `segCount` overlapping ranges: range s is
-   * [i0, i1] inclusive and i1 of one range equals i0 of the next, so the
-   * rendered segment chain has no positional gap; only the constant colour
-   * steps at the shared vertex.
+   * Split [0, n) into at most `maxSegs` overlapping ranges weighted by
+   * cumulative altitude change. The old index-even split spent nearly every
+   * segment on the densified 40 km head (which is usually level cruise), so a
+   * 20-minute climb got only 2-4 colours and showed kilometre-wide bands.
+   * Weighting by |Δalt| gives climb/descent the segment budget while still
+   * splitting a perfectly level path (the +1 floor prevents a zero total).
+   * Ranges are inclusive and share endpoints, so the chain has no positional
+   * gap; only the constant colour steps at the shared vertex.
    */
-  function segmentRanges(n, segCount) {
+  function segmentRanges(heights, maxSegs) {
+    const n = heights.length;
+    if (n < 2) return [];
+    const cumDelta = new Array(n);
+    cumDelta[0] = 0;
+    for (let i = 1; i < n; i += 1) {
+      const prev = Number.isFinite(heights[i - 1]) ? heights[i - 1] : 0;
+      const curr = Number.isFinite(heights[i]) ? heights[i] : prev;
+      cumDelta[i] = cumDelta[i - 1] + Math.abs(curr - prev) + 1;
+    }
+    const total = cumDelta[n - 1];
+    const targetSegs = Math.max(2, Math.min(maxSegs, n - 1));
     const ranges = [];
-    for (let s = 0; s < segCount; s += 1) {
-      const i0 = Math.round((s * (n - 1)) / segCount);
-      const i1 = Math.round(((s + 1) * (n - 1)) / segCount);
-      if (i1 > i0) ranges.push([i0, i1]);
+    let start = 0;
+    for (let s = 1; s <= targetSegs && start < n - 1; s += 1) {
+      const threshold = (s * total) / targetSegs;
+      let end = s === targetSegs ? n - 1 : start + 1;
+      if (s < targetSegs) {
+        while (end < n - 1 && cumDelta[end] < threshold) end += 1;
+      }
+      if (end > start) {
+        ranges.push([start, end]);
+        start = end;
+      }
     }
     return ranges;
   }
@@ -207,14 +226,7 @@ export function createTrail(
       }
 
       hideFlat();
-      const segCount = Math.max(
-        2,
-        Math.min(
-          MAX_TRAIL_SEGMENTS,
-          Math.round(current.length / POINTS_PER_SEGMENT),
-        ),
-      );
-      const ranges = segmentRanges(current.length, segCount);
+      const ranges = segmentRanges(currentHeights, MAX_TRAIL_SEGMENTS);
       for (let s = 0; s < ranges.length; s += 1) {
         const [i0, i1] = ranges[s];
         const middle = (i0 + i1) >> 1;

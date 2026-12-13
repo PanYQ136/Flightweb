@@ -197,6 +197,10 @@ test('trail body: maxPoints caps the render array', () => {
   const body = buildTrailBody(fixes, 100 * 15, { maxPoints: 60 });
   assert.ok(body.positions.length <= 60);
   assert.ok(
+    distance(body.positions[0], fixes[0].position) < 0.01,
+    'decimation keeps the origin endpoint',
+  );
+  assert.ok(
     distance(body.positions.at(-1), fixes.at(-1).position) < 0.01,
     'decimation keeps the real endpoint',
   );
