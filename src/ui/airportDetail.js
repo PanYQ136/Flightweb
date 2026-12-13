@@ -37,6 +37,44 @@ const BOARD_LIMIT = 24;
 const NOTAM_LIMIT = 80;
 
 /**
+ * Combine a caller lifetime signal with a timeout. `AbortSignal.any` is
+ * unavailable in Safari < 17.4 / Chromium < 116; without this fallback every
+ * airport fetch would throw a TypeError inside try/catch and silently blank
+ * all dynamic rows.
+ * @param {AbortSignal|undefined} signal
+ * @param {number} ms
+ * @returns {AbortSignal}
+ */
+export function withDeadline(signal, ms) {
+  const timeout = AbortSignal.timeout(ms);
+  if (!signal) return timeout;
+  if (typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([signal, timeout]);
+  }
+  const controller = new AbortController();
+  const cleanup = () => {
+    signal.removeEventListener('abort', onAbort);
+    timeout.removeEventListener('abort', onTimeout);
+  };
+  const onAbort = () => {
+    cleanup();
+    controller.abort(signal.reason);
+  };
+  const onTimeout = () => {
+    cleanup();
+    controller.abort(timeout.reason);
+  };
+  if (signal.aborted) {
+    controller.abort(signal.reason);
+    return controller.signal;
+  }
+  signal.addEventListener('abort', onAbort, { once: true });
+  timeout.addEventListener('abort', onTimeout, { once: true });
+  controller.signal.addEventListener('abort', cleanup, { once: true });
+  return controller.signal;
+}
+
+/**
  * Project `/api/airport/notam` to the airport card's NOTAM section state.
  * `ok:false` stays an error/empty-source state; it is never turned into
  * “no NOTAMs” because absence and failure mean different things to a pilot.
@@ -511,11 +549,6 @@ export function createAirportDetail({
     loadAbort?.abort();
     loadAbort = new AbortController();
     return loadAbort.signal;
-  };
-
-  const withDeadline = (signal, ms) => {
-    const timeout = AbortSignal.timeout(ms);
-    return signal ? AbortSignal.any([signal, timeout]) : timeout;
   };
 
   const clearMiniTimer = () => {

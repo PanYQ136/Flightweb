@@ -13,7 +13,10 @@
 
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
-import { readResponseBytesCapped } from '../common/http.js';
+import {
+  coalesceProxyRequest,
+  readResponseBytesCapped,
+} from '../common/http.js';
 import { PHOTO_IMAGE_TIMEOUT_MS } from '../common/timeouts.js';
 
 const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
@@ -49,6 +52,7 @@ export function airportDataPhotoProxy({ fetchImpl = fetch } = {}) {
     max: 120,
     globalMax: 480,
   });
+  const inFlight = new Map();
 
   async function download(src) {
     let parsed = new URL(src);
@@ -128,7 +132,10 @@ export function airportDataPhotoProxy({ fetchImpl = fetch } = {}) {
         const requestUrl = new URL(req.url || '/', 'http://localhost');
         const raw = requestUrl.searchParams.get('url') || '';
         if (!airportDataImageAllowed(raw)) throw new Error('image not-allowed');
-        const image = await download(raw);
+        const { promise } = coalesceProxyRequest(inFlight, raw, () =>
+          download(raw),
+        );
+        const image = await promise;
         res.writeHead(200, {
           'content-type': image.type,
           'content-length': image.buf.length,

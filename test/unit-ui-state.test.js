@@ -19,7 +19,9 @@ import {
   buildNotamSectionHtml,
   formatNotamTime,
   notamViewFromPayload,
+  withDeadline,
 } from '../src/ui/airportDetail.js';
+import { beijingDateKey } from '../src/ui/flightDetailCard.js';
 import { createFlightDetailCardLightbox } from '../src/ui/flightDetailCardLightbox.js';
 import { createToolbarButton } from '../src/ui/button.js';
 import {
@@ -106,6 +108,35 @@ function fakeElement(tagName, log = []) {
     },
   };
 }
+
+/* ── 航班查询日期：与服务端同为 Asia/Shanghai ─────────────────── */
+test('航班查询日期按北京时间取日，不受设备本地时区影响', () => {
+  assert.equal(beijingDateKey(new Date('2026-12-13T15:30:00Z')), '2026-12-13');
+  assert.equal(beijingDateKey(new Date('2026-12-13T16:30:00Z')), '2026-12-14');
+  assert.equal(beijingDateKey(new Date('2026-12-13T00:00:00Z')), '2026-12-13');
+});
+
+test('withDeadline 在 AbortSignal.any 缺失时仍能响应父信号与超时', async () => {
+  const origAny = AbortSignal.any;
+  AbortSignal.any = undefined;
+  try {
+    const parent = new AbortController();
+    const combined = withDeadline(parent.signal, 5000);
+    assert.equal(combined.aborted, false);
+    parent.abort(new Error('parent-abort'));
+    assert.equal(combined.aborted, true);
+    assert.equal(combined.reason?.message, 'parent-abort');
+
+    const timed = withDeadline(undefined, 50);
+    // Node's AbortSignal.timeout uses an unref'ed timer; hold the loop with a
+    // normal timer before asserting.
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    assert.equal(timed.aborted, true);
+    assert.equal(timed.reason?.name, 'TimeoutError');
+  } finally {
+    AbortSignal.any = origAny;
+  }
+});
 
 /* ── E-5：转义 ─────────────────────────────────────────────────── */
 test('E-5 esc：HTML 特殊字符全转义，null/undefined 安全', () => {

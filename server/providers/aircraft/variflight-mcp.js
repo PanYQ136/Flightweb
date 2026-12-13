@@ -159,6 +159,7 @@ export function createVariflightMcpClient({ endpoint, auth, fetchImpl }) {
     });
     if (response.status === 404 && !retried && body.method !== 'initialize') {
       sessionId = null;
+      negotiatedProtocolVersion = null;
       initPromise = null;
       await ensureInitialized();
       return rpc(body, signal, true);

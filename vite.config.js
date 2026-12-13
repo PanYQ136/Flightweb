@@ -82,6 +82,7 @@ function copySmallPublicAssets() {
     async writeBundle(options) {
       if (process.env.SKIP_PUBLIC === '1') return;
       const publicDir = join(_configRoot, 'public');
+      if (!existsSync(publicDir)) return;
       const outDir = resolve(options.dir || join(_configRoot, 'dist'));
       mkdirSync(outDir, { recursive: true });
       for (const entry of readdirSync(publicDir, { withFileTypes: true })) {

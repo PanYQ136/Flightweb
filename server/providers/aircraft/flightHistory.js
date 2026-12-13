@@ -18,7 +18,10 @@
  */
 
 import { getOpenSkyToken } from './opensky.js';
-import { readCappedResponseText } from '../common/http.js';
+import {
+  coalesceProxyRequest,
+  readCappedResponseText,
+} from '../common/http.js';
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { OPENSKY_HISTORY_TIMEOUT_MS } from '../common/timeouts.js';
@@ -84,6 +87,12 @@ export function openSkyHistoryProxies({
 } = {}) {
   /** @type {Map<string,{at:number,body:string}>} */
   const cache = new Map();
+  /** @type {Map<string,Promise<{payload:object,status:number}>>} */
+  const inFlight = new Map();
+  /** @type {Map<string,AbortController>} */
+  const sharedAborts = new Map();
+  /** @type {Map<string,number>} */
+  const waiterCounts = new Map();
   const allow = makeRateLimiter({
     windowMs: 60_000,
     max: RATE_PER_MIN,
@@ -123,11 +132,6 @@ export function openSkyHistoryProxies({
     return utcDayWindow(Number(url.searchParams.get('days')) || 1);
   }
 
-  /**
-   * One authenticated OpenSky GET. 404 means “no rows”, not an outage.
-   * @param {string} url
-   * @returns {Promise<{flights:object[],status:number}>}
-   */
   function combineSignals(a, b) {
     if (!a) return b;
     if (!b) return a;
@@ -152,6 +156,12 @@ export function openSkyHistoryProxies({
     return controller.signal;
   }
 
+  /**
+   * One authenticated OpenSky GET. 404 means “no rows”, not an outage.
+   * @param {string} url
+   * @param {AbortSignal} [clientSignal]
+   * @returns {Promise<{flights:object[],status:number}>}
+   */
   async function fetchHistory(url, clientSignal) {
     const signal = combineSignals(AbortSignal.timeout(timeoutMs), clientSignal);
     const token = await tokenProvider({ signal });
@@ -266,28 +276,77 @@ export function openSkyHistoryProxies({
     }
 
     const clientAbort = new AbortController();
+    const joinedExisting = inFlight.has(cacheKey);
+    const sharedController = joinedExisting
+      ? sharedAborts.get(cacheKey)
+      : new AbortController();
+    if (!joinedExisting) sharedAborts.set(cacheKey, sharedController);
+    let waiterReleased = false;
+    const releaseWaiter = () => {
+      if (waiterReleased) return;
+      waiterReleased = true;
+      const left = (waiterCounts.get(cacheKey) || 1) - 1;
+      if (left > 0) {
+        waiterCounts.set(cacheKey, left);
+        return;
+      }
+      waiterCounts.delete(cacheKey);
+      // One browser closing its card must not cancel a fetch another waiter
+      // still needs. Only abort when the last waiter is gone and the shared
+      // request is still current.
+      if (inFlight.has(cacheKey) && !sharedController.signal.aborted) {
+        sharedController.abort(
+          new DOMException('All clients disconnected', 'AbortError'),
+        );
+      }
+    };
+    waiterCounts.set(cacheKey, (waiterCounts.get(cacheKey) || 0) + 1);
     const onClose = () => {
       if (!res.writableEnded) {
         clientAbort.abort(
           new DOMException('Client disconnected', 'AbortError'),
         );
       }
+      releaseWaiter();
     };
     res.on?.('close', onClose);
-    const started = Date.now();
+    // Coalesce identical uncached queries while preserving the existing
+    // disconnect contract: the shared upstream is aborted only when every
+    // waiter has gone away.
+    const shared = coalesceProxyRequest(inFlight, cacheKey, async () => {
+      const started = Date.now();
+      try {
+        const { flights, status } = await fetchHistory(
+          buildUrl(),
+          sharedController.signal,
+        );
+        reportSourceResult(capability, 'opensky', {
+          ok: true,
+          ms: Date.now() - started,
+        });
+        const payload = buildBody(flights);
+        cachePut(cacheKey, JSON.stringify(payload));
+        return { payload, status };
+      } catch (error) {
+        // A shared fetch aborted because every waiter disconnected is not an
+        // upstream failure; do not trip the source cooldown for it.
+        if (!sharedController.signal.aborted) {
+          reportSourceResult(capability, 'opensky', {
+            ok: false,
+            error: error?.message || error,
+            ms: Date.now() - started,
+          });
+        }
+        throw error;
+      } finally {
+        if (sharedAborts.get(cacheKey) === sharedController) {
+          sharedAborts.delete(cacheKey);
+        }
+      }
+    });
     try {
-      const { flights, status } = await fetchHistory(
-        buildUrl(),
-        clientAbort.signal,
-      );
+      const { payload, status } = await shared.promise;
       if (clientAbort.signal.aborted) return;
-      reportSourceResult(capability, 'opensky', {
-        ok: true,
-        ms: Date.now() - started,
-      });
-      const payload = buildBody(flights);
-      const body = JSON.stringify(payload);
-      cachePut(cacheKey, body);
       send(
         res,
         200,
@@ -295,16 +354,12 @@ export function openSkyHistoryProxies({
         {
           'X-History-Source': 'opensky',
           'X-History-Upstream-Status': status,
+          'X-History-Cache': shared.shared ? 'COALESCED' : 'MISS',
         },
         req.method === 'HEAD',
       );
-    } catch (error) {
+    } catch {
       if (clientAbort.signal.aborted) return;
-      reportSourceResult(capability, 'opensky', {
-        ok: false,
-        error: error?.message || error,
-        ms: Date.now() - started,
-      });
       if (stale) {
         const payload = { ...JSON.parse(stale.body), stale: true };
         send(
@@ -325,12 +380,12 @@ export function openSkyHistoryProxies({
         {
           error: 'OpenSky history unavailable',
           code: 'history_unavailable',
-          detail: String(error?.message || error),
         },
         {},
         req.method === 'HEAD',
       );
     } finally {
+      releaseWaiter();
       if (typeof res.off === 'function') res.off('close', onClose);
       else res.removeListener?.('close', onClose);
     }
@@ -371,13 +426,14 @@ export function openSkyHistoryProxies({
           }),
         });
       } catch (error) {
+        console.warn(
+          '[opensky-history] request failed:',
+          error?.message || error,
+        );
         send(
           res,
           502,
-          {
-            error: 'OpenSky history proxy failed',
-            detail: String(error?.message || error),
-          },
+          { error: 'OpenSky history proxy failed' },
           {},
           req.method === 'HEAD',
         );
@@ -432,13 +488,14 @@ export function openSkyHistoryProxies({
           }),
         });
       } catch (error) {
+        console.warn(
+          '[opensky-airport-history] request failed:',
+          error?.message || error,
+        );
         send(
           res,
           502,
-          {
-            error: 'OpenSky airport history proxy failed',
-            detail: String(error?.message || error),
-          },
+          { error: 'OpenSky airport history proxy failed' },
           {},
           req.method === 'HEAD',
         );

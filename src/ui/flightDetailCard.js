@@ -21,6 +21,25 @@ import { createFlightDetailCardSheet } from './flightDetailCardSheet.js';
 import { createFlightDetailCardPaint } from './flightDetailCardPaint.js';
 import { formatPredecessorFlight } from './flightRotationFormat.js';
 
+// Variflight's server-side default date is Asia/Shanghai. Keep the browser
+// lookup on the same calendar day instead of the device's local timezone.
+const BEIJING_DATE_KEY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+export function beijingDateKey(now = new Date()) {
+  const parts = BEIJING_DATE_KEY.formatToParts(now);
+  const values = Object.fromEntries(
+    parts
+      .filter((part) => part.type !== 'literal')
+      .map((part) => [part.type, part.value]),
+  );
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 /**
  * R5/R8：选中分层详情卡（DOM，fixed 右下；不占状态栏 layout 断言；非常驻侧栏）。
  * 第一层 = 动态飞行数据（高度/速度/垂直速率/航向，coast 灰化 + STALE）；
@@ -354,12 +373,7 @@ export function createFlightDetailCard({
 
   function flightLookupParams(m) {
     const code = (end) => end?.iata || end?.icao || end?.code || '';
-    const now = new Date();
-    const date = [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, '0'),
-      String(now.getDate()).padStart(2, '0'),
-    ].join('-');
+    const date = beijingDateKey();
     const params = new URLSearchParams();
     if (m?.icao24) params.set('icao24', m.icao24);
     params.set('callsign', m?.callsign || '');
@@ -385,6 +399,11 @@ export function createFlightDetailCard({
     // late failure from the old query can overwrite the cached new state.
     const seq = ++block.seq;
     if (block.cache.has(cacheKey)) {
+      // Map preserves insertion order: re-insert the hit so the 20-entry cap
+      // evicts the least-recently used query, not the hottest one.
+      const hit = block.cache.get(cacheKey);
+      block.cache.delete(cacheKey);
+      block.cache.set(cacheKey, hit);
       block.state = 'done';
       return;
     }
@@ -396,6 +415,7 @@ export function createFlightDetailCard({
       .then((payload) => {
         if (seq !== block.seq) return;
         if (payload?.ok && payload.data) {
+          block.cache.delete(cacheKey);
           block.cache.set(cacheKey, payload.data);
           while (block.cache.size > 20)
             block.cache.delete(block.cache.keys().next().value);

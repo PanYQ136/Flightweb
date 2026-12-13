@@ -278,6 +278,11 @@ test('tools/call 收到 404 时重建 session 并重试一次', async () => {
   assert.deepEqual(await client.callTool('getTodayDate', {}), { ok: true });
   assert.equal(requests.length, 6);
   assert.equal(requests[3].options.headers['Mcp-Session-Id'], undefined);
+  assert.equal(
+    requests[3].options.headers['MCP-Protocol-Version'],
+    undefined,
+    '重建会话时不能携带上一会话协商的版本号',
+  );
   assert.equal(requests[5].options.headers['Mcp-Session-Id'], 'sess-new');
 });
 

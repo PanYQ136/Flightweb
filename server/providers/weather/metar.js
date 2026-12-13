@@ -13,7 +13,10 @@
  * at `/api/metar`.
  */
 
-import { readResponseJsonCapped } from '../common/http.js';
+import {
+  coalesceProxyRequest,
+  readResponseJsonCapped,
+} from '../common/http.js';
 import { clientNetworkKey, makeRateLimiter } from '../common/rate-limit.js';
 import { admitReadMethod } from '../common/method.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
@@ -72,28 +75,27 @@ export function projectMetar(raw) {
 export function createMetar({ fetchImpl = globalThis.fetch } = {}) {
   const cache = new Map();
   const negative = new Map();
+  const inFlight = new Map();
 
   function trim() {
-    if (cache.size <= MAX_CACHE) return;
-    const cutoff = Date.now() - TTL_MS;
+    const now = Date.now();
+    const cutoff = now - TTL_MS;
     for (const [k, v] of cache) if (v.at < cutoff) cache.delete(k);
-    if (cache.size > MAX_CACHE) cache.clear();
+    while (cache.size > MAX_CACHE) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+    const negCutoff = now - NEG_TTL_MS;
+    for (const [k, at] of negative) if (at < negCutoff) negative.delete(k);
+    while (negative.size > MAX_CACHE) {
+      const oldest = negative.keys().next().value;
+      if (oldest === undefined) break;
+      negative.delete(oldest);
+    }
   }
 
-  async function get(icao) {
-    const id = String(icao || '')
-      .trim()
-      .toUpperCase();
-    if (!validIcao(id)) return { icao: null, metar: null, unavailable: false };
-
-    const now = Date.now();
-    const hit = cache.get(id);
-    if (hit && now - hit.at < TTL_MS)
-      return { icao: id, metar: hit.value, unavailable: false, cached: true };
-    const missAt = negative.get(id);
-    if (missAt && now - missAt < NEG_TTL_MS)
-      return { icao: id, metar: null, unavailable: true, cached: true };
-
+  async function fetchMetar(id) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), METAR_TIMEOUT_MS);
     try {
@@ -113,16 +115,46 @@ export function createMetar({ fetchImpl = globalThis.fetch } = {}) {
           : await res.json();
       const value = projectMetar(Array.isArray(body) ? body[0] : body);
       if (!value) throw new Error('NOAA empty');
-      cache.set(id, { at: now, value });
+      cache.delete(id);
+      cache.set(id, { at: Date.now(), value });
       trim();
       return { icao: id, metar: value, unavailable: false };
     } catch {
-      negative.set(id, now);
-      if (negative.size > MAX_CACHE) negative.clear();
+      negative.delete(id);
+      negative.set(id, Date.now());
+      trim();
       return { icao: id, metar: null, unavailable: true };
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  async function get(icao) {
+    const id = String(icao || '')
+      .trim()
+      .toUpperCase();
+    if (!validIcao(id)) return { icao: null, metar: null, unavailable: false };
+
+    const now = Date.now();
+    const hit = cache.get(id);
+    if (hit && now - hit.at < TTL_MS) {
+      cache.delete(id);
+      cache.set(id, hit);
+      return { icao: id, metar: hit.value, unavailable: false, cached: true };
+    }
+    if (hit) cache.delete(id);
+    const missAt = negative.get(id);
+    if (missAt && now - missAt < NEG_TTL_MS) {
+      negative.delete(id);
+      negative.set(id, missAt);
+      return { icao: id, metar: null, unavailable: true, cached: true };
+    }
+    if (missAt) negative.delete(id);
+
+    const { promise } = coalesceProxyRequest(inFlight, id, () =>
+      fetchMetar(id),
+    );
+    return promise;
   }
 
   return { get };

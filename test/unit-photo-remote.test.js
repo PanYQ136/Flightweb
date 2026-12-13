@@ -71,14 +71,12 @@ test('照片按当前注册号过滤：同 hex 的异注册号图宁可隐藏', 
     { link: 'https://www.planespotters.net/photo/2/9m-vae-airasia-a321' },
     { link: 'https://www.planespotters.net/photo/3/9m-rch-airasia-a320' },
   ];
-  assert.deepEqual(
-    filterPhotoEntriesByRegistration(entries, '9M-RCH'),
-    [entries[2]],
-  );
-  assert.deepEqual(
-    filterPhotoEntriesByRegistration(entries, 'D-ABYF'),
-    [entries[0]],
-  );
+  assert.deepEqual(filterPhotoEntriesByRegistration(entries, '9M-RCH'), [
+    entries[2],
+  ]);
+  assert.deepEqual(filterPhotoEntriesByRegistration(entries, 'D-ABYF'), [
+    entries[0],
+  ]);
   assert.deepEqual(filterPhotoEntriesByRegistration(entries, '9M-RC'), []);
   assert.deepEqual(filterPhotoEntriesByRegistration(entries, null), []);
   const airportData = {
@@ -86,14 +84,10 @@ test('照片按当前注册号过滤：同 hex 的异注册号图宁可隐藏', 
     source: 'Airport-Data',
     registration: 'B-1289',
   };
-  assert.deepEqual(
-    filterPhotoEntriesByRegistration([airportData], 'B-1289'),
-    [airportData],
-  );
-  assert.deepEqual(
-    filterPhotoEntriesByRegistration([airportData], 'B-12'),
-    [],
-  );
+  assert.deepEqual(filterPhotoEntriesByRegistration([airportData], 'B-1289'), [
+    airportData,
+  ]);
+  assert.deepEqual(filterPhotoEntriesByRegistration([airportData], 'B-12'), []);
 });
 
 test('照片 API URL：hex 小写化 + 端点正确，无本地路径', () => {
@@ -385,10 +379,7 @@ test('photoMetaProxy：Planespotters 无图时用 Airport-Data 兜底并核验�
     payload.photos[0].link,
     'https://airport-data.com/aircraft/photo/001956859',
   );
-  assert.equal(
-    calls[1],
-    'https://airport-data.com/api/ac_info.json?m=750480',
-  );
+  assert.equal(calls[1], 'https://airport-data.com/api/ac_info.json?m=750480');
   assert.equal(
     calls[2],
     'https://airport-data.com/api/ac_thumb.json?m=750480&r=B-1289&n=3',
@@ -487,9 +478,7 @@ test('Airport-Data 图片代理：只转发 image/*，带 Referer，不落盘', 
   });
   const res = fakeRes();
   await serve(
-    loopbackReq(
-      '/?url=https%3A%2F%2Fairport-data.com%2Fimages%2Fx.jpg',
-    ),
+    loopbackReq('/?url=https%3A%2F%2Fairport-data.com%2Fimages%2Fx.jpg'),
     res,
   );
   assert.equal(res.status, 200);
@@ -497,10 +486,7 @@ test('Airport-Data 图片代理：只转发 image/*，带 Referer，不落盘', 
   assert.equal(res.headers['cache-control'], 'private, max-age=600');
   assert.deepEqual([...res.body], [1, 2, 3]);
   assert.equal(seen.length, 1);
-  assert.equal(
-    seen[0].url,
-    'https://airport-data.com/images/x.jpg',
-  );
+  assert.equal(seen[0].url, 'https://airport-data.com/images/x.jpg');
   assert.equal(seen[0].opts.headers.referer, 'https://airport-data.com/');
 
   const head = fakeRes();
@@ -523,7 +509,10 @@ test('Airport-Data 图片代理：拒绝非白名单、非图片、跨域重定�
       return {
         ok: false,
         status: 302,
-        headers: { get: (name) => (name === 'location' ? 'https://evil.example/x.jpg' : null) },
+        headers: {
+          get: (name) =>
+            name === 'location' ? 'https://evil.example/x.jpg' : null,
+        },
         body: null,
       };
     }
@@ -554,6 +543,35 @@ test('Airport-Data 图片代理：拒绝非白名单、非图片、跨域重定�
   );
   assert.equal(redirect.status, 404);
   assert.equal(calls, 2);
+});
+
+test('Airport-Data 图片代理：同 URL 并发只下载一次', async () => {
+  let fetchCalls = 0;
+  const serve = await installAirportPhoto(async () => {
+    fetchCalls += 1;
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    return {
+      ok: true,
+      status: 200,
+      headers: {
+        get: (name) => (name === 'content-type' ? 'image/jpeg' : null),
+      },
+      arrayBuffer: async () => new Uint8Array([1, 2, 3]),
+    };
+  });
+  const url = '/?url=https%3A%2F%2Fairport-data.com%2Fimages%2Fshared.jpg';
+  const results = await Promise.all(
+    Array.from({ length: 5 }, () => {
+      const res = fakeRes();
+      return serve(loopbackReq(url), res).then(() => res);
+    }),
+  );
+  assert.equal(fetchCalls, 1, 'same URL must share one upstream download');
+  for (const res of results) {
+    assert.equal(res.status, 200);
+    assert.equal(res.headers['content-type'], 'image/jpeg');
+    assert.deepEqual([...res.body], [1, 2, 3]);
+  }
 });
 
 test('照片候选接受 Airport-Data 同源代理地址', () => {

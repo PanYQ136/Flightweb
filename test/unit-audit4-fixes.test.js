@@ -5,8 +5,8 @@ import { trackBackfillProxies } from '../server/providers/aircraft/tracks.js';
 import { adsbFiProxy } from '../server/providers/aircraft/adsbfi.js';
 import { trackHistoryProxy } from '../server/providers/aircraft/history.js';
 import { openSkyHistoryProxies } from '../server/providers/aircraft/flightHistory.js';
-import { metarProxy } from '../server/providers/weather/metar.js';
-import { tafProxy } from '../server/providers/weather/taf.js';
+import { metarProxy, createMetar } from '../server/providers/weather/metar.js';
+import { tafProxy, createTaf } from '../server/providers/weather/taf.js';
 import { openMeteoProxy } from '../server/providers/weather/openMeteo.js';
 import { currentWeatherProxy } from '../server/providers/weather/currentWeather.js';
 import { terrainHeightsProxy } from '../server/providers/terrain.js';
@@ -444,7 +444,7 @@ test('4. tracks.js combineSignals fallback cleans up sibling listener without Ab
   }
 });
 
-test('6. flightHistory combineSignals fallback still serves without AbortSignal.any', async () => {
+test('6. flightHistory still serves when AbortSignal.any is unavailable', async () => {
   resetSourceHealth();
   const origAny = AbortSignal.any;
   AbortSignal.any = undefined;
@@ -469,4 +469,198 @@ test('6. flightHistory combineSignals fallback still serves without AbortSignal.
   } finally {
     AbortSignal.any = origAny;
   }
+});
+
+test('7. flightHistory coalesces identical in-flight requests', async () => {
+  resetSourceHealth();
+  let fetchCalls = 0;
+  let resolveFetch;
+  const server = makeFakeServer();
+  openSkyHistoryProxies({
+    tokenProvider: async () => 'tok',
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      await new Promise((resolve) => {
+        resolveFetch = resolve;
+      });
+      return new globalThis.Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
+  }).configureServer(server);
+  const handler = server.get('/api/flights/history');
+  const req = (url) => ({
+    method: 'GET',
+    url,
+    headers: { host: 'localhost:4325' },
+  });
+  const resA = makeMockRes();
+  const resB = makeMockRes();
+  const pA = handler(req('/?icao24=abc123&days=1'), resA);
+  const pB = handler(req('/?icao24=abc123&days=1'), resB);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  assert.equal(
+    fetchCalls,
+    1,
+    'same uncached query must share one upstream fetch',
+  );
+  resolveFetch();
+  await Promise.all([pA, pB]);
+  assert.equal(resA.statusCode, 200);
+  assert.equal(resB.statusCode, 200);
+  assert.ok(resA.body.includes('"icao24":"abc123"'));
+  assert.ok(resB.body.includes('"icao24":"abc123"'));
+  assert.equal(resA.headers['x-history-cache'], 'MISS');
+  assert.equal(resB.headers['x-history-cache'], 'COALESCED');
+});
+
+test('7b. flightHistory keeps shared fetch alive while any waiter remains', async () => {
+  resetSourceHealth();
+  let seenSignal = null;
+  let resolveFetch;
+  const server = makeFakeServer();
+  openSkyHistoryProxies({
+    tokenProvider: async () => 'tok',
+    fetchImpl: (_url, { signal }) => {
+      seenSignal = signal;
+      return new Promise((resolve) => {
+        resolveFetch = () =>
+          resolve(
+            new globalThis.Response(JSON.stringify([]), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          );
+      });
+    },
+  }).configureServer(server);
+  const handler = server.get('/api/flights/history');
+  const req = {
+    method: 'GET',
+    url: '/?icao24=abc123&days=1',
+    headers: { host: 'localhost:4325' },
+  };
+  const resA = makeMockRes();
+  const resB = makeMockRes();
+  const pA = handler(req, resA);
+  const pB = handler(req, resB);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  resA.emit('close');
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(
+    seenSignal?.aborted,
+    false,
+    'one waiter leaving must not cancel the other',
+  );
+  resolveFetch();
+  await Promise.all([pA, pB]);
+  assert.equal(resA.writableEnded, false);
+  assert.equal(resB.statusCode, 200);
+  assert.ok(resB.body.includes('"icao24":"abc123"'));
+});
+
+test('8. flightHistory 502 does not echo upstream or internal detail', async () => {
+  resetSourceHealth();
+  const server = makeFakeServer();
+  openSkyHistoryProxies({
+    tokenProvider: async () => 'tok',
+    fetchImpl: async () => {
+      throw new Error('internal-secret-token');
+    },
+  }).configureServer(server);
+  const res = makeMockRes();
+  await server.get('/api/flights/history')(
+    {
+      method: 'GET',
+      url: '/?icao24=abc123&days=1',
+      headers: { host: 'localhost:4325' },
+    },
+    res,
+  );
+  assert.equal(res.statusCode, 502);
+  assert.equal(res.body.includes('internal-secret-token'), false);
+  assert.equal(JSON.parse(res.body).detail, undefined);
+});
+
+function weatherMetarSample(id) {
+  return {
+    icaoId: id,
+    rawOb: `METAR ${id} 131200Z 18008KT 6000 FEW030 12/M03 Q1013`,
+    fltCat: 'VFR',
+    temp: 12,
+    dewp: -3,
+    wdir: 180,
+    wspd: 8,
+    visib: '4',
+    clouds: [{ cover: 'FEW', base: 3000 }],
+    reportTime: '2026-12-13T12:00:00Z',
+  };
+}
+
+function weatherTafSample(id) {
+  return {
+    icaoId: id,
+    rawTAF: `TAF ${id} 131100Z 1312/1418 18008KT 6000 FEW030`,
+    issueTime: '2026-12-13T11:00:00Z',
+    validTimeFrom: 1765630800,
+    validTimeTo: 1765736400,
+    fcsts: [],
+  };
+}
+
+async function exerciseWeatherLru(provider, sample, prefix, count, retained) {
+  let calls = 0;
+  const wrapped = provider({
+    fetchImpl: async (url) => {
+      calls += 1;
+      const id = new URL(url).searchParams.get('ids');
+      return { ok: true, json: async () => [sample(id)] };
+    },
+  });
+  for (let i = 0; i < count; i += 1) {
+    const id = `${prefix}${i.toString(16).padStart(3, '0')}`.toUpperCase();
+    await wrapped.get(id);
+  }
+  assert.equal(calls, count);
+  const before = calls;
+  await wrapped.get(retained);
+  assert.equal(calls, before, '旧实现 cache.clear() 会误删仍在窗口内的热缓存');
+}
+
+test('9. METAR/TAF 超容时按最旧淘汰且并发未命中单飞', async () => {
+  await exerciseWeatherLru(createMetar, weatherMetarSample, 'W', 513, 'W001');
+  await exerciseWeatherLru(createTaf, weatherTafSample, 'T', 257, 'T001');
+
+  let fetchCalls = 0;
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  const metar = createMetar({
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      await pending;
+      return { ok: true, json: async () => [weatherMetarSample('ZBAA')] };
+    },
+  });
+  const requests = Array.from({ length: 5 }, () => metar.get('ZBAA'));
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  assert.equal(fetchCalls, 1, 'same ICAO must share one upstream fetch');
+  release();
+  const results = await Promise.all(requests);
+  assert.equal(results.length, 5);
+  assert.ok(results.every((row) => row.metar?.icao === 'ZBAA'));
+
+  let tafCalls = 0;
+  const taf = createTaf({
+    fetchImpl: async () => {
+      tafCalls += 1;
+      return { ok: true, json: async () => [weatherTafSample('ZBAA')] };
+    },
+  });
+  const [first, second] = await Promise.all([taf.get('ZBAA'), taf.get('ZBAA')]);
+  assert.equal(tafCalls, 1);
+  assert.equal(first.taf.icao, 'ZBAA');
+  assert.equal(second.taf.icao, 'ZBAA');
 });
