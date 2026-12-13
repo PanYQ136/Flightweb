@@ -101,8 +101,10 @@ export async function historyStatus(options = {}) {
   }
 }
 
-/** Local SQLite query point cap; mirrors the historical route's 5000 points. */
-export const LOCAL_TRACK_MAX_POINTS = 5000;
+/** Local SQLite query point cap. A long flight sampled every 5 s can exceed
+ *  5,000 fixes, and taking the latest N rows would silently drop its origin;
+ *  the client preserves both endpoints when it caps the render geometry. */
+export const LOCAL_TRACK_MAX_POINTS = 12000;
 
 /**
  * Query one aircraft's locally archived track without going through HTTP.
