@@ -323,4 +323,6 @@ export const SOURCE_CHAINS = Object.freeze({
   aircraft: ['adsbdb', 'hexdb', 'adsbfi'],
   'flight-history': ['opensky'],
   'airport-history': ['opensky'],
+  'airport-ground': ['xplane-gateway'],
+  'airport-notam': ['faa-nms'],
 });

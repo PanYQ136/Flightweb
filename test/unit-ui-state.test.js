@@ -16,7 +16,11 @@ import { buildSettingsPanelHtml } from '../src/ui/dockExtras/panel.js';
 import {
   buildAirportBodyHtml,
   buildAirportView,
+  buildNotamSectionHtml,
+  formatNotamTime,
+  notamViewFromPayload,
 } from '../src/ui/airportDetail.js';
+import { createFlightDetailCardLightbox } from '../src/ui/flightDetailCardLightbox.js';
 import { createToolbarButton } from '../src/ui/button.js';
 import {
   createMapControlsToast,
@@ -33,6 +37,11 @@ import {
   isExplicitLayerStateOrigin,
 } from '../src/state/layerState.js';
 import { scenarioAttitude } from '../src/sources/demo/scenarioAttitude.js';
+import {
+  CAMERA_ALTITUDE_ID,
+  formatCameraAltitude,
+} from '../src/ui/cameraAltitude.js';
+import { setLocale } from '../src/i18n/index.js';
 
 /* ── 轻量 fake DOM（仅覆盖 toast/button 用到的表面）────────────── */
 function fakeClassList(log = []) {
@@ -79,6 +88,9 @@ function fakeElement(tagName, log = []) {
     },
     getAttribute(k) {
       return this.attrs[k] ?? null;
+    },
+    removeAttribute(k) {
+      delete this.attrs[k];
     },
     addEventListener(type, fn) {
       (this.listeners[type] ??= []).push(fn);
@@ -145,6 +157,184 @@ test('E-5 机场面板 body：跑道/METAR/呼号等外部数据全部转义，�
   assert.ok(html.includes('12 km'));
   assert.ok(html.includes('9000 m'));
   assert.ok(html.includes('ad-credit'));
+});
+
+test('E-5 机场照片相册：多图生成滑动轨道、计数与转义署名', () => {
+  const v = buildAirportView('ZBAA', {
+    photos: [
+      {
+        src: '/api/airport-image?url=a.jpg',
+        credit: { author: '<b>A</b>', license: 'CC BY 4.0' },
+      },
+      {
+        src: '/api/airport-image?url=b.jpg',
+        credit: { author: '<i>B</i>', license: 'CC BY-SA 4.0' },
+      },
+    ],
+  });
+  assert.equal(v.photo.src, '/api/airport-image?url=a.jpg');
+  assert.equal(v.photos.length, 2);
+  const html = buildAirportBodyHtml(v, (k) => k);
+  assert.ok(html.includes('ad-photo has-gallery'));
+  assert.ok(html.includes('ad-photo-track'));
+  assert.ok(html.includes('ad-photo-prev'));
+  assert.ok(html.includes('ad-photo-next'));
+  assert.ok(html.includes('1 / 2'));
+  assert.ok(!html.includes('<b>A</b>'), 'credit must be escaped');
+  assert.ok(html.includes('&lt;b&gt;A&lt;/b&gt;'));
+});
+
+test('机场地面：X-Plane 跑道/机坪摘要进入机场卡，来源与数值转义', () => {
+  const v = buildAirportView('ZBAA', {
+    info: { nameEn: 'Beijing Capital', lat: 40.079, lon: 116.603 },
+    ground: {
+      ok: true,
+      source: 'xplane-gateway',
+      runways: [{ ident: '01/19' }, { ident: '<b>18L</b>/36R' }],
+      counts: {
+        runways: 3,
+        pavements: 98,
+        pavementsTotal: 100,
+      },
+      truncated: false,
+    },
+  });
+  assert.equal(v.ground.source, 'xplane-gateway');
+  assert.equal(v.ground.runwayIdents.length, 2);
+  assert.equal(v.ground.pavementCount, 98);
+  const html = buildAirportBodyHtml(v, (k) => k);
+  assert.ok(html.includes('Airport ground (X-Plane Gateway)'));
+  assert.ok(html.includes('01/19'));
+  assert.ok(html.includes('98 pavements'));
+  assert.ok(html.includes('&lt;b&gt;18L&lt;/b&gt;/36R'));
+  assert.ok(!html.includes('<b>18L</b>/36R'));
+  assert.ok(html.includes('Ground: X-Plane Scenery Gateway (GPL)'));
+});
+
+test('机场 NOTAM：字段转义、时间/永久标注、来源与免责声明', () => {
+  assert.equal(
+    formatNotamTime('PERM', (k) => k),
+    'Permanent',
+  );
+  assert.equal(
+    formatNotamTime('2026-12-12T17:00:00.000Z', (k) => k),
+    '26-12-12 17:00Z',
+  );
+  const view = notamViewFromPayload({
+    ok: true,
+    source: 'faa-nms',
+    scope: 'FAA NMS NOTAM repository',
+    count: 1,
+    truncated: false,
+    fetchedAt: '2026-12-13T04:30:00.000Z',
+    notams: [
+      {
+        id: 'NMS_ID_TEST',
+        number: 'F5142/26',
+        classification: '<b>INTL</b>',
+        effectiveStart: '2026-12-12T17:00:00.000Z',
+        effectiveEnd: 'PERM',
+        text: '<script>alert(1)</script> TWY H4 CLSD',
+        icaoLocation: 'ZSSS',
+        affectedFir: 'ZSHA',
+        selectionCode: 'QXXXX',
+      },
+    ],
+  });
+  assert.equal(view.notamStatus, 'ok');
+  assert.equal(view.notamCount, 1);
+  const v = buildAirportView('ZSSS', view);
+  const html = buildAirportBodyHtml(v, (k) => k);
+  assert.ok(html.includes('data-notam-section'));
+  assert.ok(html.includes('NOTAMs'));
+  assert.ok(html.includes('FAA NMS NOTAM repository'));
+  assert.ok(html.includes('F5142/26'));
+  assert.ok(html.includes('26-12-12 17:00Z'));
+  assert.ok(html.includes('Permanent'));
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt; TWY H4 CLSD'));
+  assert.ok(!html.includes('<script>alert(1)</script>'));
+  assert.ok(html.includes('&lt;b&gt;INTL&lt;/b&gt;'));
+  assert.ok(html.includes('NMS return only'));
+  assert.ok(html.includes('ZSHA · QXXXX'));
+  const error = notamViewFromPayload({
+    ok: false,
+    error: 'credentials-missing',
+  });
+  assert.equal(error.notamStatus, 'unconfigured');
+  assert.equal(error.notams, null);
+  const section = buildNotamSectionHtml(
+    buildAirportView('ZSSS', error),
+    (k) => k,
+  );
+  assert.ok(section.includes('NOTAM source unavailable'));
+  assert.ok(!section.includes('NaN'));
+});
+
+test('飞机详情卡相册：多图显示计数与工具条，箭头/键盘循环切换单图隐藏控件', () => {
+  const photo = fakeElement('img');
+  const photoLarge = fakeElement('img');
+  const photoCredit = fakeElement('a');
+  const photoOpen = fakeElement('button');
+  const photoCountMini = fakeElement('span');
+  const photoTools = fakeElement('div');
+  const photoCountHero = fakeElement('span');
+  const photoPrev = fakeElement('button');
+  const photoNext = fakeElement('button');
+  const sub = {
+    '.fd-lightbox-img': fakeElement('img'),
+    '.fd-lightbox-credit': fakeElement('a'),
+    '.fd-lightbox-count': fakeElement('span'),
+    '.fd-lightbox-close': fakeElement('button'),
+    '.fd-lightbox-prev': fakeElement('button'),
+    '.fd-lightbox-next': fakeElement('button'),
+  };
+  const lightbox = Object.assign(fakeElement('div'), {
+    hidden: true,
+    querySelector: (selector) => sub[selector] || null,
+  });
+  const doc = Object.assign(fakeElement('document'), {
+    activeElement: null,
+  });
+  const ctrl = createFlightDetailCardLightbox({
+    doc,
+    lightbox,
+    photo,
+    photoLarge,
+    photoCredit,
+    photoOpen,
+    photoCountMini,
+    photoTools,
+    photoCountHero,
+    photoPrev,
+    photoNext,
+    t: (k) => k,
+  });
+  ctrl.setEntries([
+    { src: 'a.jpg', photographer: 'A', link: null, source: 'Planespotters' },
+    { src: 'b.jpg', photographer: 'B', link: null, source: 'Planespotters' },
+    { src: 'c.jpg', photographer: 'C', link: null, source: 'Planespotters' },
+  ]);
+  assert.equal(photoCountMini.textContent, '1 / 3');
+  assert.equal(photoCountHero.textContent, '1 / 3');
+  assert.equal(photoCountMini.hidden, false);
+  assert.equal(photoTools.hidden, false);
+  assert.equal(photoPrev.disabled, false);
+  assert.equal(photoNext.disabled, false);
+  photoNext.listeners.click[0]();
+  assert.equal(photoLarge.src, 'b.jpg');
+  assert.equal(photoCountMini.textContent, '2 / 3');
+  photoLarge.listeners.keydown[0]({ key: 'ArrowRight', preventDefault() {} });
+  assert.equal(photoLarge.src, 'c.jpg');
+  assert.equal(photoCountMini.textContent, '3 / 3');
+  photoLarge.listeners.keydown[0]({ key: 'ArrowRight', preventDefault() {} });
+  assert.equal(photoLarge.src, 'a.jpg', 'arrow wraps around');
+
+  ctrl.setEntries([{ src: 'only.jpg', photographer: 'Only' }]);
+  assert.equal(photoCountMini.hidden, true);
+  assert.equal(photoTools.hidden, true);
+  assert.equal(photoPrev.disabled, true);
+  assert.equal(photoNext.disabled, true);
+  assert.equal(photoCountHero.textContent, '');
 });
 
 /* ── E-7：解码行为不变 ─────────────────────────────────────────── */
@@ -358,6 +548,26 @@ test('D-14 createFlightsApp：switchTo/switchFeed 共用骨架，guard/回滚/�
     globalThis.window = prevWindow;
     globalThis.location = prevLocation;
   }
+});
+
+test('camera altitude: 读数按米/公里分档且短到能放进 50px 小卡', () => {
+  setLocale('en');
+  assert.equal(CAMERA_ALTITUDE_ID, 'camera-altitude');
+  assert.deepEqual(formatCameraAltitude(0), { value: '0', unit: 'm' });
+  assert.deepEqual(formatCameraAltitude(850), { value: '850', unit: 'm' });
+  assert.deepEqual(formatCameraAltitude(9030.476869808575), {
+    value: '9.03',
+    unit: 'km',
+  });
+  assert.deepEqual(formatCameraAltitude(35000), {
+    value: '35.0',
+    unit: 'km',
+  });
+  assert.deepEqual(formatCameraAltitude(Number.NaN), {
+    value: '—',
+    unit: '',
+  });
+  assert.deepEqual(formatCameraAltitude(-1), { value: '—', unit: '' });
 });
 
 test('scenario attitude: waypoint corner produces bank, not pitch-only', () => {

@@ -9,6 +9,11 @@ export function createFlightDetailCardLightbox({
   photoLarge,
   photoCredit,
   photoOpen,
+  photoCountMini,
+  photoTools,
+  photoCountHero,
+  photoPrev,
+  photoNext,
   t,
 }) {
   /** @type {Array<{src:string, photographer:string|null, link:string|null, source:string, registration:string|null}>} */
@@ -40,6 +45,31 @@ export function createFlightDetailCardLightbox({
     }
   };
 
+  const updateChrome = () => {
+    const total = list.length;
+    const active = current?.src ? index + 1 : 0;
+    const label = total > 1 && active ? `${active} / ${total}` : '';
+    if (photoCountMini) {
+      photoCountMini.textContent = label;
+      photoCountMini.hidden = total < 2;
+    }
+    if (photoTools) photoTools.hidden = total < 2;
+    if (photoCountHero) photoCountHero.textContent = label;
+    if (photoPrev) photoPrev.disabled = total < 2;
+    if (photoNext) photoNext.disabled = total < 2;
+    const aria =
+      total > 1 && active
+        ? `${t('Aircraft photo')} ${active} / ${total}`
+        : null;
+    if (aria) {
+      photoOpen?.setAttribute('aria-label', aria);
+      photoLarge.setAttribute('aria-label', aria);
+    } else {
+      photoOpen?.setAttribute('aria-label', 'Open photo');
+      photoLarge.removeAttribute('aria-label');
+    }
+  };
+
   const showAt = (nextIndex) => {
     const entry = list[nextIndex];
     if (entry?.src) {
@@ -58,6 +88,7 @@ export function createFlightDetailCardLightbox({
       photoLarge.classList.add('is-placeholder');
       setCredit(null);
     }
+    updateChrome();
   };
 
   const parts = {
@@ -71,6 +102,7 @@ export function createFlightDetailCardLightbox({
   };
 
   const paint = () => {
+    updateChrome();
     if (lightbox.hidden) return;
     const entry = list[index] || current;
     if (!entry?.src) {
@@ -137,19 +169,77 @@ export function createFlightDetailCardLightbox({
     }
   };
 
+  let swipe = null;
+  let suppressClick = false;
+  const bindSwipe = (element) => {
+    if (!element) return;
+    element.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      swipe = { x: event.clientX, y: event.clientY };
+      try {
+        element.setPointerCapture(event.pointerId);
+      } catch {
+        /* pointer capture is optional */
+      }
+    });
+    element.addEventListener('pointermove', (event) => {
+      if (!swipe) return;
+      if (
+        Math.abs(event.clientX - swipe.x) > Math.abs(event.clientY - swipe.y)
+      ) {
+        event.preventDefault();
+      }
+    });
+    element.addEventListener('pointerup', (event) => {
+      if (!swipe) return;
+      const dx = event.clientX - swipe.x;
+      const dy = event.clientY - swipe.y;
+      swipe = null;
+      if (Math.abs(dx) < 30 || Math.abs(dx) <= Math.abs(dy) * 1.2) return;
+      suppressClick = true;
+      step(dx < 0 ? 1 : -1);
+      setTimeout(() => {
+        suppressClick = false;
+      }, 0);
+    });
+    element.addEventListener('pointercancel', () => {
+      swipe = null;
+    });
+  };
+  bindSwipe(photoOpen);
+  bindSwipe(photoLarge);
+
+  const openFromClick = (event) => {
+    if (suppressClick) {
+      event.preventDefault();
+      event.stopPropagation();
+      suppressClick = false;
+      return;
+    }
+    open();
+  };
+
   parts.close.addEventListener('click', close);
   parts.prev.addEventListener('click', () => step(-1));
   parts.next.addEventListener('click', () => step(1));
+  photoPrev?.addEventListener('click', () => step(-1));
+  photoNext?.addEventListener('click', () => step(1));
   lightbox.addEventListener('click', (event) => {
     if (event.target === lightbox) close();
   });
   doc.addEventListener('keydown', onKey);
-  photoOpen?.addEventListener('click', open);
-  photoLarge.addEventListener('click', open);
+  photoOpen?.addEventListener('click', openFromClick);
+  photoLarge.addEventListener('click', openFromClick);
   photoLarge.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       open();
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      step(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      step(1);
     }
   });
   photo.addEventListener('error', advance);
@@ -195,6 +285,7 @@ export function createFlightDetailCardLightbox({
       photoCredit.hidden = true;
       photoCredit.removeAttribute('href');
       photoCredit.textContent = '';
+      updateChrome();
     },
     setEntries(entries) {
       list = Array.isArray(entries) ? entries : [];

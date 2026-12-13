@@ -2,14 +2,15 @@
  * “实时航班”状态卡折叠控制器。
  *
  * 单一状态源是 `#flight-status[data-collapsed]`，动画全部交给 CSS
- * （350ms + --ease-overshoot），本模块只切属性、不管高度测量。
+ * （面板时长 + --ease-out-strong，scale 弹簧由 panelJelly.js 负责），
+ * 本模块只切属性、不管高度测量。
  *
  * 触发面只有它自己：折叠态整块迷你面板都是热区（标题 button 铺满）。
  * 底部坞与详情卡各管各的二级面板，不再借它们展开本卡。
  *
  * 交互约定：
- *   - 默认展开并钉住（pinned），保留原有信息可见性。
- *   - 折叠态点击 → 展开并钉住；悬停 → 展开但不钉住，移开 260ms 后收起。
+ *   - 默认收起为迷你卡（120×44）；点击标题展开并钉住。
+ *   - 指针移入迷你卡 → 临时展开但不钉住，移开 260ms 后收起。
  *   - 悬停刚展开还没钉住时，第一次点击只钉住（避免“移过去展开、点一下又收起”）；
  *     已钉住再点才收起。
  *
@@ -34,8 +35,8 @@ export function createStatusFold({ doc = globalThis.document } = {}) {
   }
 
   let expanded = panel.dataset.collapsed !== 'true';
-  // 默认展开是“钉住”态：鼠标只是掠过 HUD 时不该把原有信息收起来。
-  let pinned = expanded;
+  // 默认迷你，只有点击才钉住；悬停只是临时预览。
+  let pinned = false;
   let closeTimer = 0;
 
   function apply(next) {
@@ -107,7 +108,7 @@ export function createStatusFold({ doc = globalThis.document } = {}) {
   panel.addEventListener('pointerenter', onPointerEnter);
   panel.addEventListener('pointerleave', onPointerLeave);
 
-  // 同步初始态（HTML 默认 data-collapsed="false"）。
+  // 同步初始态（HTML 默认 data-collapsed="true"）。
   toggle.setAttribute('aria-expanded', String(expanded));
   if (fold) fold.inert = !expanded;
 

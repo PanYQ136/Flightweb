@@ -8,7 +8,9 @@ import {
   t,
 } from './i18n/index.js';
 import { applyDocumentLanguage, resolveLocale } from './i18n/locale.js';
+import { installButtonJelly } from './ui/buttonJelly.js';
 import { createLocaleSelector } from './ui/localeSelect.js';
+import { installPanelJelly } from './ui/panelJelly.js';
 
 function showStartupFailure(error) {
   console.error('[Flights] startup failed', error);
@@ -44,6 +46,8 @@ async function boot() {
   }
   setLocale(effectiveLocale);
   applyDocumentTranslations(document);
+  // 所有按钮（含后续动态生成的机场/图层按钮）共用一次委托式果冻反馈。
+  const disposeButtonJelly = installButtonJelly(document);
   // P2-14：?lang= 显式选择要持久化，下次无参启动沿用同一语言。
   if (new URLSearchParams(globalThis.location?.search || '').get('lang'))
     persistLocale(effectiveLocale);
@@ -142,6 +146,9 @@ async function boot() {
       historyTrack.seedRows(id, rows, hours);
   }
 
+  // 展开型面板（迷你卡、二级浮层、details）共用按尺寸动态时长的果冻。
+  const disposePanelJelly = installPanelJelly(document);
+
   /*
    * Minimal entry points for two capabilities whose logic migrated but whose
    * GEV host controls did not (E10 / E11):
@@ -226,10 +233,19 @@ async function boot() {
 
   // R14：Variflight 对标功能套件（右侧工具 / 天气六层 / 机场详情 / 底部扩展），
   // 全部 additive、独立容器、默认关闭、boot 零请求；不碰 3 键/3 按钮门禁断言。
+  let airportLayer = null;
   const { createMapTools } = await import('./ui/mapTools.js');
   const mapTools = createMapTools({
     viewer,
     host: document.querySelector('#cesiumContainer'),
+    t,
+    onAirportToggle: () => airportLayer?.toggle() === true,
+  });
+  // 右下角镜头高度读数：独立小卡，放在详情卡右侧留白，默认常显。
+  const { createCameraAltitude } = await import('./ui/cameraAltitude.js');
+  const cameraAltitude = createCameraAltitude({
+    viewer,
+    host: document.body,
     t,
   });
   const { createWeatherSuite } = await import('./ui/weatherSuite.js');
@@ -250,6 +266,14 @@ async function boot() {
     t,
     onAirport: (airport) => airportScene.show(airport),
     onSceneClear: () => airportScene.clear(),
+  });
+  const { createAirportLayer } = await import('./ui/airportLayer.js');
+  airportLayer = createAirportLayer({
+    host: document.querySelector('#cesiumContainer'),
+    viewer,
+    t,
+    onSelect: (airport) => airportDetail.load(airport?.icao),
+    onStateChange: (active) => mapTools.setAirportActive(active),
   });
   const { createDockExtras } = await import('./ui/dockExtras.js');
   const dockExtras = createDockExtras({
@@ -297,6 +321,7 @@ async function boot() {
   // 验收/外部调用 seam：只读，不新增网络/定时器。
   globalThis.__variflight = {
     airport: (code) => airportDetail.load(code),
+    airports: airportLayer,
     replay: (target, hours) => commandDock.openReplay(target, hours),
     airportScene,
     layers: weatherSuite,
@@ -455,10 +480,12 @@ async function boot() {
     statusFold.dispose();
     commandDock.dispose();
     mapTools.dispose();
+    cameraAltitude.dispose();
     weatherSuite.dispose();
     weatherRadar.dispose();
     airportDetail.dispose();
     airportScene.dispose();
+    airportLayer?.dispose();
     dockExtras.dispose();
     demoScenarioPanel?.dispose();
     viewer.__terrain?.dispose?.();
@@ -468,6 +495,8 @@ async function boot() {
     app.destroy();
     destroyTrackedReadout();
     destroyWorldOverlay();
+    disposeButtonJelly();
+    disposePanelJelly();
     window.removeEventListener('keydown', onEntryKey);
   });
 
@@ -487,6 +516,7 @@ async function boot() {
       mapTools.refresh();
       weatherSuite.refresh();
       airportDetail.refresh();
+      airportLayer?.refresh();
       dockExtras.refresh();
       paintGpuBadge();
     },

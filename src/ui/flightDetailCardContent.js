@@ -7,7 +7,7 @@
 export const DETAIL_CARD_HTML = `
     <header class="fd-head">
       <div class="fd-drag-handle" aria-hidden="true"></div>
-      <button type="button" class="fd-photo-wrap fd-photo-open" aria-label="Open photo"><img class="fd-photo" alt="" /></button>
+      <button type="button" class="fd-photo-wrap fd-photo-open" aria-label="Open photo"><img class="fd-photo" alt="" /><span class="fd-photo-count fd-photo-count-mini" hidden></span></button>
       <div class="fd-titles">
         <strong class="fd-callsign"></strong>
         <span class="fd-airline"><img class="fd-logo" alt="" decoding="async" /><span class="fd-logo-badge" hidden></span><span class="fd-airline-name"></span></span>
@@ -73,6 +73,11 @@ export const DETAIL_CARD_HTML = `
         <summary class="fd-block-title" data-l="identity"></summary>
         <div class="fd-hero">
           <img class="fd-photo-large" alt="" role="button" tabindex="0" />
+          <div class="fd-photo-tools" hidden>
+            <button type="button" class="fd-photo-step fd-photo-prev" aria-label="Previous photo">‹</button>
+            <span class="fd-photo-count fd-photo-count-hero" aria-live="polite"></span>
+            <button type="button" class="fd-photo-step fd-photo-next" aria-label="Next photo">›</button>
+          </div>
           <a class="fd-photo-credit" target="_blank" rel="noopener" hidden></a>
         </div>
         <div class="fd-raw" hidden>

@@ -74,6 +74,11 @@ export function createFlightDetailCard({
   const photo = $('.fd-photo');
   const photoLarge = $('.fd-photo-large');
   const photoCredit = $('.fd-photo-credit');
+  const photoCountMini = $('.fd-photo-count-mini');
+  const photoTools = $('.fd-photo-tools');
+  const photoCountHero = $('.fd-photo-count-hero');
+  const photoPrev = $('.fd-photo-prev');
+  const photoNext = $('.fd-photo-next');
   const logo = $('.fd-logo');
   const logoBadge = $('.fd-logo-badge');
   let expanded = false;
@@ -568,6 +573,11 @@ export function createFlightDetailCard({
     photo,
     photoLarge,
     photoCredit,
+    photoCountMini,
+    photoTools,
+    photoCountHero,
+    photoPrev,
+    photoNext,
     photoOpen: $('.fd-photo-open'),
     t,
   });
@@ -894,15 +904,17 @@ export function createFlightDetailCard({
     storageKey: 'gev:flight-detail-sheet-bottom',
   });
 
-  /* ── 卡片自身折叠：头部小条 ↔ 完整详情（350ms 果冻曲线由 CSS 负责）──
+  /* ── 卡片自身折叠：头部小条 ↔ 完整详情（几何时长与 scale 弹簧由
+     --gev-panel-duration 和 panelJelly.js 统一）──
      移动端头部已被 pointerdown 拖拽占用且 preventDefault 会吞掉兼容 click，
      所以用 pointerdown/up 自己判“点按 ≈ 位移 < 6px”，鼠标与触屏同一套；
      拖动挪卡片不算点击。按钮/链接（照片、展开、关闭）保持各自动作。 */
-  let folded = false;
-  let foldPinned = true; // 默认完整展开并钉住
+  let folded = true;
+  let foldPinned = false; // 默认迷你条；点击标题后钉住
   let foldPeek = false; // 悬停临时展开，未钉住
   let foldTimer = 0;
   let foldTap = null;
+  root.classList.add('is-folded');
 
   const OVERLAY_OPEN_EVENT = 'flight-dock-overlay-open';
   const DETAIL_OVERLAY_ID = 'detail';
@@ -947,8 +959,8 @@ export function createFlightDetailCard({
   const resetFold = () => {
     clearFoldTimer();
     foldPeek = false;
-    foldPinned = true;
-    setFolded(false);
+    foldPinned = false;
+    setFolded(true);
   };
 
   const onFoldPointerDown = (event) => {

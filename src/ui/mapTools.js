@@ -55,7 +55,13 @@ export function measureCirclePoints(
   return out;
 }
 
-export function createMapTools({ viewer, host, t, doc = globalThis.document }) {
+export function createMapTools({
+  viewer,
+  host,
+  t,
+  doc = globalThis.document,
+  onAirportToggle = null,
+}) {
   if (!viewer || !host?.appendChild) return { element: null, dispose() {} };
   const root = doc.createElement('div');
   root.id = 'map-tools';
@@ -73,8 +79,17 @@ export function createMapTools({ viewer, host, t, doc = globalThis.document }) {
   const zoomIn = mk('mt-zoom-in', t('Zoom in'), '+');
   const zoomOut = mk('mt-zoom-out', t('Zoom out'), '−');
   const measure = mk('mt-measure', t('Measure 50 km'), '◎');
+  const airports = onAirportToggle
+    ? mk('mt-airports', t('Airport layer'), '✈')
+    : null;
   const fullscreen = mk('mt-fullscreen', t('Fullscreen'), '⛶');
-  root.append(zoomIn, zoomOut, measure, fullscreen);
+  root.append(
+    zoomIn,
+    zoomOut,
+    measure,
+    ...(airports ? [airports] : []),
+    fullscreen,
+  );
   host.appendChild(root);
 
   const notify = (msg) => notifyMapControlsToast(msg, doc);
@@ -148,18 +163,34 @@ export function createMapTools({ viewer, host, t, doc = globalThis.document }) {
     }
   };
 
+  const setAirportActive = (active) => {
+    if (!airports) return;
+    airports.dataset.active = active ? 'true' : 'false';
+    airports.setAttribute('aria-pressed', active ? 'true' : 'false');
+  };
+  const onAirports = () => {
+    const active = onAirportToggle?.();
+    setAirportActive(active === true);
+  };
+
   zoomIn.addEventListener('click', onZoomIn);
   zoomOut.addEventListener('click', onZoomOut);
   measure.addEventListener('click', onMeasure);
+  airports?.addEventListener('click', onAirports);
   fullscreen.addEventListener('click', onFullscreen);
 
   return {
     element: root,
+    setAirportActive,
     refresh() {
       root.setAttribute('aria-label', t('Map tools'));
       zoomIn.title = t('Zoom in');
       zoomOut.title = t('Zoom out');
       measure.title = t('Measure 50 km');
+      if (airports) {
+        airports.title = t('Airport layer');
+        airports.setAttribute('aria-label', t('Airport layer'));
+      }
       fullscreen.title = t('Fullscreen');
     },
     dispose() {
@@ -167,6 +198,7 @@ export function createMapTools({ viewer, host, t, doc = globalThis.document }) {
       zoomIn.removeEventListener('click', onZoomIn);
       zoomOut.removeEventListener('click', onZoomOut);
       measure.removeEventListener('click', onMeasure);
+      airports?.removeEventListener('click', onAirports);
       fullscreen.removeEventListener('click', onFullscreen);
       root.remove();
     },

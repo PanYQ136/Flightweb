@@ -13,6 +13,7 @@ import {
   sourceHealthSnapshot,
   sourceMetricsSnapshot,
 } from './source-chain.js';
+import { sourceCatalogSnapshot } from './source-catalog.js';
 import { sendJson } from './http.js';
 import { admitSameSiteKeyless } from './same-site.js';
 import { timingSafeEqual } from 'node:crypto';
@@ -181,6 +182,7 @@ export function sourceHealthProxy() {
       if (admitSameSiteKeyless(req, res)) return;
       sendJson(req, res, 200, {
         chains: SOURCE_CHAINS,
+        catalog: sourceCatalogSnapshot(),
         slo: PIPELINE_SLO,
         health: sourceHealthSnapshot(),
         metrics: sourceMetricsSnapshot(),

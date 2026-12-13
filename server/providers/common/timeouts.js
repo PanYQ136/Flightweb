@@ -69,6 +69,21 @@ export const SENIVERSE_TIMEOUT_MS = 5_000;
 export const WEATHERCN_TIMEOUT_MS = 6_000;
 /** NASA GIBS / 天地图 tile fetch budget (both imagery proxies). */
 export const IMAGERY_TILE_TIMEOUT_MS = 15_000;
+/**
+ * X-Plane Scenery Gateway airport metadata + master zip. Domestic direct
+ * measurements were ~2.4 s for the airport page and ~3–5 s for the pack; the
+ * 20 s budget leaves room for a cold 1–2 MB zip without retrying blindly.
+ */
+export const XPLANE_GROUND_TIMEOUT_MS = 20_000;
+/** FAA TFR keyless list; measured 200 / 14.7 KB / ~2.6 s. */
+export const FAA_TFR_TIMEOUT_MS = 12_000;
+/**
+ * FAA NMS NOTAM lookup. ZSSS measured ~42 KB and KDFW ~1.0 MB; the token
+ * endpoint answers in under a second. Keep the data budget generous enough
+ * for a large US hub without retrying blindly.
+ */
+export const FAA_NMS_TIMEOUT_MS = 15_000;
+export const FAA_NMS_TOKEN_TIMEOUT_MS = 10_000;
 
 /**
  * 飞常准（Variflight）四类能力的上游单次预算。P0 骨架阶段上游报文契约尚未

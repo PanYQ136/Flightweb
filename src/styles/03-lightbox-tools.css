@@ -28,7 +28,7 @@
   max-width: 100%;
   max-height: calc(100vh - 100px);
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.05);
 }
 #fd-lightbox .fd-lightbox-credit {
@@ -88,12 +88,12 @@
 @media (max-width: 480px) {
   #fd-lightbox {
     grid-template-columns: 36px minmax(0, 1fr) 36px;
-    padding: 18px 10px 34px;
+    padding: 20px 12px 36px;
   }
   #fd-lightbox .fd-lightbox-nav {
     width: 30px;
     height: 44px;
-    border-radius: 6px;
+    border-radius: 12px;
   }
 }
 @media (max-width: 480px) {
@@ -162,7 +162,7 @@
 }
 #map-controls .mc-btn {
   height: 30px;
-  padding: 0 10px;
+  padding: 0 12px;
   border-radius: var(--hud-radius-sm);
   border: 1px solid transparent;
   background: transparent;
@@ -195,9 +195,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
+  border-radius: 12px;
   background: rgba(16, 20, 26, 0.92);
   color: #ffd7a1;
   font-size: 12px;
@@ -214,7 +214,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0 10px;
+  padding: 0 12px;
   height: 30px;
   line-height: 30px;
   border: 0;
@@ -261,7 +261,7 @@
   }
   #map-controls .mc-btn {
     height: 24px;
-    padding: 0 6px;
+    padding: 0 8px;
     font-size: 11px;
   }
   #gpu-label {
@@ -317,7 +317,7 @@ body.panels-hidden #view3d-badge {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   height: 36px;
   min-width: 36px;
   padding: 0 12px;
@@ -406,7 +406,7 @@ body.panels-hidden #view3d-badge {
   height: 40px;
   box-sizing: border-box;
   padding: 0 12px;
-  border-radius: var(--hud-radius-sm);
+  border-radius: var(--hud-radius-md);
   border: 1px solid rgba(88, 166, 255, 0.45);
   background: #10141a;
   color: #eaf2f8;
@@ -432,7 +432,7 @@ body.panels-hidden #view3d-badge {
 #command-dock .cd-result,
 #command-dock .cd-noresult {
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   font-size: 12px;
   color: #dfe8ef;
   cursor: pointer;
@@ -470,7 +470,7 @@ body.panels-hidden #view3d-badge {
   align-items: center;
   gap: 8px;
   margin-top: 4px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border-radius: 12px;
   border: 1px solid rgba(255, 138, 128, 0.42);
   background: rgba(38, 20, 20, 0.94);
@@ -486,7 +486,7 @@ body.panels-hidden #view3d-badge {
 }
 #command-dock .cd-retry {
   flex: 0 0 auto;
-  padding: 4px 9px;
+  padding: 4px 8px;
   border-radius: 8px;
   border: 1px solid rgba(255, 138, 128, 0.55);
   background: rgba(255, 138, 128, 0.14);
@@ -504,7 +504,7 @@ body.panels-hidden #view3d-badge {
   right: 0;
   bottom: calc(100% + 8px);
   max-width: min(280px, 70vw);
-  padding: 6px 10px;
+  padding: 8px 12px;
   border-radius: 12px;
   border: 1px solid rgba(255, 138, 128, 0.42);
   background: rgba(38, 20, 20, 0.94);
@@ -573,7 +573,7 @@ body.panels-hidden #view3d-badge {
 }
 @media (max-width: 560px) {
   #command-dock .dock-tab {
-    padding: 0 9px;
+    padding: 0 8px;
   }
   #command-dock .dock-tab-label {
     display: none;
@@ -589,17 +589,31 @@ body.panels-hidden #view3d-badge {
   }
   :where(
     #view3d-badge,
-    #flight-status .status-title::before,
+    #flight-detail .fd-badge,
+    #fd-lightbox .fd-lightbox-nav,
+    #fd-lightbox .fd-lightbox-close,
+    #flight-detail .fd-drag-handle,
     #settings-panel .q-live-badge,
-    #settings-panel .q-live-badge i,
     #settings-panel .q-group-count,
     #settings-panel .q-switch,
-    #settings-panel .q-knob,
-    #settings-panel .q-wheel-dot
+    #command-dock .cd-filter,
+    #cd-workbench .wb-switch
   ) {
     corner-shape: round;
   }
-  #command-dock .dock-tab.is-busy::after {
+  :where(
+    #flight-status .status-title::before,
+    #flight-detail .fd-health-chip::before,
+    #command-dock .dock-tab.is-busy::after,
+    #settings-panel .q-live-badge i,
+    #settings-panel .q-knob,
+    #settings-panel .q-wheel-dot,
+    #airport-detail .ad-photo.has-gallery .ad-photo-step,
+    #airport-detail .ad-spinner,
+    #airport-search .as-star,
+    #cd-workbench .wb-switch i,
+    #weather-suite .ws-legend-item i
+  ) {
     corner-shape: round;
   }
 }
@@ -659,7 +673,7 @@ body.panels-hidden #view3d-badge {
   flex-direction: column;
   gap: 4px;
   padding: 8px;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(16, 20, 26, 0.92);
 }
@@ -670,8 +684,8 @@ body.panels-hidden #view3d-badge {
 #weather-suite .ws-btn {
   min-width: 118px;
   height: 26px;
-  padding: 0 9px;
-  border-radius: 5px;
+  padding: 0 8px;
+  border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(24, 28, 36, 0.9);
   color: #dfe8ef;
@@ -714,7 +728,7 @@ body.panels-hidden #view3d-badge {
 #dock-extras .dock-tab {
   height: 26px;
   min-width: 30px;
-  padding: 0 7px;
+  padding: 0 8px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
@@ -743,7 +757,7 @@ body.panels-hidden #view3d-badge {
   max-height: calc(100vh - 140px);
   overflow: auto;
   transform: translateX(-50%);
-  padding: 12px 14px 14px;
+  padding: 12px;
   border: 1px solid var(--hud-border);
   border-radius: var(--hud-radius-lg);
   /* 面板与底部状态栏重叠时，半透明底会让“DEMO / 航空器 320”透进正文；
@@ -761,7 +775,7 @@ body.panels-hidden #view3d-badge {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 6px;
+  padding-bottom: 8px;
 }
 #settings-panel .sp-head b {
   font-size: 13px;
@@ -772,7 +786,7 @@ body.panels-hidden #view3d-badge {
   width: 24px;
   height: 24px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 5px;
+  border-radius: 12px;
   background: transparent;
   color: #dfe8ef;
   font-size: 16px;

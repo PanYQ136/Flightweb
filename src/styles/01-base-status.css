@@ -7,21 +7,31 @@
   --accent: #4fd1c5;
 
   /* 2026-12 HUD 布局基线：边缘、圆角、表面与阴影统一取 4px 网格。
-     地图控件、状态卡、命令坞、二级浮层共用，避免各面板各写一套尺寸。 */
+     圆角按 kubai-continuous-corners 的 r = R - p 分层：
+     主卡 24 → 卡内区块/控件 12 → 小标签/浮层按钮 8 → 微型条 4。
+     胶囊与圆点不套这组数值，保持 999px / 50% 正圆。 */
   --hud-edge: 16px;
   --hud-surface: #10141a;
   --hud-surface-translucent: rgb(16 20 26 / 92%);
   --hud-border: rgb(255 255 255 / 14%);
   --hud-border-strong: rgb(255 255 255 / 20%);
   --hud-shadow: 0 18px 44px rgb(0 0 0 / 42%);
-  --hud-radius-lg: 16px;
+  --hud-radius-lg: 24px;
   --hud-radius-md: 12px;
   --hud-radius-sm: 8px;
+
+  /* 展开动效的几何过渡与 scale 弹簧共用同一时长；panelJelly.js 会在绑定
+     面板时按展开后的尺寸写入具体毫秒数，避免尺寸动画先结束、缩放后摇晃。 */
+  --gev-panel-duration: 420ms;
 
   /* P3 动效令牌：每个角色只允许一条曲线；时长与之配对。
      Cesium 相机动画与回放 rAF 属库/数据播放，不接入这里。 */
   --ease-out: cubic-bezier(0, 0, 0.58, 1);
   --ease-out-strong: cubic-bezier(0.22, 1, 0.36, 1);
+  /* 面板几何用“慢起—中段加速—长收尾”的曲线；比 easeOutCubic 少一点
+     前半程冲刺，给 panelJelly 的弹簧留出可感知的过冲，而不是尺寸先到、
+     缩放后补。 */
+  --ease-panel: cubic-bezier(0.5, 0.05, 0.25, 1);
   --ease-in: cubic-bezier(0.42, 0, 1, 1);
   --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
   --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -46,6 +56,11 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* 让 height: 0 ↔ auto 也能做过渡；Chrome/Edge 129+ 支持，其他浏览器直接落位。 */
+:root {
+  interpolate-size: allow-keywords;
 }
 
 html,
@@ -106,6 +121,57 @@ canvas {
   display: block;
 }
 
+/* 统一功能按钮果冻反馈：只动 scale 长属性，不覆盖按钮已有的 transform。
+   pointerdown / Enter / Space 由 buttonJelly.js 重新触发 class，支持连续点击。 */
+@keyframes gev-button-jelly {
+  0% {
+    scale: 1;
+  }
+  18% {
+    scale: 0.93 0.86;
+  }
+  38% {
+    scale: 1.06 0.99;
+  }
+  56% {
+    scale: 0.98 1.02;
+  }
+  74% {
+    scale: 1.02 0.99;
+  }
+  100% {
+    scale: 1;
+  }
+}
+button.gev-jelly {
+  transform-origin: center;
+  animation: gev-button-jelly 430ms var(--ease-out-strong);
+}
+@media (prefers-reduced-motion: reduce) {
+  button.gev-jelly {
+    animation: none;
+  }
+}
+
+/* kubai-continuous-corners：主卡 24 / 卡内 12 / 小件 8 的 4px 网格已由 token
+   统一；Chrome/Edge 139+ 支持 corner-shape 时启用连续曲率，Safari/Firefox 跳过。 */
+@supports (corner-shape: superellipse(1.25)) {
+  :where(
+    #flight-status,
+    #command-dock .cd-search,
+    #command-dock .cd-overlay,
+    #settings-panel,
+    #weather-suite,
+    #airport-detail,
+    #airport-search,
+    #source-menu,
+    #flight-detail,
+    #fd-lightbox .fd-lightbox-figure
+  ) {
+    corner-shape: superellipse(1.25);
+  }
+}
+
 /* P2-12：底图授权署名常驻显示（高德/Esri credit 由 imagery provider 注入，
    经 Cesium CreditDisplay 渲染）。此前 display:none 属授权展示缺失；现改为
    左下角小字、限宽换行，不遮挡命令坞（坞在底部居中，credit 贴左）。Cesium
@@ -132,27 +198,33 @@ canvas {
   width: min(280px, calc(100vw - 32px));
   min-width: 0;
   max-width: calc(100vw - 32px);
-  padding: 12px 14px;
+  padding: 12px;
   overflow: hidden;
+  z-index: 20;
   border: 1px solid var(--hud-border);
   border-radius: var(--hud-radius-lg);
   background: var(--hud-surface-translucent);
   box-shadow: var(--hud-shadow);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
-  /* 折叠/展开：只动宽度与内边距，高度交给 .status-fold 的网格行。
-     350ms + easeOutBack（--ease-overshoot）＝轻微回弹的果冻感。 */
+  /* 折叠/展开：宽度、内边距与内容行共用面板时长和同一条平滑 ease-out；
+     真正的果冻感由 panelJelly.js 的轻量弹簧 scale 负责，避免两套回弹叠加。 */
   transition:
-    width 350ms var(--ease-overshoot),
-    padding 350ms var(--ease-overshoot);
+    width var(--gev-panel-duration, 420ms) var(--ease-panel),
+    padding var(--gev-panel-duration, 420ms) var(--ease-panel);
 }
 
 /* 折叠态：120×44（移动端 56，由 44px 数据源徽标撑高）的迷你面板。
-   宽度与命令坞同高、同 16px 圆角，视觉上就是同一套 HUD 表面。 */
+   宽度与命令坞同高、共用同一套 4px 网格圆角与 HUD 表面。 */
 #flight-status[data-collapsed='true'] {
   width: 120px;
-  padding: 6px 12px;
+  padding: 8px 12px;
   cursor: pointer;
+}
+
+/* 状态卡展开时盖住左上的机场迷你卡；机场卡全屏（z50）仍压住状态卡。 */
+#flight-status[data-collapsed='false'] {
+  z-index: 30;
 }
 
 #flight-status .status-head {
@@ -164,9 +236,9 @@ canvas {
   padding-bottom: 8px;
   border-bottom: 1px solid var(--hud-border);
   transition:
-    margin-bottom 350ms var(--ease-overshoot),
-    padding-bottom 350ms var(--ease-overshoot),
-    border-color 350ms var(--ease-overshoot);
+    margin-bottom var(--gev-panel-duration, 420ms) var(--ease-panel),
+    padding-bottom var(--gev-panel-duration, 420ms) var(--ease-panel),
+    border-color var(--gev-panel-duration, 420ms) var(--ease-panel);
 }
 
 /* 折叠态不保留表头分隔线与下边距，迷你面板里只剩标题。
@@ -223,7 +295,7 @@ canvas {
 #flight-status .status-title {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   white-space: nowrap;
   font-size: 14px;
   font-weight: 600;
@@ -247,9 +319,9 @@ canvas {
   min-width: 0;
   height: 32px;
   min-height: 28px;
-  padding: 0 22px 0 8px;
+  padding: 0 24px 0 8px;
   border: 1px solid var(--hud-border);
-  border-radius: var(--hud-radius-sm);
+  border-radius: var(--hud-radius-md);
   appearance: none;
   background-color: #0e151d;
   background-color: color-mix(in srgb, var(--surface) 92%, transparent);
@@ -281,7 +353,7 @@ canvas {
   min-height: 32px;
   padding: 0 8px;
   border: 1px solid var(--hud-border);
-  border-radius: var(--hud-radius-sm);
+  border-radius: var(--hud-radius-md);
   background: rgb(255 255 255 / 3%);
   color: var(--text-dim);
   font:
@@ -329,7 +401,7 @@ canvas {
   z-index: 2;
   max-width: min(560px, calc(100vw - 32px));
   min-height: 44px;
-  padding: 9px 14px;
+  padding: 8px 16px;
   transform: translateX(-50%);
   border: 1px solid #8a6a2f;
   border: 1px solid color-mix(in srgb, #f0c46b 55%, var(--line));
@@ -366,12 +438,13 @@ canvas {
 #flight-status .status-fold {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 350ms var(--ease-overshoot);
+  transition: grid-template-rows var(--gev-panel-duration, 420ms)
+    var(--ease-panel);
 }
 
 #flight-status .status-fold-inner {
-  /* 与展开态内容宽（280 - 14×2）一致：宽度动画时正文不重排、不抖动。 */
-  min-width: 252px;
+  /* 与展开态内容宽（280 - 12×2）一致：宽度动画时正文不重排、不抖动。 */
+  min-width: 256px;
   min-height: 0;
   overflow: hidden;
 }
@@ -453,8 +526,8 @@ canvas {
     max-width: none;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 6px 10px;
+    gap: 12px;
+    padding: 8px 12px;
   }
 
   /* 移动端展开态仍是原有的一行摘要（标题/语言/源/机数），
@@ -486,7 +559,7 @@ canvas {
     flex: 1 1 auto;
     width: auto;
     height: 36px;
-    padding: 2px 22px 2px 6px;
+    padding: 2px 24px 2px 8px;
   }
 
   #source-chip {
@@ -503,7 +576,7 @@ canvas {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 0;
   }
 
@@ -527,7 +600,7 @@ canvas {
     left: calc(16px + env(safe-area-inset-left, 0px));
     max-width: min(320px, calc(100vw - 32px));
     display: block;
-    padding: 6px 10px;
+    padding: 8px 12px;
   }
 
   #flight-status .status-head {
@@ -552,7 +625,7 @@ canvas {
 
 @media (max-width: 480px) {
   #flight-status {
-    padding: 6px 10px;
+    padding: 8px 12px;
     font-size: 12px;
   }
 
@@ -573,12 +646,12 @@ canvas {
 
 @media (orientation: landscape) and (max-height: 420px) {
   #flight-status {
-    padding: 8px 10px;
+    padding: 8px 12px;
   }
 
   /* 横屏高度预算紧：把竖屏扩出来的触控 padding 压回，守住面板高度断言。 */
   #locale-select {
-    padding: 2px 22px 2px 4px;
+    padding: 2px 24px 2px 4px;
   }
 
   #flight-status .hint {
@@ -636,7 +709,7 @@ canvas {
 #flight-status .hist-row {
   align-items: center;
   gap: 8px;
-  padding-top: 6px;
+  padding-top: 8px;
   border-top: 1px solid var(--line);
 }
 
@@ -708,9 +781,9 @@ canvas {
   max-width: calc(100vw - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px;
+  padding: 8px;
   border: 1px solid var(--gev-border, rgba(255, 255, 255, 0.18));
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--gev-panel, rgba(16, 20, 26, 0.92));
   backdrop-filter: blur(8px);
   display: flex;
@@ -723,8 +796,8 @@ canvas {
 #source-menu button {
   appearance: none;
   border: 0;
-  border-radius: 7px;
-  padding: 7px 10px;
+  border-radius: 8px;
+  padding: 8px 12px;
   text-align: left;
   font: inherit;
   font-size: 12px;
@@ -745,7 +818,7 @@ canvas {
 }
 #source-menu-note {
   margin: 4px 2px 0;
-  padding-top: 5px;
+  padding-top: 4px;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
   font-size: 10px;
   line-height: 1.45;
@@ -759,7 +832,7 @@ canvas {
   top: 10px;
   right: 12px;
   z-index: 30;
-  padding: 3px 9px;
+  padding: 4px 8px;
   border-radius: 999px;
   border: 1px solid rgba(88, 166, 255, 0.5);
   background: rgba(16, 20, 26, 0.82);

@@ -9,7 +9,7 @@
   /* R4：桌面上卡片最多占 65vh，超出内部滚动，避免展开后盖住地图工具。 */
   max-height: min(65vh, calc(100vh - 24px));
   overflow: auto;
-  padding: 10px 12px;
+  padding: 12px;
   border: 1px solid var(--hud-border);
   border-radius: var(--hud-radius-lg);
   background: #0e1218;
@@ -20,19 +20,18 @@
 #flight-detail[hidden] {
   display: none;
 }
-/* 详情卡首次出现同样走 350ms 果冻入场，与二级面板同一套节奏。 */
+/* 详情卡首次出现只做短淡入；面板定位由 sheet 的 transform 管理，
+   不再用会覆盖定位的 translateY + scale 入场。 */
 @keyframes hud-panel-rise {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 #flight-detail:not([hidden]) {
-  animation: hud-panel-rise 350ms var(--ease-overshoot);
+  animation: hud-panel-rise 180ms var(--ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
   #flight-detail:not([hidden]) {
@@ -47,8 +46,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: -10px -12px 0;
-  padding: 10px 12px;
+  margin: -12px -12px 0;
+  padding: 12px;
   background: rgba(14, 18, 24, 0.97);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
@@ -56,7 +55,7 @@
   width: 64px;
   height: 44px;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.08);
 }
 #flight-detail .fd-photo.is-placeholder,
@@ -80,7 +79,7 @@
 #flight-detail .fd-airline {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: rgba(232, 237, 242, 0.72);
 }
 #flight-detail .fd-logo {
@@ -94,8 +93,8 @@
   justify-content: center;
   min-width: 16px;
   height: 16px;
-  padding: 0 3px;
-  border-radius: 4px;
+  padding: 0 4px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.1);
   color: rgba(232, 237, 242, 0.85);
   font-size: 9px;
@@ -109,24 +108,24 @@
 #flight-detail .fd-close {
   appearance: none;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 6px;
+  border-radius: 12px;
   background: transparent;
   color: inherit;
   font: inherit;
   font-size: 11px;
-  padding: 3px 7px;
+  padding: 4px 8px;
   cursor: pointer;
 }
 #flight-detail .fd-live {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px 10px;
+  gap: 8px 12px;
   margin-top: 8px;
 }
 #flight-detail .fd-more {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   margin-top: 10px;
 }
 #flight-detail .fd-more[hidden] {
@@ -134,11 +133,12 @@
 }
 /* 详情卡自身折叠：头部小条 ↔ 完整详情。grid-template-rows 1fr↔0fr 是官方
    支持的网格行插值动画（MDN Animatable CSS properties），内层 min-height:0
-   才能塌到底；350ms 与状态卡共用 --ease-overshoot 果冻曲线。 */
+   才能塌到底；时长与 panelJelly 的 scale 弹簧共用 --gev-panel-duration。 */
 #flight-detail .fd-fold {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 350ms var(--ease-overshoot);
+  transition: grid-template-rows var(--gev-panel-duration, 420ms)
+    var(--ease-panel);
 }
 #flight-detail .fd-fold-inner {
   min-height: 0;
@@ -170,7 +170,7 @@
 #flight-detail .fd-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px 10px;
+  gap: 8px 12px;
 }
 #flight-detail .fd-cell {
   display: flex;
@@ -198,8 +198,8 @@
 }
 #flight-detail .fd-retry {
   margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 5px;
+  padding: 1px 8px;
+  border-radius: 8px;
   border: 1px solid rgba(255, 138, 128, 0.5);
   background: rgba(255, 138, 128, 0.14);
   color: #ffd7d2;
@@ -216,7 +216,7 @@
   display: inline-block;
   width: 72%;
   height: 10px;
-  border-radius: 3px;
+  border-radius: 4px;
   background: linear-gradient(
     90deg,
     rgba(232, 237, 242, 0.1),
@@ -311,15 +311,82 @@
 #flight-detail .fd-photo-wrap {
   appearance: none;
   display: block;
+  position: relative;
   width: 64px;
   flex: 0 0 64px;
   height: 44px;
   padding: 0;
   border: 0;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: 12px;
   background: transparent;
   cursor: zoom-in;
+  touch-action: pan-y;
+}
+#flight-detail .fd-photo-count {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  z-index: 2;
+  padding: 1px 4px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 62%);
+  color: #f5f8fb;
+  font-size: 9px;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+#flight-detail .fd-photo-count[hidden] {
+  display: none;
+}
+#flight-detail .fd-photo-tools {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 8px;
+  background: rgb(7 12 18 / 72%);
+  backdrop-filter: blur(4px);
+}
+#flight-detail .fd-photo-tools[hidden] {
+  display: none;
+}
+#flight-detail .fd-photo-count-hero {
+  position: static;
+  padding: 0 2px;
+  background: transparent;
+  color: #dbe6f1;
+  font-size: 10px;
+  pointer-events: none;
+}
+#flight-detail .fd-photo-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 9%);
+  color: #e8f0f8;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+#flight-detail .fd-photo-step:hover {
+  background: rgb(88 166 255 / 28%);
+}
+#flight-detail .fd-photo-step:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 #flight-detail .fd-drag-handle {
   display: none;
@@ -339,7 +406,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 17px;
-  padding: 0 6px;
+  padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.06);
@@ -380,9 +447,9 @@
 }
 #flight-detail .fd-alert-stale {
   margin-top: 8px;
-  padding: 6px 8px;
+  padding: 8px 8px;
   border: 1px solid rgba(210, 153, 34, 0.4);
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgba(210, 153, 34, 0.1);
   color: #e4b95f;
   font-size: 10px;
@@ -395,7 +462,7 @@
   margin-top: 8px;
   padding: 8px;
   border: 1px solid rgba(89, 208, 255, 0.16);
-  border-radius: 8px;
+  border-radius: 12px;
   background: rgba(89, 208, 255, 0.055);
 }
 #flight-detail .fd-route-brief[hidden] {
@@ -404,7 +471,7 @@
 #flight-detail .fd-route-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   font-size: 11px;
 }
@@ -453,7 +520,7 @@
   bottom: -1px;
   width: 0;
   height: 2px;
-  border-radius: 2px;
+  border-radius: 4px;
   background: #59d0ff;
 }
 #flight-detail .fd-route-plane {
@@ -468,7 +535,7 @@
 #flight-detail .fd-route-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px 8px;
+  gap: 4px 8px;
   margin-top: 5px;
   color: rgba(232, 237, 242, 0.82);
   font-size: 10px;
@@ -487,7 +554,7 @@
 #flight-detail .fd-route-state {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 6px;
   color: rgba(232, 237, 242, 0.62);
   font-size: 10px;
@@ -502,9 +569,9 @@
 #flight-detail .fd-route-retry {
   appearance: none;
   flex: 0 0 auto;
-  padding: 1px 6px;
+  padding: 1px 8px;
   border: 1px solid rgba(255, 180, 84, 0.45);
-  border-radius: 5px;
+  border-radius: 8px;
   background: rgba(255, 180, 84, 0.1);
   color: #ffd38a;
   font-size: 10px;
@@ -517,16 +584,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 8px;
 }
 #flight-detail .fd-action {
   appearance: none;
   flex: 0 0 auto;
   min-height: 26px;
-  padding: 3px 9px;
+  padding: 4px 8px;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 6px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.04);
   color: rgba(232, 237, 242, 0.82);
   font: inherit;
@@ -581,7 +648,7 @@
 #flight-detail .fd-health-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   white-space: nowrap;
 }
 #flight-detail .fd-health-chip::before {
@@ -602,9 +669,9 @@
 }
 #flight-detail .fd-history {
   margin-top: 8px;
-  padding: 7px 8px;
+  padding: 8px 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 7px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.035);
 }
 #flight-detail .fd-history[hidden] {
@@ -662,7 +729,7 @@
 #flight-detail .fd-taf {
   margin-top: 7px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
-  padding-top: 5px;
+  padding-top: 4px;
 }
 #flight-detail .fd-taf[hidden] {
   display: none;
@@ -688,7 +755,7 @@
 #flight-detail .fd-hero {
   position: relative;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.05);
 }
 #flight-detail .fd-photo-large {
@@ -697,6 +764,7 @@
   height: 138px;
   object-fit: cover;
   cursor: zoom-in;
+  touch-action: pan-y;
 }
 #flight-detail .fd-photo-large:focus-visible {
   outline: 2px solid #58a6ff;
@@ -712,7 +780,7 @@
 }
 #flight-detail .fd-photo-credit {
   display: block;
-  padding: 4px 7px;
+  padding: 4px 8px;
   color: rgba(232, 237, 242, 0.55);
   font-size: 9.5px;
   line-height: 1.35;
@@ -761,12 +829,12 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 #flight-detail .fd-flightlog-list li {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   font-size: 10px;
   color: rgba(232, 237, 242, 0.72);
@@ -803,7 +871,7 @@
 }
 #flight-detail .fd-spark-legend {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   color: rgba(232, 237, 242, 0.55);
   font-size: 9px;
 }

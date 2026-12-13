@@ -5,11 +5,15 @@ import { adsbFiProxy } from './aircraft/adsbfi.js';
 import { adsbdbProxy } from './aircraft/enrichment.js';
 import { trackBackfillProxies } from './aircraft/tracks.js';
 import { openSkyHistoryProxies } from './aircraft/flightHistory.js';
+import { airportGroundProxy } from './airport/ground.js';
+import { tfrProxy } from './airport/tfr.js';
+import { notamProxy } from './airport/notam.js';
 import { sourceHealthProxy } from './common/source-health.js';
 import { gpuTierProxy } from './common/gpu-tier.js';
 import { terrainHeightsProxy } from './terrain.js';
 import { photoProxy, photoMetaProxy } from './aircraft/photo.js';
 import { airportDataPhotoProxy } from './aircraft/airportDataImage.js';
+import { airportImageProxy } from './aircraft/airportImage.js';
 import { trackHistoryProxy } from './aircraft/history.js';
 import { variflightProxies } from './aircraft/variflight.js';
 import { metarProxy } from './weather/metar.js';
@@ -39,6 +43,9 @@ export function createApiProxyPlugins({ root } = {}) {
     trackBackfillProxies(),
     openSkyHistoryProxies(),
     variflightProxies(),
+    airportGroundProxy(),
+    tfrProxy(),
+    notamProxy(),
     sourceHealthProxy(),
     gpuTierProxy(root ? { root } : undefined),
     terrainHeightsProxy(),
@@ -47,6 +54,7 @@ export function createApiProxyPlugins({ root } = {}) {
     // Connect 前缀匹配只认 '/api/photo' 与其子路径，不会吞掉 /api/photo-meta。
     photoMetaProxy(),
     airportDataPhotoProxy(),
+    airportImageProxy(),
     metarProxy(),
     tafProxy(),
     openMeteoProxy(),

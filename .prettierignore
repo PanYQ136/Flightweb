@@ -4,3 +4,4 @@ node_modules
 .livery-cache
 _logs
 *.log
+src/data/generated/airportIndex.json

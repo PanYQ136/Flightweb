@@ -3,6 +3,59 @@
    更靠后的位置；响应式定位若写在它们之前，会被同权重的基样式覆盖
    （667×375 实测：weather-suite 被 left/right 同时命中拉宽到 607px）。
    这里只保留"窄屏纵向单列"需要的最终值，基样式不再重复声明。 */
+
+/* 右下角镜头高度读数：宽 50px，卡在详情卡右缘（right 64px）外的 8px 留白里，
+   不压 #flight-detail，也不挡地图点击。 */
+#camera-altitude {
+  position: fixed;
+  right: calc(6px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 24;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 50px;
+  min-height: 64px;
+  padding: 6px 3px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-md);
+  background: var(--hud-surface-translucent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+#camera-altitude .ca-label {
+  color: var(--text-dim);
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+#camera-altitude .ca-value {
+  max-width: 100%;
+  overflow: hidden;
+  color: #dff7ff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#camera-altitude .ca-unit {
+  color: var(--text-dim);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
 @media (max-width: 720px) {
   #flight-detail {
     bottom: calc(148px + env(safe-area-inset-bottom, 0px));
@@ -188,7 +241,7 @@
   max-height: min(72vh, 580px);
   overflow: auto;
   transform: translateX(-50%);
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--hud-border);
   border-radius: var(--hud-radius-lg);
   background: var(--hud-surface);
@@ -199,36 +252,35 @@
 #command-dock .cd-overlay[hidden] {
   display: none;
 }
-/* 二级面板开合（搜索 / 工作台 / 回放 / 设置 / 天气）：350ms 果冻曲线。
-   用 CSS 离散过渡（transition-behavior: allow-discrete，CSS Transitions L2）
-   把 display 延迟到动画结束；[hidden] 同时承载关闭态（透明 + 下移 8px +
-   0.97 缩放），打开时反向过渡回来。不支持 allow-discrete 的浏览器整条
-   transition 失效，退化为原来的瞬时显隐，不影响可用性。 */
+/* 二级面板开合（搜索 / 工作台 / 回放 / 设置 / 天气）：CSS 只负责透明度与
+   8px 位移；缩放全部交给 panelJelly.js 的弹簧 scale，避免 transform 里的
+   0.97→1 与独立 scale 两套回弹叠加。display 用 CSS Transitions L2 的
+   allow-discrete 延迟到动画结束。 */
 #command-dock .cd-search,
 #command-dock .cd-overlay,
 #settings-panel,
 #weather-suite {
   transition:
-    opacity 350ms var(--ease-overshoot),
-    transform 350ms var(--ease-overshoot),
-    display 350ms allow-discrete;
+    opacity 160ms var(--ease-out),
+    transform var(--gev-panel-duration, 420ms) var(--ease-panel),
+    display var(--gev-panel-duration, 420ms) allow-discrete;
 }
 #command-dock .cd-search {
   opacity: 0;
-  transform: translate(-50%, 10px) scale(0.97);
+  transform: translate(-50%, 8px);
 }
 #command-dock .cd-search.is-open {
   opacity: 1;
-  transform: translate(-50%, 0) scale(1);
+  transform: translate(-50%, 0);
 }
 #command-dock .cd-overlay[hidden],
 #settings-panel[hidden] {
   opacity: 0;
-  transform: translate(-50%, 10px) scale(0.97);
+  transform: translate(-50%, 8px);
 }
 #weather-suite[hidden] {
   opacity: 0;
-  transform: translateY(10px) scale(0.97);
+  transform: translateY(8px);
 }
 /* 减少动态效果：二级面板与详情卡折叠退化为瞬时切换（同状态卡口径）。 */
 @media (prefers-reduced-motion: reduce) {
@@ -262,7 +314,7 @@
   min-height: 24px;
   padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 6px;
+  border-radius: 12px;
   background: transparent;
   color: #cfdae3;
   font: inherit;
@@ -292,7 +344,7 @@
 /* ── 搜索二级层 ─────────────────────────────────────────────── */
 #command-dock .cd-search {
   width: min(400px, calc(100vw - 20px));
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--hud-border);
   border-radius: var(--hud-radius-lg);
   background: var(--hud-surface);
@@ -300,9 +352,9 @@
 }
 #command-dock .cd-scopes {
   display: flex;
-  gap: 3px;
+  gap: 4px;
   margin-top: 8px;
-  padding: 3px;
+  padding: 4px;
   border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.05);
 }
@@ -310,7 +362,7 @@
   flex: 1 1 0;
   min-width: 0;
   height: 28px;
-  padding: 0 6px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--hud-radius-sm);
   background: transparent;
@@ -401,7 +453,7 @@
   grid-template-rows: auto auto;
   align-items: center;
   gap: 2px 8px;
-  padding: 9px 10px;
+  padding: 8px 12px;
 }
 #command-dock .cd-result-main {
   display: flex;
@@ -454,9 +506,9 @@
 /* ── 工作台 ─────────────────────────────────────────────────── */
 #cd-workbench .wb-summary {
   margin: 8px 0 6px;
-  padding: 8px 9px;
+  padding: 8px 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.04);
 }
 #cd-workbench .wb-summary-main {
@@ -484,7 +536,7 @@
   height: 28px;
   padding: 0 4px;
   border: 1px solid rgba(255, 255, 255, 0.13);
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: #a9bac8;
   font: inherit;
@@ -518,7 +570,7 @@
   align-items: center;
   gap: 8px;
   min-height: 36px;
-  padding: 4px 6px;
+  padding: 4px 8px;
   border-radius: 8px;
   cursor: pointer;
 }
@@ -587,9 +639,9 @@
   bottom: -10px;
   z-index: 1;
   display: flex;
-  gap: 6px;
+  gap: 8px;
   margin: 8px -10px -10px;
-  padding: 8px 10px 10px;
+  padding: 8px 12px 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   background: #10141a;
 }
@@ -597,7 +649,7 @@
   flex: 1 1 0;
   height: 28px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: #cfdae3;
   font: inherit;

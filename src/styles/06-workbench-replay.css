@@ -37,7 +37,7 @@ body.wb-hide-view3d-badge #view3d-badge {
 #cd-replay-panel .rp-picker {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   margin: 5px 0;
 }
 #cd-replay-panel .rp-query {
@@ -46,7 +46,7 @@ body.wb-hide-view3d-badge #view3d-badge {
   height: 28px;
   box-sizing: border-box;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: #0c1116;
   color: #eaf2f8;
@@ -65,7 +65,7 @@ body.wb-hide-view3d-badge #view3d-badge {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin: 6px 0;
 }
 #cd-replay-panel .rp-label,
@@ -75,13 +75,13 @@ body.wb-hide-view3d-badge #view3d-badge {
 }
 #cd-replay-panel .rp-segments {
   display: flex;
-  gap: 3px;
+  gap: 4px;
 }
 #cd-replay-panel .rp-segment {
   height: 24px;
   padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: #9fb0bf;
   font: inherit;
@@ -95,9 +95,9 @@ body.wb-hide-view3d-badge #view3d-badge {
 }
 #cd-replay-panel .rp-btn {
   height: 26px;
-  padding: 0 9px;
+  padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
   color: #cfdae3;
   font: inherit;
@@ -115,9 +115,9 @@ body.wb-hide-view3d-badge #view3d-badge {
 }
 #cd-replay-panel .rp-error {
   margin: 4px 0;
-  padding: 6px 8px;
+  padding: 8px 8px;
   border: 1px solid rgba(255, 138, 128, 0.38);
-  border-radius: 7px;
+  border-radius: 8px;
   background: rgba(38, 20, 20, 0.85);
   color: #ffb4a8;
   font-size: 11px;
@@ -128,7 +128,7 @@ body.wb-hide-view3d-badge #view3d-badge {
 #cd-replay-panel .rp-timeline-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 8px 0 4px;
 }
 #cd-replay-panel .rp-timeline {
@@ -151,17 +151,17 @@ body.wb-hide-view3d-badge #view3d-badge {
   margin: 5px 0;
 }
 #cd-replay-panel .rp-stat {
-  padding: 3px 6px;
+  padding: 4px 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 5px;
+  border-radius: 8px;
   color: #9fb0bf;
   font-size: 10px;
 }
 #cd-replay-panel .rp-chart-wrap {
   height: 48px;
   margin: 5px 0;
-  padding: 2px 3px;
-  border-radius: 7px;
+  padding: 2px 4px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.035);
 }
 #cd-replay-panel .rp-chart-wrap svg {
@@ -173,14 +173,14 @@ body.wb-hide-view3d-badge #view3d-badge {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin: 5px 0;
 }
 #cd-replay-panel .rp-select {
   height: 26px;
   padding: 0 4px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 6px;
+  border-radius: 8px;
   background: #0c1116;
   color: #e6f2fb;
   font: inherit;
@@ -203,7 +203,7 @@ body.wb-hide-view3d-badge #view3d-badge {
 #cd-replay-panel .rp-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
   margin: 6px 0;
 }
 #cd-replay-panel .rp-foot {
@@ -292,7 +292,7 @@ body.wb-hide-view3d-badge #view3d-badge {
 #weather-suite .ws-btn {
   min-width: 0;
   height: 30px;
-  padding: 0 9px;
+  padding: 0 8px;
   border-radius: var(--hud-radius-sm);
   border: 1px solid var(--hud-border);
   background: rgba(255, 255, 255, 0.03);
@@ -323,7 +323,7 @@ body.wb-hide-view3d-badge #view3d-badge {
   cursor: default;
 }
 #weather-suite .ws-briefing {
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--hud-border);
   border-radius: var(--hud-radius-md);
   background: rgba(255 255 255 / 3.5%);
@@ -335,7 +335,7 @@ body.wb-hide-view3d-badge #view3d-badge {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 #weather-suite .ws-brief-code {
   font-size: 14px;
@@ -348,8 +348,8 @@ body.wb-hide-view3d-badge #view3d-badge {
 }
 #weather-suite .ws-cat {
   display: inline-block;
-  padding: 2px 5px;
-  border-radius: 4px;
+  padding: 2px 4px;
+  border-radius: 8px;
   font-size: 10px;
   font-weight: 600;
   line-height: 1.2;
@@ -383,12 +383,12 @@ body.wb-hide-view3d-badge #view3d-badge {
 #weather-suite .ws-brief-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 3px 8px;
+  gap: 4px 8px;
 }
 #weather-suite .ws-brief-row {
   display: flex;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   padding: 2px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
@@ -417,8 +417,8 @@ body.wb-hide-view3d-badge #view3d-badge {
   max-height: 90px;
   overflow: auto;
   margin: 4px 0 0;
-  padding: 5px;
-  border-radius: 5px;
+  padding: 4px;
+  border-radius: 8px;
   background: #0c1116;
   color: #d8e3ec;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -441,9 +441,9 @@ body.wb-hide-view3d-badge #view3d-badge {
 #weather-suite .ws-legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 6px;
-  border-radius: 4px;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 8px;
   background: #6f8394;
   color: #fff;
   font-size: 10px;
@@ -491,7 +491,7 @@ body.wb-hide-view3d-badge #view3d-badge {
 #weather-suite .ws-layer-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 #weather-suite .ws-layer-row {
   display: flex;
@@ -514,9 +514,9 @@ body.wb-hide-view3d-badge #view3d-badge {
 #weather-suite .ws-radar-controls {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto minmax(80px, 1fr);
-  gap: 4px 6px;
+  gap: 4px 8px;
   align-items: center;
-  padding: 6px;
+  padding: 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
@@ -533,7 +533,7 @@ body.wb-hide-view3d-badge #view3d-badge {
   accent-color: #58a6ff;
 }
 #weather-suite .ws-route-briefing {
-  padding: 6px;
+  padding: 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
@@ -552,7 +552,7 @@ body.wb-hide-view3d-badge #view3d-badge {
   align-items: baseline;
   flex-wrap: wrap;
   gap: 4px;
-  padding: 3px 0;
+  padding: 4px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   font-size: 10px;
 }

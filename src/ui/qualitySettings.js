@@ -88,7 +88,7 @@ export function createQualitySettingsPage({
 
   let locale = uiLocale();
   let labels = UI_TEXT[locale];
-  let openGroups = new Set(['basic']);
+  let openGroups = new Set();
   let unsubscribe = null;
   let groupsEl = null;
   let summaryEl = null;
@@ -494,12 +494,11 @@ export function createQualitySettingsPage({
     root.appendChild(groups);
     groupsEl = groups;
 
-    for (const [index, section] of QUALITY_SECTIONS.entries()) {
+    for (const section of QUALITY_SECTIONS) {
       const details = doc.createElement('details');
       details.className = 'q-group';
       details.dataset.group = section.id;
-      details.open =
-        openGroups.has(section.id) || (index === 0 && !openGroups.size);
+      details.open = openGroups.has(section.id);
       details.addEventListener('toggle', () => {
         if (details.open) openGroups.add(section.id);
         else openGroups.delete(section.id);

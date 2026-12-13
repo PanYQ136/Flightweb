@@ -13,13 +13,13 @@
 #settings-panel .sp-advanced-body {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding-top: 7px;
+  gap: 8px;
+  padding-top: 8px;
 }
 #settings-panel .sp-advanced-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
 }
 #settings-panel .sp-action {
   display: inline-flex;
@@ -28,7 +28,7 @@
   min-height: 25px;
   padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 6px;
+  border-radius: 12px;
   background: transparent;
   color: #cfdae3;
   font: inherit;
@@ -47,8 +47,8 @@
 }
 #settings-panel .sp-health {
   margin: 0;
-  padding: 5px 6px;
-  border-radius: 6px;
+  padding: 4px 8px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.04);
   color: #9fb0bf;
   font-size: 9px;
@@ -63,7 +63,7 @@
 }
 #settings-panel .sp-shortcuts {
   margin: 0;
-  padding-left: 15px;
+  padding-left: 16px;
   color: #7e92a4;
   font-size: 9px;
   line-height: 1.7;
@@ -71,9 +71,9 @@
 #settings-panel .sp-shortcuts kbd {
   display: inline-block;
   min-width: 14px;
-  padding: 0 3px;
+  padding: 0 4px;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 3px;
+  border-radius: 4px;
   background: rgba(255, 255, 255, 0.06);
   color: #cfdae3;
   font-family: inherit;
@@ -95,7 +95,7 @@
     max-height: 36vh;
   }
   #command-dock .cd-result {
-    padding: 6px 7px;
+    padding: 8px 8px;
   }
   #weather-suite {
     left: 50%;
@@ -133,7 +133,7 @@
     max-height: calc(100vh - 100px);
   }
   #command-dock .cd-result {
-    padding: 4px 7px;
+    padding: 4px 8px;
   }
   #cd-replay-panel .rp-chart-wrap {
     height: 38px;
