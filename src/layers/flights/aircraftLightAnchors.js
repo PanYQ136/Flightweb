@@ -12,6 +12,56 @@
  * b78x/e170/e190 成品 GLB 尚未落盘，按同族已知的垂尾高度补齐，待资产到位后
  * 重新跑审计替换。
  */
+/**
+ * 成品 GLB 稳健机体尺寸（2026-12-14 重新审计，tools/audit-airframe-bounds.mjs）。
+ *
+ * 旧表把 nav-tail 直接取成“顶点最负 z”，但部分 GLB 的顶点含飞点/大范围
+ * 辅助几何：a306 的 z 最小 -30.8 m，真实尾锥 1% 分位只有 -22.0 m，尾灯因此
+ * 常驻在机尾后方 8 m。这里改用 1%/99% 分位的 z 作为尾/鼻端，并用机体高度
+ * 把后信标、腹信标、着陆灯夹回机身范围；左右灯位仍沿用原表（它们来自
+ * 真实灯节点/翼尖，不能按包围盒重算）。
+ */
+export const AIRFRAME_BOUNDS = Object.freeze({
+  a20n: { bottom: -2.92, top: 8.41, tail: -17.07, nose: 17.06 },
+  a306: { bottom: -4.19, top: 11.31, tail: -22.01, nose: 21.88 },
+  a30b: { bottom: -4.19, top: 11.3, tail: -21.88, nose: 21.88 },
+  a319: { bottom: -2.77, top: 8.41, tail: -16.43, nose: 16.43 },
+  a320: { bottom: -2.77, top: 8.41, tail: -16.44, nose: 16.43 },
+  a321: { bottom: -2.77, top: 8.41, tail: -16.43, nose: 16.43 },
+  a332: { bottom: -4.24, top: 11.63, tail: -28.08, nose: 22.52 },
+  a333: { bottom: -4.24, top: 11.29, tail: -22.5, nose: 22.49 },
+  a343: { bottom: -3.67, top: 11.29, tail: -20.19, nose: 20.19 },
+  a346: { bottom: -4.7, top: 11.5, tail: -23.89, nose: 23.88 },
+  a359: { bottom: -3.17, top: 13.55, tail: -29.44, nose: 29.44 },
+  a388: { bottom: -3.88, top: 19.3, tail: -35, nose: 34.96 },
+  at45: { bottom: -1.4, top: 5.54, tail: -11.78, nose: 11.77 },
+  at46: { bottom: -1.4, top: 5.54, tail: -11.78, nose: 11.77 },
+  at75: { bottom: -1.48, top: 5.54, tail: -12.97, nose: 11.51 },
+  at76: { bottom: -1.48, top: 5.54, tail: -12.97, nose: 11.51 },
+  b733: { bottom: -1.77, top: 8.86, tail: -13.84, nose: 13.84 },
+  b734: { bottom: -1.77, top: 8.86, tail: -13.84, nose: 13.84 },
+  b737: { bottom: -1.82, top: 10.21, tail: -17.96, nose: 17.96 },
+  b738: { bottom: -1.82, top: 10.21, tail: -17.37, nose: 17.36 },
+  b739: { bottom: -1.82, top: 10.21, tail: -17.37, nose: 17.36 },
+  b744: { bottom: -3.3, top: 14.59, tail: -22.31, nose: 22.3 },
+  b748: { bottom: -3.51, top: 14.59, tail: -22.89, nose: 22.86 },
+  b763: { bottom: -3.54, top: 11.52, tail: -18.12, nose: 18.12 },
+  b772: { bottom: -4.1, top: 13.4, tail: -19.75, nose: 19.75 },
+  b788: { bottom: -4.43, top: 11.29, tail: -26.98, nose: 26.98 },
+  b789: { bottom: -4.43, top: 11.29, tail: -27.86, nose: 27.86 },
+  bcs1: { bottom: -1.49, top: 9.45, tail: -12.21, nose: 12.21 },
+  bcs3: { bottom: -1.49, top: 9.45, tail: -16.51, nose: 16.5 },
+  crj7: { bottom: -1.25, top: 5.02, tail: -11.18, nose: 11.18 },
+  crjx: { bottom: -1.05, top: 5.28, tail: -11.72, nose: 11.72 },
+  dh8c: { bottom: -3.27, top: 3.89, tail: -11.59, nose: 11.59 },
+  dh8d: { bottom: -3.29, top: 3.98, tail: -11.59, nose: 11.59 },
+  e290: { bottom: -0.1, top: 10.62, tail: -11.5, nose: 12.3 },
+  e75l: { bottom: -1.88, top: 7.58, tail: -11.37, nose: 11.37 },
+  md11f: { bottom: -3.43, top: 13.14, tail: -25.14, nose: 25.14 },
+  sf34: { bottom: -1.97, top: 5.69, tail: -9.47, nose: 6.83 },
+  su95: { bottom: 0.26, top: 10.25, tail: -9.62, nose: 9.61 },
+});
+
 const TAIL_LIGHT_FIXED = Object.freeze({
   a20n: [0, 8.41, -20.57],
   a306: [0, 11.31, -30.84],
@@ -3301,9 +3351,79 @@ export function anchorsForFamily(family) {
   const key = String(family || '').toLowerCase();
   const anchors = AIRCRAFT_LIGHTS[key];
   if (!anchors) return null;
-  const fixed = TAIL_LIGHT_FIXED[key];
-  if (!fixed) return anchors;
-  return anchors.map((def) =>
-    def.id === 'nav-tail' ? { ...def, p: fixed } : def,
+  const bounds = AIRFRAME_BOUNDS[key];
+  if (!bounds) {
+    // 成品 GLB 尚未落盘的 b78x/e170/e190：沿用已核对的垂尾近似值。
+    const fixed = TAIL_LIGHT_FIXED[key];
+    if (!fixed) return anchors;
+    return anchors.map((def) =>
+      def.id === 'nav-tail' ? { ...def, p: fixed } : def,
+    );
+  }
+  const height = bounds.top - bounds.bottom;
+  const length = bounds.nose - bounds.tail;
+  const navLeft = anchors.find((def) => def.id === 'nav-left')?.p;
+  const navRight = anchors.find((def) => def.id === 'nav-right')?.p;
+  const halfSpan = Math.max(
+    1,
+    Math.abs(Number(navLeft?.[0]) || 0),
+    Math.abs(Number(navRight?.[0]) || 0),
   );
+  const tailZ = bounds.tail + length * 0.03;
+  const tailY = bounds.top - height * 0.06;
+  const beaconTailZ = bounds.tail + length * 0.18;
+  const beaconTailY = bounds.bottom + height * 0.5;
+  const beaconBellyY = bounds.bottom + height * 0.12;
+  const landingZ = bounds.nose - length * 0.1;
+  const landingY = bounds.bottom + height * 0.08;
+  const wingX = halfSpan * 0.98;
+  return anchors.map((def) => {
+    switch (def.id) {
+      case 'nav-tail':
+        return { ...def, p: [0, tailY, tailZ] };
+      case 'beacon-tail-l':
+        return {
+          ...def,
+          p: [-length * 0.012, beaconTailY, beaconTailZ],
+        };
+      case 'beacon-tail-r':
+        return {
+          ...def,
+          p: [length * 0.012, beaconTailY, beaconTailZ],
+        };
+      case 'beacon-belly-l':
+        return { ...def, p: [-length * 0.03, beaconBellyY, 0] };
+      case 'beacon-belly-r':
+        return { ...def, p: [length * 0.03, beaconBellyY, 0] };
+      case 'landing-left':
+        return {
+          ...def,
+          p: [-halfSpan * 0.1, landingY, landingZ],
+        };
+      case 'landing-right':
+        return {
+          ...def,
+          p: [halfSpan * 0.1, landingY, landingZ],
+        };
+      case 'nav-left':
+        return {
+          ...def,
+          p: [-Math.abs(def.p[0]) || -wingX, def.p[1], def.p[2]],
+        };
+      case 'nav-right':
+        return { ...def, p: [Math.abs(def.p[0]) || wingX, def.p[1], def.p[2]] };
+      case 'strobe-left':
+        return {
+          ...def,
+          p: [-Math.abs(def.p[0]) || -wingX, def.p[1], def.p[2]],
+        };
+      case 'strobe-right':
+        return {
+          ...def,
+          p: [Math.abs(def.p[0]) || wingX, def.p[1], def.p[2]],
+        };
+      default:
+        return def;
+    }
+  });
 }

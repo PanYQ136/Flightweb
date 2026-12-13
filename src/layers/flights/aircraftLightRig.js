@@ -100,10 +100,17 @@ function isCslSf34(model) {
   return /\/sf34\/csl\//i.test(String(model?.url || model?._gevSpecKey || ''));
 }
 
-function isNearModel(model) {
+function modelAssetUrl(model) {
+  return String(model?.url || model?._gevModelUrl || model?._gevSpecKey || '');
+}
+
+export function isNearModel(model) {
   if (!model) return false;
   if (model._gevHeadingOffsetDeg === 270) return true;
-  return /\/models\/fsltl\//i.test(String(model.url || ''));
+  // Cesium.Model 实例的 url 不一定保留：近景烘焙包常只落在 _gevModelUrl /
+  // _gevSpecKey。只看 model.url 会把 FSLTL 误判成旧 CSL，整套灯点按错误轴
+  // 转换后甩到机身外。
+  return /\/models\/fsltl\//i.test(modelAssetUrl(model));
 }
 
 /** 从模型 URL 里认出族名（/models/fsltl/baked/A359_CSZ.glb、.../a320/CCA.glb）。
@@ -282,7 +289,7 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
       }
       points.push(point);
     }
-    return points;
+    return { points, center };
   }
 
   function ensure(key, family, model, nearModel, modelScale) {
@@ -295,8 +302,14 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
     }
     const anchors = anchorsForFamily(family);
     if (!anchors) return null;
-    const points = buildPoints(model, anchors, nearModel, modelScale);
-    rig = { family, nearModel, anchors, points };
+    const built = buildPoints(model, anchors, nearModel, modelScale);
+    rig = {
+      family,
+      nearModel,
+      anchors,
+      points: built.points,
+      center: built.center,
+    };
     rigs.set(key, rig);
     return rig;
   }
@@ -326,6 +339,8 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
       return;
     }
     const center = modelCenter(model, _scratchCenter);
+    if (!rig.center) rig.center = new Cartesian3();
+    Cartesian3.clone(center, rig.center);
     const m = model.modelMatrix;
     for (let i = 0; i < rig.anchors.length; i += 1) {
       const def = rig.anchors[i];
@@ -390,7 +405,11 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
       modelScale: rig.modelScale,
       computedScale: rig.computedScale,
       baseScale: rig.baseScale,
-      points: rig.points.map((point) => ({
+      origin: rig.center
+        ? { x: rig.center.x, y: rig.center.y, z: rig.center.z }
+        : null,
+      points: rig.points.map((point, index) => ({
+        id: rig.anchors[index]?.id || null,
         position: {
           x: point.position.x,
           y: point.position.y,
