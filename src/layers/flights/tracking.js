@@ -23,6 +23,7 @@ import {
   TRACKED_MODEL_MAX_LOAD_FAILS,
   TRACKED_MODEL_RETRY_BACKOFF_MS,
   CYAN_TRANSPARENT,
+  trackedLabelStaleActive,
 } from './policy.js';
 import { roundHeadingDegrees } from '../../geo/headingDegrees.js';
 import { createTrackingTrail } from './trackingTrail.js';
@@ -480,14 +481,18 @@ export function createTracking({
     const spd = info.velocity
       ? quantity(Math.round(info.velocity * 1.944), 'kts')
       : '';
-    // P2-21 口径：追踪标签的 STALE 表示" coasting（连续丢拍/退避中）"，
+    // P2-21 口径：追踪标签的 STALE 表示"这一架自己连续丢拍/变暗"，
     // 与快照级 STALE（age > 10min）和服务端 cache stale（2min 信用策略）是
     // 三个独立语义，README「 freshness 口径」一节有对照表。
-    const staleActive = Boolean(
-      flightState.store.records.missingPolls.get(icao24) ||
-      flightState.store.records.isStaleVisual(icao24) ||
-      flightState.store.feed._backoff,
-    );
+    // 2026-12-13：feed._backoff 不再直接计入——一次瞬时超时/退避会让标签闪
+    // STALE，而飞机仍在按拍刷新。改由 policy.trackedLabelStaleActive 看这一架
+    // 自己的缺席/变暗/接触龄（直连补数会持续刷新被跟踪目标），源级故障由
+    // 状态栏负责表达。
+    const staleActive = trackedLabelStaleActive({
+      missing: Boolean(flightState.store.records.missingPolls.get(icao24)),
+      staleVisual: flightState.store.records.isStaleVisual(icao24),
+      lastContactEpochMs: info.lastContactEpochMs,
+    });
     const stale = staleActive ? t('STALE') : '';
     const tokens = [cs, fl, spd, stale].filter(Boolean);
     // F4/P2-4: while coasting, the velocity token is last-known, not live —

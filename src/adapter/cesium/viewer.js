@@ -138,6 +138,9 @@ export async function createViewer({
   for (const item of baseLayers) {
     if (item.layer !== initialLayer) viewer.imageryLayers.add(item.layer);
   }
+  // The sun clock owns the absolute UTC instant; never let Cesium advance the
+  // simulation clock behind requestRenderMode.
+  viewer.clock.shouldAnimate = false;
 
   // 地形：controller 暴露在 viewer.__terrain 上，供设置面板“三维地形”切换。
   // 初始模式按 `?terrain=off|local|reearth` > localStorage > VITE_TERRAIN_URL >

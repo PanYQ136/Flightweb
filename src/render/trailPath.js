@@ -220,15 +220,35 @@ export function buildTrailBody(fixes, displayTimeSec, options = {}) {
   if (body.length === 1) {
     return {
       positions: [Cesium.Cartesian3.clone(body[0].position)],
+      heights: [_geodeticHeight(body[0].position)],
       endFix: body[0],
       endIndex,
     };
   }
+  const positions = _smoothFixPath(body, maxPoints);
   return {
-    positions: _smoothFixPath(body, maxPoints),
+    // Per-point geodetic height, index-aligned with `positions`. Trail
+    // colouring uses it; geometry consumers ignore it. One pass over the
+    // final point list (~400 iterations at poll cadence) is cheaper and far
+    // less invasive than threading heights through every densify/decimate
+    // branch of the path builder.
+    heights: positions.map(_geodeticHeight),
+    positions,
     endFix: body[body.length - 1],
     endIndex,
   };
+}
+
+/** Geodetic height of a Cartesian3; 0 for anything unreadable. */
+function _geodeticHeight(position) {
+  const carto = Cesium.Cartographic.fromCartesian(
+    position,
+    undefined,
+    _scratchCartoP,
+  );
+  const h = carto && Number.isFinite(carto.height) ? carto.height : 0;
+  _scratchCartoP.height = 0;
+  return h;
 }
 
 /**

@@ -10,6 +10,7 @@ import {
 import { clientNetworkKey, makeCostRateLimiter } from '../common/rate-limit.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { adsbFiPointUrl } from './adsbfi.js';
+import { trackedIcaoFromRequest, withTrackedTarget } from './trackedTarget.js';
 import {
   ADSBFI_TIMEOUT_MS,
   ADSBLOL_POINT_TIMEOUT_MS,
@@ -545,6 +546,11 @@ async function serveAdsbLolPointFallback(
 ) {
   const fallback = await fetchAdsbLolPointFallback(req, prefer);
   if (!fallback) return false;
+  // 区域兜底只覆盖 250 nm：被跟踪目标可能在圈外，补一次单机查询再发。
+  const tracked = await withTrackedTarget(
+    fallback.body,
+    trackedIcaoFromRequest(req),
+  );
   res.writeHead(200, {
     ...buildOpenSkyHeaders({
       cacheStatus: fallback.cacheStatus,
@@ -556,8 +562,9 @@ async function serveAdsbLolPointFallback(
     'X-Flight-Requested': requested,
     'X-Flight-Coverage': `${ADSBLOL_POINT_RADIUS_NM}nm regional fallback`,
     'X-Flight-Count': String(fallback.count),
+    ...tracked.headers,
   });
-  endBody(req, res, fallback.body);
+  endBody(req, res, tracked.body);
   return true;
 }
 
@@ -582,6 +589,9 @@ export function openSkyProxy() {
   const installMiddleware = (server) => {
     server.middlewares.use('/api/flights', async (req, res, next) => {
       let cacheKey = 'global';
+      // ?track=<icao24>：被跟踪的那一架走免费区域直连补数（trackedTarget.js），
+      // 主链 TTL 拉到 90/300 s 时它仍然按拍刷新。放在 try 外，兜底分支也要用。
+      const trackedIcao = trackedIcaoFromRequest(req);
       try {
         // This mount also matches its /track route, served by its own handler.
         if (new URL(req.url || '/', 'http://localhost').pathname !== '/')
@@ -662,9 +672,9 @@ export function openSkyProxy() {
             reason: 'cached',
           };
           const isStale = now - cached.at >= _openskyTtlMs;
-          res.writeHead(
-            cached.status || 200,
-            buildOpenSkyHeaders({
+          const tracked = await withTrackedTarget(cached.body, trackedIcao);
+          res.writeHead(cached.status || 200, {
+            ...buildOpenSkyHeaders({
               cacheStatus: isStale ? 'STALE' : 'HIT',
               requestedMode: cachedMeta.requestedMode || requestedMode,
               usedMode: cachedMeta.usedMode || 'unknown',
@@ -678,8 +688,9 @@ export function openSkyProxy() {
                 ? (_openskyCooldownUntil - now) / 1000
                 : undefined,
             }),
-          );
-          endBody(req, res, cached.body);
+            ...tracked.headers,
+          });
+          endBody(req, res, tracked.body);
           return;
         }
         // Cooling down with nothing cached (cold start into a rate limit):
@@ -874,9 +885,9 @@ export function openSkyProxy() {
           // the layer keeps rendering (STALE-cued) instead of dying.
           const lastGood = _openskyCache.get(cacheKey);
           if (lastGood && lastGood.status === 200) {
-            res.writeHead(
-              200,
-              buildOpenSkyHeaders({
+            const tracked = await withTrackedTarget(lastGood.body, trackedIcao);
+            res.writeHead(200, {
+              ...buildOpenSkyHeaders({
                 cacheStatus: 'STALE',
                 requestedMode,
                 usedMode,
@@ -884,8 +895,9 @@ export function openSkyProxy() {
                 staleSeconds: (now - lastGood.at) / 1000,
                 retryAfterSeconds: cooldownMs / 1000,
               }),
-            );
-            endBody(req, res, lastGood.body);
+              ...tracked.headers,
+            });
+            endBody(req, res, tracked.body);
             return;
           }
         }
@@ -927,16 +939,17 @@ export function openSkyProxy() {
           }
         }
 
-        res.writeHead(
-          upstream.status,
-          buildOpenSkyHeaders({
+        const tracked = await withTrackedTarget(body, trackedIcao);
+        res.writeHead(upstream.status, {
+          ...buildOpenSkyHeaders({
             cacheStatus: 'MISS',
             requestedMode,
             usedMode,
             reason,
           }),
-        );
-        endBody(req, res, body);
+          ...tracked.headers,
+        });
+        endBody(req, res, tracked.body);
       } catch (e) {
         console.error('[OpenSky Proxy]', e.message);
         const cachedOnError = _openskyCache.get(cacheKey);
@@ -948,17 +961,21 @@ export function openSkyProxy() {
             usedMode: 'unknown',
             reason: 'cached_stale',
           };
-          res.writeHead(
-            cachedOnError.status || 200,
-            buildOpenSkyHeaders({
+          const tracked = await withTrackedTarget(
+            cachedOnError.body,
+            trackedIcao,
+          );
+          res.writeHead(cachedOnError.status || 200, {
+            ...buildOpenSkyHeaders({
               cacheStatus: 'STALE',
               requestedMode:
                 cachedMeta.requestedMode || OPENSKY_AUTH_MODE_DEFAULT,
               usedMode: cachedMeta.usedMode || 'unknown',
               reason: cachedMeta.reason || 'cached_stale',
             }),
-          );
-          endBody(req, res, cachedOnError.body);
+            ...tracked.headers,
+          });
+          endBody(req, res, tracked.body);
           return;
         }
         const requestedMode = normalizeOpenSkyAuthMode(

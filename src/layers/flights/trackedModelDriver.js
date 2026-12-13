@@ -30,7 +30,10 @@ import {
 import { familyFromModelUrl } from './aircraftLightRig.js';
 import { modelHeadingOffsetDeg } from './policy.js';
 import { SELECTED_BASE_BLEND_AMOUNT, TRACKED_MODEL_MIN_PX } from './policy.js';
-import { AIRCRAFT_ENVIRONMENT_MAP_OPTIONS } from '../../render/aircraftModelLighting.js';
+import {
+  AIRCRAFT_ENVIRONMENT_MAP_OPTIONS,
+  AIRCRAFT_FILL_SHADER,
+} from '../../render/aircraftModelLighting.js';
 import { trackedModelDisplayScale } from '../../view/trackedCamera.js';
 
 // 已完成 B2 铰链改造并通过网页验收的家族：翼面绕真实铰链转，可解除冻结。
@@ -152,6 +155,7 @@ export function createTrackedModelDriver({
       Cesium.Model.fromGltfAsync({
         url: resolveAsset(trackedSpec.url),
         asynchronous: false,
+        shadows: Cesium.ShadowMode.ENABLED,
         environmentMapOptions: AIRCRAFT_ENVIRONMENT_MAP_OPTIONS,
         minimumPixelSize: TRACKED_MODEL_MIN_PX,
         scale: trackedSpec.scale,
@@ -181,7 +185,7 @@ export function createTrackedModelDriver({
             ? trackedSpec.liveryTex
               ? liveryTextureShaderFor(trackedSpec.liveryTex)
               : basePaintShaderFor()
-            : undefined,
+            : AIRCRAFT_FILL_SHADER,
         // Pick id (H1): without it, clicking the very plane being tracked read as
         // EMPTY SPACE (scene.pick → primitive with no id) → an unintended
         // deselect. With the icao, the click handler recognizes it as ours.

@@ -1,0 +1,56 @@
+{
+  "subject": "B789 native 787-9 CSL atlas import",
+  "date": "2026-11-29",
+  "source": "X-CSL B787-900 package (https://x-csl.ru/info/item/429)",
+  "sourceFiles": [
+    "B789_fuse.obj",
+    "B789_anim.obj",
+    "BAW.png",
+    "CSN.png",
+    "QTR.png",
+    "UAL.png"
+  ],
+  "geometry": "HVN 787-9 hull (12,536 vertices, 63.26 m x 60.61 m)",
+  "method": "Bake each X-CSL atlas onto the 787-9 hull, then reflect the title block of the mirrored paint row in place. The source atlas paints one fuselage row per side and the opposing row is a horizontal mirror; Cesium cannot mirror-sample, so the mirrored copy has to be corrected inside the atlas before baking.",
+  "colorFix": "baseColorFactor forced to [1,1,1,1]; the trimesh re-export left the previous 0.4 factor, which rendered the hull at 40% brightness.",
+  "replacements": {
+    "BAW": {
+      "bytes": 1014488,
+      "sha256": "12f48e798e4bb3534047956087e7ad5282ed72aa209bb25b3725899b5e1ad15c",
+      "atlasFix": "title strip flipped (2 rects)"
+    },
+    "CSN": {
+      "bytes": 1017960,
+      "sha256": "a5e0b4f672426317456a16b2719b7755f1540de8940a40ae5d9e8822ac46827f",
+      "atlasFix": "Chinese title strip flipped (2 rects)"
+    },
+    "QTR": {
+      "bytes": 1716248,
+      "sha256": "88d990d787981368f81d7d35916315c65dee282f3c4e84ba9efaf2334e099f6b",
+      "atlasFix": "both fuselage rows mirrored (0-17%, 17-34%)"
+    },
+    "UAL": {
+      "bytes": 762136,
+      "sha256": "408881f5396e1cd07fca476c46ea10836d9f981339cb5314954016b6f15590b0",
+      "atlasFix": "UNITED title strip flipped (2 rects)"
+    }
+  },
+  "dimensionsM": {
+    "length": 63.26,
+    "span": 60.61,
+    "height": 18.42
+  },
+  "decision": "accepted: B789 BAW/CSN/QTR/UAL now ship on a true 787-9 mesh and are removed from FOREIGN_LIVERY_GEOMETRY / FOREIGN_GEOMETRY_BASE, so they are no longer approximate",
+  "limits": [
+    "CSN: the port-side English wordmark 'CHINA SOUTHERN' still reads mirrored; the Chinese title is correct on both sides.",
+    "QTR: engine cowl no longer carries the QATAR bleed after the engine split (tools/fix-b789-engines.py), but the cowl is a flat paint colour without fan/duct detail.",
+    "BAW/UAL: small secondary marks (DREAMLINER wordmark, registration) read mirrored on one side."
+  ],
+  "runtime": "Cesium 1.138 side views rendered through the built-in browser (ego), both sides per airline, at a fixed 115 m range camera.",
+  "engineFix": {
+    "date": "2026-11-29",
+    "problem": "X-CSL 的 B789_fuse.obj 把发动机短舱（左右各 228 面）的 UV 摊在机翼贴图上，机翼一行一色 + 银色前缘锯齿，Cesium 里短舱出现蓝/银碎块，QTR 的 QATAR 字标还溢到短舱。",
+    "method": "tools/fix-b789-engines.py：按连通分量识别短舱，拆成独立 primitive，cowl 材质为漆面白（QTR 略灰），最前端 0.45 m 唇口与内壁用深金属灰；机身材质保持不变。",
+    "residual": "短舱细节被简化（无风扇盘、无进气内壁阴影），高光/分层不如专门的短舱贴图；787 的锯齿尾喷口沿用原图集，未改。"
+  }
+}

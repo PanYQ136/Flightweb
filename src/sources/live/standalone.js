@@ -78,6 +78,9 @@ export function createFlightSource({
       }
       // R1：手动选源透传服务端 ?src=；非法值服务端回落 opensky。
       params.set('src', feed);
+      // 被跟踪目标透传：服务端用免费区域源给它单独补数（trackedTarget.js）。
+      if (typeof query.track === 'string' && query.track.trim())
+        params.set('track', query.track.trim());
       const { response, payload } = await readResponse(
         fetchImpl,
         `/api/flights${params.size ? '?' + params : ''}`,

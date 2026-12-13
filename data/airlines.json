@@ -1,0 +1,707 @@
+{
+  "CCA": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "AIR CHINA"
+  },
+  "CES": {
+    "tail": "#1B3F94",
+    "accent": "#E4002B",
+    "title": "CHINA EASTERN AIRLINES"
+  },
+  "CSN": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "CHINA SOUTHERN AIRLINE"
+  },
+  "CHH": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "HAINAN AIRLINES"
+  },
+  "CXA": {
+    "tail": "#0B4EA2",
+    "accent": "#E4002B",
+    "title": "XIAMEN AIR"
+  },
+  "CSZ": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "SHENZHEN AIRLINES"
+  },
+  "CSC": {
+    "tail": "#C8102E",
+    "accent": "#1B3F94",
+    "title": "SICHUAN AIRLINES"
+  },
+  "CDG": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "SHANDONG AIRLINES"
+  },
+  "CSH": {
+    "tail": "#C8102E",
+    "accent": "#1B3F94",
+    "title": "SHANGHAI AIRLINES"
+  },
+  "CQH": {
+    "tail": "#00A650",
+    "accent": "#F5C518",
+    "title": "SPRING AIRLINES"
+  },
+  "CDC": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "LOONG AIR"
+  },
+  "CBJ": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "BEIJING CAPITAL AIRLIN"
+  },
+  "CQN": {
+    "tail": "#C8102E",
+    "accent": "#1B3F94",
+    "title": "CHONGQING AIRLINES"
+  },
+  "CYZ": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "CHINA POSTAL AIRLINES"
+  },
+  "CUA": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "CHINA UNITED AIRLINES"
+  },
+  "DKH": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "JUNEYAO AIR"
+  },
+  "HXA": {
+    "tail": "#00A650",
+    "accent": "#F5C518",
+    "title": "CHINA EXPRESS AIRLINES"
+  },
+  "OKA": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "OKAY AIRWAYS"
+  },
+  "GDC": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "GRAND CHINA AIR"
+  },
+  "RLH": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "RUILI AIRLINES"
+  },
+  "FZA": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "FUZHOU AIRLINES"
+  },
+  "LKE": {
+    "tail": "#00A650",
+    "accent": "#F5C518",
+    "title": "LUCKY AIR"
+  },
+  "UEA": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "CHENGDU AIRLINES"
+  },
+  "GCR": {
+    "tail": "#C8102E",
+    "accent": "#1B3F94",
+    "title": "TIANJIN AIRLINES"
+  },
+  "JYH": {
+    "tail": "#F5C518",
+    "accent": "#1B3F94",
+    "title": "9 AIR"
+  },
+  "CPA": {
+    "tail": "#006564",
+    "accent": "#B5A36A",
+    "title": "CATHAY PACIFIC"
+  },
+  "HDA": {
+    "tail": "#7B2D8E",
+    "accent": "#F5C518",
+    "title": "HK EXPRESS"
+  },
+  "CRK": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "HONG KONG AIRLINES"
+  },
+  "AMU": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "AIR MACAU"
+  },
+  "EVA": {
+    "tail": "#00693E",
+    "accent": "#F5C518",
+    "title": "EVA AIR"
+  },
+  "CAL": {
+    "tail": "#C8102E",
+    "accent": "#1B3F94",
+    "title": "CHINA AIRLINES"
+  },
+  "SJX": {
+    "tail": "#1B3F94",
+    "accent": "#B5A36A",
+    "title": "STARLUX AIRLINES"
+  },
+  "ANA": {
+    "tail": "#0B4EA2",
+    "accent": "#00A0E9",
+    "title": "ALL NIPPON AIRWAYS"
+  },
+  "JAL": {
+    "tail": "#C8102E",
+    "accent": "#111111",
+    "title": "JAPAN AIRLINES"
+  },
+  "KAL": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "KOREAN AIR"
+  },
+  "AAR": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "ASIANA AIRLINES"
+  },
+  "SIA": {
+    "tail": "#1B3F94",
+    "accent": "#F5C518",
+    "title": "SINGAPORE AIRLINES"
+  },
+  "SLK": {
+    "tail": "#F5C518",
+    "accent": "#111111",
+    "title": "SCOOT"
+  },
+  "MAS": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "MALAYSIA AIRLINES"
+  },
+  "AXM": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "AIRASIA"
+  },
+  "THA": {
+    "tail": "#5B2D8E",
+    "accent": "#F5C518",
+    "title": "THAI AIRWAYS"
+  },
+  "GIA": {
+    "tail": "#0B4EA2",
+    "accent": "#00A0E9",
+    "title": "GARUDA INDONESIA"
+  },
+  "LNI": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "LION AIR"
+  },
+  "PAL": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "PHILIPPINE AIRLINES"
+  },
+  "CEB": {
+    "tail": "#F5C518",
+    "accent": "#1B3F94",
+    "title": "CEBU PACIFIC"
+  },
+  "HVN": {
+    "tail": "#00693E",
+    "accent": "#F5C518",
+    "title": "VIETNAM AIRLINES"
+  },
+  "VJC": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "VIETJET AIR"
+  },
+  "AIQ": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "THAI AIRASIA"
+  },
+  "UAE": {
+    "tail": "#C8102E",
+    "accent": "#B5A36A",
+    "title": "EMIRATES"
+  },
+  "ETD": {
+    "tail": "#B5A36A",
+    "accent": "#111111",
+    "title": "ETIHAD AIRWAYS"
+  },
+  "QTR": {
+    "tail": "#662046",
+    "accent": "#B5A36A",
+    "title": "QATAR AIRWAYS"
+  },
+  "SVA": {
+    "tail": "#00693E",
+    "accent": "#B5A36A",
+    "title": "SAUDIA"
+  },
+  "KAC": {
+    "tail": "#0B4EA2",
+    "accent": "#B5A36A",
+    "title": "KUWAIT AIRWAYS"
+  },
+  "ELY": {
+    "tail": "#0B4EA2",
+    "accent": "#B5A36A",
+    "title": "EL AL"
+  },
+  "AIC": {
+    "tail": "#C8102E",
+    "accent": "#B5A36A",
+    "title": "AIR INDIA"
+  },
+  "IGO": {
+    "tail": "#1B3F94",
+    "accent": "#00A0E9",
+    "title": "INDIGO"
+  },
+  "SEJ": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "SPICEJET"
+  },
+  "VTI": {
+    "tail": "#5B2D8E",
+    "accent": "#B5A36A",
+    "title": "VISTARA"
+  },
+  "PIA": {
+    "tail": "#00693E",
+    "accent": "#B5A36A",
+    "title": "PAKISTAN INTERNATIONAL"
+  },
+  "SQC": {
+    "tail": "#1B3F94",
+    "accent": "#F5C518",
+    "title": "SINGAPORE AIRLINES CAR"
+  },
+  "BAW": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "BRITISH AIRWAYS"
+  },
+  "EZY": {
+    "tail": "#FF6600",
+    "accent": "#111111",
+    "title": "EASYJET"
+  },
+  "VIR": {
+    "tail": "#C8102E",
+    "accent": "#B5A36A",
+    "title": "VIRGIN ATLANTIC"
+  },
+  "DLH": {
+    "tail": "#0B4EA2",
+    "accent": "#F5C518",
+    "title": "LUFTHANSA"
+  },
+  "EWG": {
+    "tail": "#5B2D8E",
+    "accent": "#F5C518",
+    "title": "EUROWINGS"
+  },
+  "AFR": {
+    "tail": "#1B3F94",
+    "accent": "#C8102E",
+    "title": "AIR FRANCE"
+  },
+  "TVF": {
+    "tail": "#00A650",
+    "accent": "#FFFFFF",
+    "title": "TRANSAVIA FRANCE"
+  },
+  "KLM": {
+    "tail": "#00A0E9",
+    "accent": "#0B4EA2",
+    "title": "KLM"
+  },
+  "TRA": {
+    "tail": "#00A650",
+    "accent": "#FFFFFF",
+    "title": "TRANSAVIA"
+  },
+  "IBE": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "IBERIA"
+  },
+  "VLG": {
+    "tail": "#F5C518",
+    "accent": "#111111",
+    "title": "VUELING"
+  },
+  "ANE": {
+    "tail": "#C8102E",
+    "accent": "#F5C518",
+    "title": "AIR NOSTRUM"
+  },
+  "AZA": {
+    "tail": "#0B4EA2",
+    "accent": "#00A650",
+    "title": "ITA AIRWAYS"
+  },
+  "SWR": {
+    "tail": "#C8102E",
+    "accent": "#FFFFFF",
+    "title": "SWISS"
+  },
+  "AUA": {
+    "tail": "#C8102E",
+    "accent": "#FFFFFF",
+    "title": "AUSTRIAN AIRLINES"
+  },
+  "SAS": {
+    "tail": "#0B4EA2",
+    "accent": "#B5A36A",
+    "title": "SAS"
+  },
+  "FIN": {
+    "tail": "#0B4EA2",
+    "accent": "#FFFFFF",
+    "title": "FINNAIR"
+  },
+  "NAX": {
+    "tail": "#C8102E",
+    "accent": "#FFFFFF",
+    "title": "NORWEGIAN"
+  },
+  "RYR": {
+    "tail": "#0B4EA2",
+    "accent": "#F5C518",
+    "title": "RYANAIR"
+  },
+  "EIN": {
+    "tail": "#00693E",
+    "accent": "#B5A36A",
+    "title": "AER LINGUS"
+  },
+  "TAP": {
+    "tail": "#00693E",
+    "accent": "#C8102E",
+    "title": "TAP AIR PORTUGAL"
+  },
+  "AEE": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "AEGEAN AIRLINES"
+  },
+  "THY": {
+    "tail": "#C8102E",
+    "accent": "#B5A36A",
+    "title": "TURKISH AIRLINES"
+  },
+  "LOT": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "LOT POLISH AIRLINES"
+  },
+  "CSA": {
+    "tail": "#C8102E",
+    "accent": "#0B4EA2",
+    "title": "CZECH AIRLINES"
+  },
+  "WZZ": {
+    "tail": "#5B2D8E",
+    "accent": "#C8102E",
+    "title": "WIZZ AIR"
+  },
+  "AFL": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "AEROFLOT"
+  },
+  "SBI": {
+    "tail": "#00A650",
+    "accent": "#FFFFFF",
+    "title": "S7 AIRLINES"
+  },
+  "UTA": {
+    "tail": "#0B4EA2",
+    "accent": "#F5C518",
+    "title": "UTAIR"
+  },
+  "UAL": {
+    "tail": "#0B4EA2",
+    "accent": "#B5A36A",
+    "title": "UNITED AIRLINES"
+  },
+  "DAL": {
+    "tail": "#C8102E",
+    "accent": "#0B4EA2",
+    "title": "DELTA AIR LINES"
+  },
+  "AAL": {
+    "tail": "#1B3F94",
+    "accent": "#C8102E",
+    "title": "AMERICAN AIRLINES"
+  },
+  "SWA": {
+    "tail": "#F5C518",
+    "accent": "#1B3F94",
+    "title": "SOUTHWEST AIRLINES"
+  },
+  "JBU": {
+    "tail": "#1B3F94",
+    "accent": "#00A650",
+    "title": "JETBLUE"
+  },
+  "ASA": {
+    "tail": "#00693E",
+    "accent": "#0B4EA2",
+    "title": "ALASKA AIRLINES"
+  },
+  "HAL": {
+    "tail": "#5B2D8E",
+    "accent": "#C8102E",
+    "title": "HAWAIIAN AIRLINES"
+  },
+  "FFT": {
+    "tail": "#00693E",
+    "accent": "#FFFFFF",
+    "title": "FRONTIER AIRLINES"
+  },
+  "NKS": {
+    "tail": "#F5C518",
+    "accent": "#111111",
+    "title": "SPIRIT AIRLINES"
+  },
+  "ACA": {
+    "tail": "#C8102E",
+    "accent": "#FFFFFF",
+    "title": "AIR CANADA"
+  },
+  "WJA": {
+    "tail": "#00693E",
+    "accent": "#00A0E9",
+    "title": "WESTJET"
+  },
+  "AMX": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "AEROMEXICO"
+  },
+  "VOI": {
+    "tail": "#5B2D8E",
+    "accent": "#F5C518",
+    "title": "VOLARIS"
+  },
+  "LAN": {
+    "tail": "#1B3F94",
+    "accent": "#C8102E",
+    "title": "LATAM AIRLINES"
+  },
+  "GLO": {
+    "tail": "#FF6600",
+    "accent": "#111111",
+    "title": "GOL"
+  },
+  "AZU": {
+    "tail": "#0B4EA2",
+    "accent": "#00A650",
+    "title": "AZUL"
+  },
+  "ARG": {
+    "tail": "#00A0E9",
+    "accent": "#FFFFFF",
+    "title": "AEROLINEAS ARGENTINAS"
+  },
+  "AVA": {
+    "tail": "#C8102E",
+    "accent": "#B5A36A",
+    "title": "AVIANCA"
+  },
+  "ETH": {
+    "tail": "#00693E",
+    "accent": "#F5C518",
+    "title": "ETHIOPIAN AIRLINES"
+  },
+  "KQA": {
+    "tail": "#00693E",
+    "accent": "#C8102E",
+    "title": "KENYA AIRWAYS"
+  },
+  "SAA": {
+    "tail": "#0B4EA2",
+    "accent": "#F5C518",
+    "title": "SOUTH AFRICAN AIRWAYS"
+  },
+  "MSR": {
+    "tail": "#0B4EA2",
+    "accent": "#F5C518",
+    "title": "EGYPTAIR"
+  },
+  "RAM": {
+    "tail": "#C8102E",
+    "accent": "#00693E",
+    "title": "ROYAL AIR MAROC"
+  },
+  "QFA": {
+    "tail": "#C8102E",
+    "accent": "#FFFFFF",
+    "title": "QANTAS"
+  },
+  "JST": {
+    "tail": "#FF6600",
+    "accent": "#111111",
+    "title": "JETSTAR"
+  },
+  "VOZ": {
+    "tail": "#C8102E",
+    "accent": "#FFFFFF",
+    "title": "VIRGIN AUSTRALIA"
+  },
+  "ANZ": {
+    "tail": "#111111",
+    "accent": "#FFFFFF",
+    "title": "AIR NEW ZEALAND"
+  },
+  "FDX": {
+    "tail": "#5B2D8E",
+    "accent": "#FF6600",
+    "title": "FEDEX EXPRESS"
+  },
+  "UPS": {
+    "tail": "#351C15",
+    "accent": "#FFB500",
+    "title": "UPS AIRLINES"
+  },
+  "GTI": {
+    "tail": "#0B4EA2",
+    "accent": "#FFFFFF",
+    "title": "ATLAS AIR"
+  },
+  "CKS": {
+    "tail": "#0B4EA2",
+    "accent": "#C8102E",
+    "title": "KALITTA AIR"
+  },
+  "CLX": {
+    "tail": "#C8102E",
+    "accent": "#0B4EA2",
+    "title": "CARGOLUX"
+  },
+  "BOX": {
+    "tail": "#F5C518",
+    "accent": "#111111",
+    "title": "AEROLOGIC"
+  },
+  "NCA": {
+    "tail": "#0B4EA2",
+    "accent": "#FFFFFF",
+    "title": "NIPPON CARGO AIRLINES"
+  },
+  "BOE": {
+    "tail": "#0B4EA2",
+    "accent": "#FFFFFF",
+    "title": "BOEING"
+  },
+  "AIB": {
+    "tail": "#1B3F94",
+    "accent": "#FFFFFF",
+    "title": "AIRBUS"
+  },
+  "FLO": {
+    "tail": "#00A650",
+    "accent": "#111111",
+    "title": "FLAIR AIRLINES"
+  },
+  "AMZ": {
+    "tail": "#0B2D5C",
+    "accent": "#D71920",
+    "title": "AEROMEXICO"
+  },
+  "FEI": {
+    "tail": "#1E5B38",
+    "accent": "#9BC53D",
+    "title": "FEI"
+  },
+  "JGO": {
+    "tail": "#6B1D2B",
+    "accent": "#D9C7A3",
+    "title": "JGO"
+  },
+  "PVI": {
+    "tail": "#1A1A1A",
+    "accent": "#D62828",
+    "title": "PVI"
+  },
+  "MSX": {
+    "tail": "#1E5B38",
+    "accent": "#9BC53D",
+    "title": "MSX"
+  },
+  "AEL": {
+    "tail": "#1E5B38",
+    "accent": "#9BC53D",
+    "title": "AEL"
+  },
+  "CSF": {
+    "tail": "#1E5B38",
+    "accent": "#9BC53D",
+    "title": "CSF"
+  },
+  "FOR": {
+    "tail": "#1E5B38",
+    "accent": "#9BC53D",
+    "title": "FOR"
+  },
+  "VAI": {
+    "tail": "#6B1D2B",
+    "accent": "#D9C7A3",
+    "title": "VAI"
+  },
+  "AGA": {
+    "tail": "#1A1A1A",
+    "accent": "#D62828",
+    "title": "AGA"
+  },
+  "EMR": {
+    "tail": "#12355B",
+    "accent": "#D4AF37",
+    "title": "EMR"
+  },
+  "EUK": {
+    "tail": "#12355B",
+    "accent": "#D4AF37",
+    "title": "EUK"
+  },
+  "FWA": {
+    "tail": "#0F6B6B",
+    "accent": "#F4F7F8",
+    "title": "FWA"
+  },
+  "GAL": {
+    "tail": "#6B1D2B",
+    "accent": "#D9C7A3",
+    "title": "GAL"
+  },
+  "QXE": {
+    "tail": "#0B2E59",
+    "accent": "#C8102E",
+    "title": "HORIZON AIR"
+  }
+}

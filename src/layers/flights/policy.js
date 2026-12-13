@@ -488,3 +488,32 @@ export function view3dTopdownNext(prevActive, heightM, pitchDeg) {
   if (heightM >= exit) return false;
   return Boolean(prevActive);
 }
+
+/**
+ * 追踪标签判 STALE 的接触龄阈值（秒）。
+ *
+ * 90 s ≈ 三个 30 s 轮询：低于它的空档是 OpenSky 常态丢拍（客户端航位推算
+ * 仍在走、飞机没停），不该把最后已知速度/高度标成「过期」；超过它才是真的
+ * 没有新消息。源级故障由状态栏的 backoff/banner 表达。
+ */
+export const TRACKED_STALE_CONTACT_SEC = 90;
+
+/**
+ * 纯函数：追踪标签是否该显示 STALE。
+ *
+ * 只由这一架自己的状态决定——连续缺席（missingPolls）、视觉陈旧
+ * （staleVisual）、或最后接触龄超过阈值。不再读 feed._backoff：一次瞬时
+ * 超时/退避就会置位，标签每飞一会儿闪一次 STALE，而飞机仍在按拍刷新。
+ */
+export function trackedLabelStaleActive({
+  missing = false,
+  staleVisual = false,
+  lastContactEpochMs = null,
+  now = Date.now(),
+} = {}) {
+  if (missing || staleVisual) return true;
+  const ageSec = Number.isFinite(lastContactEpochMs)
+    ? (now - lastContactEpochMs) / 1000
+    : null;
+  return ageSec != null && ageSec > TRACKED_STALE_CONTACT_SEC;
+}

@@ -155,6 +155,11 @@ export function liveryTextureShaderFor(texUrl) {
         // 这里按白底漆做 over 合成，透明区回落到机身白。
         vec3 base = vec3(0.93, 0.94, 0.96);
         material.diffuse = mix(base, t.rgb, clamp(t.a, 0.0, 1.0)) * u_gain;
+        // 与 AIRCRAFT_FILL_SHADER 同一套背光补光：晨昏掠射时不让背光面黑成剪影。
+        vec3 nFill = normalize(material.normalEC);
+        vec3 lFill = normalize(czm_lightDirectionEC);
+        float ndlFill = max(dot(nFill, lFill), 0.0);
+        material.emissive += vec3(0.30) * (1.0 - smoothstep(0.0, 0.55, ndlFill));
       }`,
   });
   rememberLru(texCache, texUrl, shader, MAX_TEXTURE_SHADERS);
@@ -179,6 +184,11 @@ export function basePaintShaderFor() {
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
         material.diffuse = vec3(0.93, 0.94, 0.96);
         material.roughness = 0.55;
+        // 与 AIRCRAFT_FILL_SHADER 同一套背光补光：晨昏掠射时不让背光面黑成剪影。
+        vec3 nFill = normalize(material.normalEC);
+        vec3 lFill = normalize(czm_lightDirectionEC);
+        float ndlFill = max(dot(nFill, lFill), 0.0);
+        material.emissive += vec3(0.30) * (1.0 - smoothstep(0.0, 0.55, ndlFill));
       }`,
   });
   return basePaintShader;

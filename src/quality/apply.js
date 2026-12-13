@@ -16,6 +16,8 @@ import {
   loadQualitySettings,
   saveQualitySettings,
 } from './store.js';
+import { createSunClock } from './sunClock.js';
+import { dynamicShadowDistance, shadowPolicy } from './sunMath.js';
 
 const COLOR_GRADE_SHADER = `
 uniform sampler2D colorTexture;
@@ -124,21 +126,49 @@ function applyImageryFilters(viewer, state) {
 
 function applyShadows(viewer, state) {
   const scene = viewer.scene;
-  viewer.shadows = Boolean(state.shadowsEnabled);
+  const info = viewer.__sunInfo;
+  const policy = info
+    ? shadowPolicy({
+        shadowsEnabled: Boolean(state.shadowsEnabled),
+        terrainLighting: Boolean(state.terrainLighting),
+        sunElevationDeg: info.sunElevationDeg,
+        cameraHeightMeters: info.cameraHeightMeters,
+      })
+    : { enabled: Boolean(state.shadowsEnabled) };
+  const effective = Boolean(policy.enabled);
+  viewer.shadows = effective;
   if (scene.globe) {
-    scene.globe.shadows = state.shadowsEnabled
+    scene.globe.shadows = effective
       ? Cesium.ShadowMode.ENABLED
       : Cesium.ShadowMode.DISABLED;
   }
   if (viewer.shadowMap) {
     viewer.shadowMap.size = Number(state.shadowMapSize);
     viewer.shadowMap.softShadows = Boolean(state.softShadows);
-    viewer.shadowMap.maximumDistance = Number(state.shadowMaximumDistance);
+    viewer.shadowMap.maximumDistance = info
+      ? dynamicShadowDistance(
+          state.shadowMaximumDistance,
+          info.cameraHeightMeters,
+        )
+      : Number(state.shadowMaximumDistance);
     viewer.shadowMap.darkness = Number(state.shadowDarkness);
+    // Official shadow-map sub-pixel correction; reduces acne on long
+    // low-sun shadows without moving the visible aircraft geometry.
+    viewer.shadowMap.normalOffset = true;
   }
 }
 
 function applySunTime(viewer, state) {
+  if (state.sunTimeMode === 'auto') {
+    if (viewer.__sunClock) {
+      viewer.__sunClock.syncNow();
+    } else {
+      viewer.clock.currentTime = Cesium.JulianDate.fromDate(new Date());
+      viewer.clock.shouldAnimate = false;
+    }
+    return;
+  }
+
   const hour = Number(state.sunTime);
   if (!Number.isFinite(hour)) return;
   const now = new Date();
@@ -151,7 +181,10 @@ function applySunTime(viewer, state) {
     0,
     0,
   );
+  viewer.clock.shouldAnimate = false;
   viewer.clock.currentTime = Cesium.JulianDate.fromDate(date);
+  viewer.__sunClock?.refresh();
+  if (!viewer.__sunClock) applyShadows(viewer, state);
 }
 
 function applyTilesetSetting(viewer, key, value) {
@@ -399,6 +432,7 @@ function applyOne(viewer, state, key, value, stages, capabilities, originals) {
       break;
     case 'terrainLighting':
       viewer.scene.globe.enableLighting = Boolean(value);
+      applyShadows(viewer, state);
       break;
     case 'vertexShadowDarkness':
       viewer.scene.globe.vertexShadowDarkness = Number(value);
@@ -406,6 +440,10 @@ function applyOne(viewer, state, key, value, stages, capabilities, originals) {
     case 'sunLighting':
       viewer.scene.globe.dynamicAtmosphereLighting = Boolean(value);
       viewer.scene.globe.dynamicAtmosphereLightingFromSun = Boolean(value);
+      break;
+    case 'sunTimeMode':
+      viewer.__sunClock?.setMode(state.sunTimeMode);
+      applySunTime(viewer, state);
       break;
     case 'sunTime':
       applySunTime(viewer, state);
@@ -738,7 +776,16 @@ export function createQualityController(
   const onBaseImageryChanged = () => applyImageryFilters(viewer, state);
   viewer.__baseImageryChanged?.addEventListener(onBaseImageryChanged);
 
+  // The clock is created before the first applyAll so every shadow write sees
+  // a real solar policy (night / high-altitude suppression), not the old
+  // "just follow the toggle" state.
+  const sunClock = createSunClock(viewer, {
+    mode: state.sunTimeMode,
+    onUpdate: () => applyShadows(viewer, state),
+  });
+
   applyAll();
+  sunClock.refresh();
 
   const controller = {
     state,
@@ -769,6 +816,7 @@ export function createQualityController(
         storage: initialStorage,
         profile,
       });
+      sunClock.dispose();
       viewer.__baseImageryChanged?.removeEventListener(onBaseImageryChanged);
       for (const stage of Object.values(stages)) {
         if (stage) viewer.scene?.postProcessStages?.remove(stage);

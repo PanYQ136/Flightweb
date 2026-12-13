@@ -35,6 +35,12 @@ import {
   readQualityPayload,
   saveQualitySettings,
 } from '../src/quality/store.js';
+import {
+  dynamicShadowDistance,
+  meanSolarTimeHours,
+  shadowPolicy,
+  solarElevationDeg,
+} from '../src/quality/sunMath.js';
 import { parseTiandituTile } from '../server/providers/imagery/tianditu.js';
 
 function memoryStorage() {
@@ -86,13 +92,18 @@ test('画质：RTX 3060 默认 4× MSAA / SSE 1，低档默认关闭 MSAA / SSE 
   assert.equal(rtx.globeSse, 1);
   assert.equal(rtx.tileCacheSize, 100);
   assert.equal(rtx.targetFrameRate, 60);
-  assert.equal(rtx.shadowsEnabled, false);
+  assert.equal(rtx.shadowsEnabled, true);
+  assert.equal(rtx.terrainLighting, true);
+  assert.equal(rtx.sunLighting, true);
+  assert.equal(rtx.sunTimeMode, 'auto');
   assert.equal(rtx.toneMapping, 'ACES');
   assert.equal(rtx.gamma, 2.2);
 
   const low = qualityDefaults({ rtx3060: false, gpuTier: 'low' });
   assert.equal(low.antiAliasing, 'off');
   assert.equal(low.globeSse, 4);
+  assert.equal(low.shadowsEnabled, false);
+  assert.equal(low.terrainLighting, true);
 });
 
 test('画质：滑块归一化会吸附步长并限制范围，非法开关/轮盘回默认', () => {
@@ -134,18 +145,25 @@ test('画质：依赖禁用覆盖阴影、HDR、tileset 与点云子项', () => 
     'shadowMaximumDistance',
     'shadowDarkness',
   ]) {
-    assert.equal(rowEnabled(QUALITY_ROW_BY_KEY.get(key), shadowsOff), false, key);
+    assert.equal(
+      rowEnabled(QUALITY_ROW_BY_KEY.get(key), shadowsOff),
+      false,
+      key,
+    );
   }
   assert.equal(
-    rowEnabled(
-      QUALITY_ROW_BY_KEY.get('shadowMapSize'),
-      { ...defaults, shadowsEnabled: true },
-    ),
+    rowEnabled(QUALITY_ROW_BY_KEY.get('shadowMapSize'), {
+      ...defaults,
+      shadowsEnabled: true,
+    }),
     true,
   );
 
   assert.equal(
-    rowEnabled(QUALITY_ROW_BY_KEY.get('toneMapping'), { ...defaults, hdr: false }),
+    rowEnabled(QUALITY_ROW_BY_KEY.get('toneMapping'), {
+      ...defaults,
+      hdr: false,
+    }),
     false,
   );
   assert.equal(
@@ -153,31 +171,28 @@ test('画质：依赖禁用覆盖阴影、HDR、tileset 与点云子项', () => 
     false,
   );
   assert.equal(
-    rowEnabled(
-      QUALITY_ROW_BY_KEY.get('gamma'),
-      { ...defaults, hdr: true },
-    ),
+    rowEnabled(QUALITY_ROW_BY_KEY.get('gamma'), { ...defaults, hdr: true }),
     true,
   );
   assert.equal(
-    rowEnabled(
-      QUALITY_ROW_BY_KEY.get('vertexShadowDarkness'),
-      { ...defaults, terrainLighting: false },
-    ),
+    rowEnabled(QUALITY_ROW_BY_KEY.get('vertexShadowDarkness'), {
+      ...defaults,
+      terrainLighting: false,
+    }),
     false,
   );
   assert.equal(
-    rowEnabled(
-      QUALITY_ROW_BY_KEY.get('cullWithChildrenBounds'),
-      { ...defaults, skipLevelOfDetail: false },
-    ),
+    rowEnabled(QUALITY_ROW_BY_KEY.get('cullWithChildrenBounds'), {
+      ...defaults,
+      skipLevelOfDetail: false,
+    }),
     false,
   );
   assert.equal(
-    rowEnabled(
-      QUALITY_ROW_BY_KEY.get('pointCloudEdlStrength'),
-      { ...defaults, pointCloudAttenuation: false },
-    ),
+    rowEnabled(QUALITY_ROW_BY_KEY.get('pointCloudEdlStrength'), {
+      ...defaults,
+      pointCloudAttenuation: false,
+    }),
     false,
   );
 });
@@ -234,6 +249,101 @@ test('画质：localStorage 版本校验、清洗与恢复默认', () => {
   assert.equal(loadQualitySettings({ profile, storage }).hdr, false);
 });
 
+test('太阳：夏至正午与极夜高度角符合物理基线', () => {
+  const summerNoon = new Date(Date.UTC(2026, 5, 21, 12, 0, 0));
+  const tropic = solarElevationDeg(summerNoon, 23.44, 0);
+  assert.ok(tropic > 88 && tropic <= 90, `tropic=${tropic}`);
+  const southPole = solarElevationDeg(summerNoon, -90, 0);
+  assert.ok(Math.abs(southPole + 23.44) < 1.2, `south=${southPole}`);
+  assert.ok(Number.isFinite(meanSolarTimeHours(summerNoon, 15)));
+  assert.ok(
+    Math.abs(meanSolarTimeHours(summerNoon, 15) - 13) < 1e-9,
+    '15°E mean solar clock should be UTC+1h',
+  );
+  assert.equal(solarElevationDeg('not-a-date', 0, 0), NaN);
+});
+
+test('太阳：阴影策略按夜间、地形光照与相机高度自动启停', () => {
+  const base = {
+    shadowsEnabled: true,
+    terrainLighting: true,
+    cameraHeightMeters: 1000,
+  };
+  assert.equal(shadowPolicy({ ...base, sunElevationDeg: -8 }).enabled, false);
+  assert.equal(shadowPolicy({ ...base, sunElevationDeg: -8 }).reason, 'night');
+  assert.equal(shadowPolicy({ ...base, sunElevationDeg: 3 }).enabled, true);
+  assert.equal(
+    shadowPolicy({ ...base, shadowsEnabled: false, sunElevationDeg: 30 })
+      .enabled,
+    false,
+  );
+  assert.equal(
+    shadowPolicy({
+      ...base,
+      terrainLighting: false,
+      sunElevationDeg: 30,
+    }).enabled,
+    false,
+  );
+  assert.equal(
+    shadowPolicy({
+      ...base,
+      cameraHeightMeters: 200_000,
+      sunElevationDeg: 30,
+    }).enabled,
+    false,
+  );
+  assert.equal(shadowPolicy({ ...base, sunElevationDeg: NaN }).enabled, false);
+});
+
+test('太阳：阴影贴图距离随相机高度收敛', () => {
+  assert.equal(dynamicShadowDistance(50000, 836), 8000);
+  assert.equal(dynamicShadowDistance(50000, 2470), 8000);
+  assert.equal(dynamicShadowDistance(50000, 12000), 30000);
+  assert.equal(dynamicShadowDistance(50000, 120000), 50000);
+  assert.equal(dynamicShadowDistance(20000, 12000), 20000);
+});
+
+test('太阳：太阳时间模式与手动滑杆依赖', () => {
+  const profile = { rtx3060: true, gpuTier: 'high' };
+  const defaults = qualityDefaults(profile);
+  assert.equal(defaults.sunTimeMode, 'auto');
+  assert.equal(rowEnabled(QUALITY_ROW_BY_KEY.get('sunTime'), defaults), false);
+  assert.equal(
+    rowEnabled(QUALITY_ROW_BY_KEY.get('sunTime'), {
+      ...defaults,
+      sunTimeMode: 'manual',
+    }),
+    true,
+  );
+  assert.equal(
+    normalizeQualitySettings({ sunTimeMode: 'nonsense' }, profile).sunTimeMode,
+    'auto',
+  );
+});
+
+test('画质：旧版三个光照默认全部为关时迁移到新默认', () => {
+  const storage = memoryStorage();
+  const profile = { rtx3060: true, gpuTier: 'high' };
+  storage.setItem(
+    QUALITY_STORAGE_KEY,
+    JSON.stringify({
+      version: 1,
+      settings: {
+        ...qualityDefaults({ rtx3060: false, gpuTier: 'low' }),
+        shadowsEnabled: false,
+        terrainLighting: false,
+        sunLighting: false,
+      },
+    }),
+  );
+  const loaded = loadQualitySettings({ profile, storage });
+  assert.equal(loaded.shadowsEnabled, true);
+  assert.equal(loaded.terrainLighting, true);
+  assert.equal(loaded.sunLighting, true);
+  assert.equal(loaded.sunTimeMode, 'auto');
+});
+
 test('底图：天地图标识、图层、矩阵集与默认源', () => {
   assert.equal(DEFAULT_BASEMAP_MODE, 'esri');
   assert.deepEqual(BASEMAP_MODES, ['tianditu', 'auto', 'amap', 'esri']);
@@ -253,7 +363,10 @@ test('天地图：无 tk 不发瓦片请求，有 tk 生成基底+注记两层',
     layers.map((layer) => layer.role),
     ['base', 'labels'],
   );
-  assert.equal(layers[0].provider.tilingScheme.constructor.name, 'GeographicTilingScheme');
+  assert.equal(
+    layers[0].provider.tilingScheme.constructor.name,
+    'GeographicTilingScheme',
+  );
   assert.equal(layers[0].provider.maximumLevel, 17);
   assert.match(
     layers[0].provider.url,

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Trail gradient check</title>
+  <style>
+    html, body, #cesiumContainer { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0f14; }
+    .cesium-viewer-toolbar,
+    .cesium-viewer-bottom,
+    .cesium-viewer-fullscreenContainer,
+    .cesium-viewer-infoBoxContainer,
+    .cesium-viewer-selectionIndicatorContainer,
+    .cesium-viewer-geocoderContainer { display: none !important; }
+    #hud {
+      position: absolute; left: 12px; top: 12px; z-index: 9;
+      font: 12px/1.5 Consolas, monospace; color: #cfe9f7;
+      background: rgba(8, 18, 26, .82); border: 1px solid #1f3b4d;
+      border-radius: 8px; padding: 10px 12px; white-space: pre;
+    }
+  </style>
+  <link rel="stylesheet" href="/cesium/Widgets/widgets.css">
+  <script src="/cesium/Cesium.js"></script>
+</head>
+<body>
+<div id="cesiumContainer"></div>
+<div id="hud">loading…</div>
+<script>
+  // RGB 锚点版色板：绕开 Color.fromHsl 的色相偏差，改用 RGB 线性插值
+  const STOPS = [
+    { alt: 0, c: [232, 124, 60] },
+    { alt: 1500, c: [255, 186, 66] },
+    { alt: 3500, c: [168, 220, 80] },
+    { alt: 5500, c: [64, 214, 170] },
+    { alt: 8000, c: [34, 201, 232] },
+    { alt: 11000, c: [74, 140, 255] },
+    { alt: 14000, c: [143, 107, 255] },
+  ];
+
+  function rgbAt(altM) {
+    const a = Math.max(STOPS[0].alt, Math.min(STOPS[STOPS.length - 1].alt, altM));
+    let i = 0;
+    while (i < STOPS.length - 2 && a > STOPS[i + 1].alt) i++;
+    const s0 = STOPS[i];
+    const s1 = STOPS[i + 1];
+    const t = (a - s0.alt) / (s1.alt - s0.alt);
+    return [
+      s0.c[0] + (s1.c[0] - s0.c[0]) * t,
+      s0.c[1] + (s1.c[1] - s0.c[1]) * t,
+      s0.c[2] + (s1.c[2] - s0.c[2]) * t,
+    ];
+  }
+
+  function colorAt(altM, alpha = 1) {
+    const c = rgbAt(altM);
+    return new Cesium.Color(c[0] / 255, c[1] / 255, c[2] / 255, alpha);
+  }
+
+  /** 沿程高度 -> 1xN 色带的 data URL（走 Image 加载路径，避免 canvas 源差异）。 */
+  function bandUrl(heights, alpha = 1, width = 512) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = 1;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(width, 1);
+    for (let x = 0; x < width; x++) {
+      const t = x / (width - 1);
+      const idx = Math.min(heights.length - 1, Math.round(t * (heights.length - 1)));
+      const c = colorAt(heights[idx], alpha);
+      const i = x * 4;
+      img.data[i] = Math.round(c.red * 255);
+      img.data[i + 1] = Math.round(c.green * 255);
+      img.data[i + 2] = Math.round(c.blue * 255);
+      img.data[i + 3] = Math.round(c.alpha * 255);
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas.toDataURL('image/png');
+  }
+
+  const viewer = new Cesium.Viewer('cesiumContainer', {
+    timeline: false,
+    animation: false,
+    baseLayerPicker: false,
+    geocoder: false,
+    homeButton: false,
+    sceneModePicker: false,
+    navigationHelpButton: false,
+    fullscreenButton: false,
+    infoBox: false,
+    selectionIndicator: false,
+    creditContainer: document.createElement('div'),
+    requestRenderMode: false,
+  });
+  viewer.imageryLayers.removeAll();
+  viewer.scene.globe.show = false;
+  viewer.scene.skyAtmosphere.show = false;
+  viewer.scene.fog.enabled = false;
+  viewer.scene.highDynamicRange = false;
+  window.__viewer = viewer;
+
+  viewer.entities.add({
+    id: 'occluder',
+    position: Cesium.Cartesian3.fromDegrees(0.01, 0, 420),
+    box: {
+      dimensions: new Cesium.Cartesian3(880, 900, 840),
+      material: Cesium.Color.fromCssColorString('#4a5568'),
+    },
+  });
+
+  function linePositions(lat, heightAt) {
+    const pts = [];
+    for (let i = 0; i <= 200; i++) {
+      const lon = 0.002 + (0.016 * i) / 200;
+      pts.push(Cesium.Cartesian3.fromDegrees(lon, lat, heightAt(i / 200)));
+    }
+    return pts;
+  }
+
+  function addLine(id, lat, heightAt, heights, material, depthFailMaterial) {
+    viewer.entities.add({
+      id,
+      polyline: {
+        positions: linePositions(lat, heightAt),
+        width: 6,
+        arcType: Cesium.ArcType.NONE,
+        material,
+        depthFailMaterial,
+      },
+    });
+  }
+
+  const flat = new Array(201).fill(600);
+  const ramp = Array.from({ length: 201 }, (_, i) => 250 + 8600 * (i / 200));
+
+  const mode = new URLSearchParams(location.search).get('mode') || 'L3';
+  const want = (id) => mode === 'all' || mode.split(',').includes(id);
+
+  // L3: 纯色 + 纯色 depthFail（现有基线，必须正常）
+  if (want('L3'))
+    addLine('L3', -0.0025, () => 600, flat,
+      Cesium.Color.fromCssColorString('#00d4ff').withAlpha(0.85),
+      Cesium.Color.fromCssColorString('#00d4ff').withAlpha(0.4));
+
+  // L1: 渐变主材质 + 纯色 depthFail
+  if (want('L1'))
+    addLine('L1', 0.0025, () => 600, flat,
+      new Cesium.ImageMaterialProperty({ image: bandUrl(flat), transparent: true }),
+      Cesium.Color.fromCssColorString('#ff4444').withAlpha(0.45));
+
+  // L2: 纯红顶点色对照（判断顶点色通道本身是否正常）
+  if (want('L2')) {
+    const positions = linePositions(0, () => 600);
+    const geom = new Cesium.PolylineGeometry({
+      positions,
+      width: 6,
+      colors: positions.map(() => Cesium.Color.RED),
+      colorsPerVertex: true,
+      vertexFormat: Cesium.PolylineColorAppearance.VERTEX_FORMAT,
+      arcType: Cesium.ArcType.NONE,
+    });
+    viewer.scene.primitives.add(new Cesium.Primitive({
+      geometryInstances: new Cesium.GeometryInstance({ id: 'L2red', geometry: geom }),
+      appearance: new Cesium.PolylineColorAppearance({ translucent: false, renderState: { blending: Cesium.BlendingState.ALPHA_BLEND, depthMask: false } }),
+      asynchronous: false,
+    }));
+  }
+
+  // L4: 顶点色 Primitive（PolylineGeometry + colorsPerVertex），绕开 st 映射问题
+  function addVertexColorLine(id, lat, heightAt, heights, width = 6, alpha = 0.85) {
+    const positions = linePositions(lat, heightAt);
+    const colors = heights.map((h) => colorAt(h, alpha));
+    const geom = new Cesium.PolylineGeometry({
+      positions,
+      width,
+      colors,
+      colorsPerVertex: true,
+      vertexFormat: Cesium.PolylineColorAppearance.VERTEX_FORMAT,
+      arcType: Cesium.ArcType.NONE,
+    });
+    const prim = new Cesium.Primitive({
+      geometryInstances: new Cesium.GeometryInstance({ id, geometry: geom }),
+      appearance: new Cesium.PolylineColorAppearance({ translucent: false, renderState: { blending: Cesium.BlendingState.ALPHA_BLEND, depthMask: false } }),
+      asynchronous: false,
+    });
+    viewer.scene.primitives.add(prim);
+    return prim;
+  }
+
+  // L4: 64 段 Entity 分段渐变（每段纯色，段间共享端点），验证视觉平滑度
+  if (want('L4')) {
+    const SEG = 64;
+    const total = 200;
+    const lat = 0;
+    for (let s = 0; s < SEG; s++) {
+      const i0 = Math.round((s * total) / SEG);
+      const i1 = Math.round(((s + 1) * total) / SEG);
+      if (i1 <= i0) continue;
+      const pts = [];
+      for (let i = i0; i <= i1; i++) {
+        const t = i / total;
+        pts.push(Cesium.Cartesian3.fromDegrees(
+          0.002 + 0.016 * t, lat, 250 + 650 * t));
+      }
+      const midAlt = 250 + 650 * ((i0 + i1) / 2 / total);
+      const col = colorAt(midAlt, 0.85);
+      viewer.entities.add({
+        polyline: {
+          positions: pts,
+          width: 6,
+          arcType: Cesium.ArcType.NONE,
+          material: col,
+          depthFailMaterial: col.withAlpha(0.4),
+        },
+      });
+    }
+
+    // 对照点：同高度色板的纯色点，用来比对线的颜色是否准确
+    [0, 0.33, 0.66, 1].forEach((t) => {
+      const alt = 250 + 650 * t;
+      viewer.entities.add({
+        position: Cesium.Cartesian3.fromDegrees(0.002 + 0.016 * t, -0.005, alt),
+        point: {
+          pixelSize: 14,
+          color: colorAt(alt, 1),
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        },
+      });
+    });
+  }
+
+  if (mode === 'L4') {
+    viewer.camera.setView({
+      destination: Cesium.Cartesian3.fromDegrees(0.01, -0.030, 2600),
+      orientation: {
+        heading: Cesium.Math.toRadians(0),
+        pitch: Cesium.Math.toRadians(-18),
+        roll: 0,
+      },
+    });
+  } else {
+    viewer.camera.setView({
+      destination: Cesium.Cartesian3.fromDegrees(0.01, -0.013, 1450),
+      orientation: {
+        heading: Cesium.Math.toRadians(0),
+        pitch: Cesium.Math.toRadians(-20),
+        roll: 0,
+      },
+    });
+  }
+
+  const rgb = (c) => [c.red, c.green, c.blue].map((v) => Math.round(v * 255)).join(',');
+  document.getElementById('hud').textContent =
+    'mode=' + mode + '\n' + 'L1 gradient+solidDF  L2 gradient+gradientDF\n' +
+    'L3 solid+solidDF  L4 ramp(vertexColor)\n' +
+    'c250=' + rgb(colorAt(250)) + '  c4550=' + rgb(colorAt(4550)) +
+    '  c8850=' + rgb(colorAt(8850));
+
+  // 诊断图已移除（避免遮挡取样区域）
+
+  const sw = document.createElement('div');
+  sw.style.cssText = 'position:absolute;right:12px;top:12px;width:120px;height:60px;background:rgb(236,134,61);z-index:9';
+  document.body.appendChild(sw);
+  window.__ready = true;
+  console.log('[trail-gradient-check] ready mode=' + mode);
+</script>
+</body>
+</html>

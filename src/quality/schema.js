@@ -142,13 +142,15 @@ export function dependencyLabel(row, locale = 'zh') {
           : parent.en
         : dependency.key;
       return `${name} = ${
-        dependency.equals
-          ? locale === 'zh'
-            ? '开启'
-            : 'On'
-          : locale === 'zh'
-            ? '关闭'
-            : 'Off'
+        parent
+          ? formatValue(parent, dependency.equals, locale)
+          : dependency.equals
+            ? locale === 'zh'
+              ? '开启'
+              : 'On'
+            : locale === 'zh'
+              ? '关闭'
+              : 'Off'
       }`;
     })
     .join('，');

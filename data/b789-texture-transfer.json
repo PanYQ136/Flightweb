@@ -1,0 +1,10 @@
+{
+  "date": "2026-11-29",
+  "subject": "B789 texture transfer probe",
+  "donorGeometry": "public/models/liveries/b789/HVN.glb",
+  "donorTexture": "public/models/liveries/b788/BAW.glb",
+  "result": "rejected",
+  "evidence": "Candidate loads in Cesium after GLB chunk fix, but mapped texture renders uniformly gray; UV layout incompatible.",
+  "decision": "Keep B789 BAW/CSN/QTR/UAL approximate; do not ship candidate.",
+  "artifact": "D:/System/文档/Doubao/flight-web-fix-20261129/b789-candidate-texture-fail.png"
+}

@@ -18,6 +18,7 @@ import {
   trailFixAtOrBefore,
   TRAIL_BODY_MAX_POINTS,
 } from '../../render/trailPath.js';
+import { trailColorAt } from '../../render/trailColor.js';
 import { RENDER_DELAY_SEC, TRAIL_COLOR, TRAIL_MAX_POINTS } from './policy.js';
 
 const MIN_FIX_DISTANCE_SQ = 0.05 * 0.05;
@@ -94,7 +95,26 @@ export function createTrackingTrail({ flightState, parts, services }) {
       ? built.endFix.timeSec
       : null;
     flightState.tracking.trailBodyDirty = false;
-    flightState.tracking.trail.setPositions(built.positions);
+    // 2026-12-13: heights ride along with positions so the renderer can grade
+    // each segment by altitude (src/render/trailColor.js).
+    flightState.tracking.trail.setPositions(built.positions, built.heights);
+
+    // Keep the live head in the same hue family as the body's last point, or
+    // a warm low-altitude tail would end in a cyan line.
+    const headEntity = flightState.tracking.trailHeadEntity;
+    if (
+      headEntity &&
+      headEntity.polyline &&
+      Array.isArray(built.heights) &&
+      built.heights.length > 0
+    ) {
+      const headColor = trailColorAt(
+        built.heights[built.heights.length - 1],
+        1,
+      );
+      headEntity.polyline.material = headColor.withAlpha(0.9);
+      headEntity.polyline.depthFailMaterial = headColor.withAlpha(0.45);
+    }
   }
 
   /**

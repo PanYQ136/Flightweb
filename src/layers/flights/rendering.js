@@ -28,7 +28,10 @@ import {
   FLEET_CLUSTER_CELL_PX,
   FLEET_CLUSTER_INTERVAL_MS,
 } from './policy.js';
-import { AIRCRAFT_ENVIRONMENT_MAP_OPTIONS } from '../../render/aircraftModelLighting.js';
+import {
+  AIRCRAFT_ENVIRONMENT_MAP_OPTIONS,
+  AIRCRAFT_FILL_SHADER,
+} from '../../render/aircraftModelLighting.js';
 import { familyFromModelUrl } from './aircraftLightRig.js';
 import { createTrackedModelDriver } from './trackedModelDriver.js';
 import { createRenderingModelSpecs } from './renderingModelSpecs.js';
@@ -219,6 +222,9 @@ export function createRendering({
       model = await Cesium.Model.fromGltfAsync({
         url: resolveAsset(spec.url),
         asynchronous: false,
+        // Near-aircraft models must opt in explicitly; the fleet view is the
+        // only place where a runway shadow is visually meaningful.
+        shadows: Cesium.ShadowMode.ENABLED,
         environmentMapOptions: AIRCRAFT_ENVIRONMENT_MAP_OPTIONS,
         minimumPixelSize: MODEL_MIN_PX,
         scale: spec.scale,
@@ -229,7 +235,7 @@ export function createRendering({
         colorBlendAmount: flightState._irBoost ? 1.0 : spec.blendAmount,
         customShader: flightState._irBoost
           ? flightState._IR_UNLIT_SHADER
-          : undefined,
+          : AIRCRAFT_FILL_SHADER,
         id: icao24, // so scene.pick returns the icao for click-to-track
       });
       // FSLTL near assets split by frame: wide/line/livery variants carry the

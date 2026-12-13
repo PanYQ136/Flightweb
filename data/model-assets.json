@@ -1,0 +1,570 @@
+{
+  "schemaVersion": 1,
+  "description": "Aircraft model family registry. Source of truth for MODEL_ASSETS; run tools/build-model-assets.mjs after edits.",
+  "models": {
+    "a320": {
+      "url": "/models/a320.glb",
+      "bellyM": 5.6443,
+      "radiusM": 26.4114,
+      "label": "Airbus A320"
+    },
+    "a350": {
+      "url": "/models/a350.glb",
+      "bellyM": 8.5174,
+      "radiusM": 48.017,
+      "label": "Airbus A350"
+    },
+    "a35k": {
+      "url": "/models/csl/types/a35k.glb",
+      "bellyM": 7.6537,
+      "radiusM": 49.7141,
+      "label": "Airbus A350-1000"
+    },
+    "a380": {
+      "url": "/models/a380.glb",
+      "bellyM": 10.9601,
+      "radiusM": 54.845,
+      "label": "Airbus A380"
+    },
+    "b737": {
+      "url": "/models/b737.glb",
+      "bellyM": 6.1906,
+      "radiusM": 27.8314,
+      "label": "Boeing 737"
+    },
+    "b747": {
+      "url": "/models/airplane.glb",
+      "bellyM": 6.719,
+      "radiusM": 34.4102,
+      "label": "Boeing 747"
+    },
+    "b787": {
+      "url": "/models/b789.glb",
+      "bellyM": 7.81,
+      "radiusM": 44.0806,
+      "label": "Boeing 787"
+    },
+    "atr72": {
+      "url": "/models/atr72.glb",
+      "bellyM": 3.81,
+      "radiusM": 19.4937,
+      "label": "ATR 72"
+    },
+    "c172": {
+      "url": "/models/c172.glb",
+      "bellyM": 1.36,
+      "radiusM": 7.0052,
+      "label": "Cessna 172"
+    },
+    "citation2": {
+      "url": "/models/citation2.glb",
+      "bellyM": 2.86,
+      "radiusM": 11.2365,
+      "label": "Citation II"
+    },
+    "bell206": {
+      "url": "/models/bell206.glb",
+      "bellyM": 1.66,
+      "radiusM": 8.2407,
+      "label": "Bell 206"
+    },
+    "ask21": {
+      "url": "/models/ask21.glb",
+      "bellyM": 1.1869,
+      "radiusM": 4.3356,
+      "label": "ASK 21"
+    },
+    "f15": {
+      "url": "/models/f15.glb",
+      "bellyM": 2.3886,
+      "radiusM": 10.1925,
+      "label": "F-15 Eagle"
+    },
+    "mq9": {
+      "url": "/models/mq9.glb",
+      "bellyM": 2.02,
+      "radiusM": 12.0042,
+      "label": "MQ-9 Reaper"
+    },
+    "a310": {
+      "url": "/models/csl/a310.glb",
+      "bellyM": 7.582,
+      "radiusM": 28.0998,
+      "label": "Airbus A310"
+    },
+    "a330": {
+      "url": "/models/csl/a330.glb",
+      "bellyM": 8.252,
+      "radiusM": 41.3797,
+      "label": "Airbus A330"
+    },
+    "a340": {
+      "url": "/models/csl/a340.glb",
+      "bellyM": 7.472,
+      "radiusM": 43.0777,
+      "label": "Airbus A340"
+    },
+    "b717": {
+      "url": "/models/csl/b717.glb",
+      "bellyM": 4.0382,
+      "radiusM": 20.5711,
+      "label": "Boeing 717"
+    },
+    "b757": {
+      "url": "/models/csl/b757.glb",
+      "bellyM": 6.5381,
+      "radiusM": 23.9876,
+      "label": "Boeing 757"
+    },
+    "b767": {
+      "url": "/models/csl/b767.glb",
+      "bellyM": 7.5115,
+      "radiusM": 29.1585,
+      "label": "Boeing 767"
+    },
+    "b777": {
+      "url": "/models/csl/b777.glb",
+      "bellyM": 8.5736,
+      "radiusM": 37.758,
+      "label": "Boeing 777"
+    },
+    "bae146": {
+      "url": "/models/csl/bae146.glb",
+      "bellyM": 3.952,
+      "radiusM": 18.6903,
+      "label": "BAe 146"
+    },
+    "l410": {
+      "url": "/models/csl/l410.glb",
+      "bellyM": 2.61,
+      "radiusM": 10.2611,
+      "label": "Let L-410"
+    },
+    "sf34": {
+      "url": "/models/csl/sf34.glb",
+      "bellyM": 3.1964,
+      "radiusM": 12.1919,
+      "label": "Saab 340"
+    },
+    "crj": {
+      "url": "/models/csl/crj.glb",
+      "bellyM": 3.0605,
+      "radiusM": 18.5815,
+      "label": "Bombardier CRJ"
+    },
+    "dash8": {
+      "url": "/models/csl/dash8.glb",
+      "bellyM": 3.632,
+      "radiusM": 17.0108,
+      "label": "Dash 8-400"
+    },
+    "do328": {
+      "url": "/models/csl/do328.glb",
+      "bellyM": 3.3392,
+      "radiusM": 12.0353,
+      "label": "Dornier 328"
+    },
+    "ejet": {
+      "url": "/models/csl/ejet.glb",
+      "bellyM": 4.7591,
+      "radiusM": 17.6421,
+      "label": "Embraer E-Jet"
+    },
+    "erj": {
+      "url": "/models/csl/erj.glb",
+      "bellyM": 2.984,
+      "radiusM": 14.7933,
+      "label": "Embraer ERJ"
+    },
+    "a318": {
+      "url": "/models/csl/types/a318.glb",
+      "bellyM": 5.924,
+      "radiusM": 19.6931,
+      "label": "Airbus A318"
+    },
+    "a319": {
+      "url": "/models/csl/types/a319.glb",
+      "bellyM": 5.52,
+      "radiusM": 19.7833,
+      "label": "Airbus A319"
+    },
+    "a320csl": {
+      "url": "/models/csl/types/a320csl.glb",
+      "bellyM": 5.5859,
+      "radiusM": 20.1536,
+      "label": "Airbus A320"
+    },
+    "a321": {
+      "url": "/models/csl/types/a321.glb",
+      "bellyM": 5.52,
+      "radiusM": 21.1348,
+      "label": "Airbus A321"
+    },
+    "a333": {
+      "url": "/models/csl/types/a333.glb",
+      "bellyM": 7.806,
+      "radiusM": 43.1819,
+      "label": "Airbus A330-300"
+    },
+    "a342": {
+      "url": "/models/csl/types/a342.glb",
+      "bellyM": 7.472,
+      "radiusM": 41.6263,
+      "label": "Airbus A340-200"
+    },
+    "a345": {
+      "url": "/models/csl/types/a345.glb",
+      "bellyM": 8.104,
+      "radiusM": 45.7459,
+      "label": "Airbus A340-500"
+    },
+    "a346": {
+      "url": "/models/csl/types/a346.glb",
+      "bellyM": 8.104,
+      "radiusM": 48.5675,
+      "label": "Airbus A340-600"
+    },
+    "a388": {
+      "url": "/models/csl/types/a388.glb",
+      "bellyM": 11.586,
+      "radiusM": 54.5898,
+      "label": "Airbus A380-800"
+    },
+    "at72": {
+      "url": "/models/csl/types/at72.glb",
+      "bellyM": 3.5123,
+      "radiusM": 15.3138,
+      "label": "ATR 72"
+    },
+    "b463": {
+      "url": "/models/csl/types/b463.glb",
+      "bellyM": 3.954,
+      "radiusM": 19.517,
+      "label": "BAe 146-300"
+    },
+    "b733": {
+      "url": "/models/csl/types/b733.glb",
+      "bellyM": 5.278,
+      "radiusM": 17.4309,
+      "label": "Boeing 737-300"
+    },
+    "b734": {
+      "url": "/models/csl/types/b734.glb",
+      "bellyM": 5.2775,
+      "radiusM": 17.9957,
+      "label": "Boeing 737-400"
+    },
+    "b737csl": {
+      "url": "/models/csl/types/b737csl.glb",
+      "bellyM": 5.904,
+      "radiusM": 20.1764,
+      "label": "Boeing 737-700"
+    },
+    "b738": {
+      "url": "/models/csl/types/b738.glb",
+      "bellyM": 5.904,
+      "radiusM": 20.8863,
+      "label": "Boeing 737-800"
+    },
+    "b739": {
+      "url": "/models/csl/types/b739.glb",
+      "bellyM": 5.905,
+      "radiusM": 21.2022,
+      "label": "Boeing 737-900"
+    },
+    "b744": {
+      "url": "/models/csl/types/b744.glb",
+      "bellyM": 9.18,
+      "radiusM": 39.4542,
+      "label": "Boeing 747-400"
+    },
+    "b773": {
+      "url": "/models/csl/types/b773.glb",
+      "bellyM": 8.822,
+      "radiusM": 40.2342,
+      "label": "Boeing 777-300"
+    },
+    "b77l": {
+      "url": "/models/csl/types/b77l.glb",
+      "bellyM": 8.824,
+      "radiusM": 39.0248,
+      "label": "Boeing 777-200LR"
+    },
+    "b77w": {
+      "url": "/models/csl/types/b77w.glb",
+      "bellyM": 8.822,
+      "radiusM": 49.4771,
+      "label": "Boeing 777-300ER"
+    },
+    "b788": {
+      "url": "/models/csl/types/b788.glb",
+      "bellyM": 7.92,
+      "radiusM": 35.4524,
+      "label": "Boeing 787-8"
+    },
+    "be20": {
+      "url": "/models/csl/types/be20.glb",
+      "bellyM": 2.2049,
+      "radiusM": 9.082,
+      "label": "Beechcraft King Air 200"
+    },
+    "c150": {
+      "url": "/models/csl/types/c150.glb",
+      "bellyM": 1.2384,
+      "radiusM": 5.4595,
+      "label": "Cessna 150"
+    },
+    "c172csl": {
+      "url": "/models/csl/types/c172csl.glb",
+      "bellyM": 1.375,
+      "radiusM": 5.9707,
+      "label": "Cessna 172"
+    },
+    "crj2": {
+      "url": "/models/csl/types/crj2.glb",
+      "bellyM": 2.8451,
+      "radiusM": 13.9801,
+      "label": "Bombardier CRJ200"
+    },
+    "crj7": {
+      "url": "/models/csl/types/crj7.glb",
+      "bellyM": 3.0513,
+      "radiusM": 16.1597,
+      "label": "Bombardier CRJ700"
+    },
+    "crjx": {
+      "url": "/models/csl/types/crjx.glb",
+      "bellyM": 3.166,
+      "radiusM": 20.0341,
+      "label": "Bombardier CRJ1000"
+    },
+    "e135": {
+      "url": "/models/csl/types/e135.glb",
+      "bellyM": 2.984,
+      "radiusM": 13.6187,
+      "label": "Embraer ERJ-135"
+    },
+    "e170": {
+      "url": "/models/csl/types/e170.glb",
+      "bellyM": 4.6067,
+      "radiusM": 15.5956,
+      "label": "Embraer E170"
+    },
+    "e195": {
+      "url": "/models/csl/types/e195.glb",
+      "bellyM": 4.7591,
+      "radiusM": 17.85,
+      "label": "Embraer E195"
+    },
+    "f100": {
+      "url": "/models/csl/types/f100.glb",
+      "bellyM": 3.696,
+      "radiusM": 21.107,
+      "label": "Fokker 100"
+    },
+    "f50": {
+      "url": "/models/csl/types/f50.glb",
+      "bellyM": 3.794,
+      "radiusM": 16.1581,
+      "label": "Fokker 50"
+    },
+    "f70": {
+      "url": "/models/csl/types/f70.glb",
+      "bellyM": 3.62,
+      "radiusM": 19.2656,
+      "label": "Fokker 70"
+    },
+    "h25b": {
+      "url": "/models/csl/types/h25b.glb",
+      "bellyM": 2.2959,
+      "radiusM": 9.83,
+      "label": "Hawker 800"
+    },
+    "lj45": {
+      "url": "/models/csl/types/lj45.glb",
+      "bellyM": 2.408,
+      "radiusM": 11.1959,
+      "label": "Learjet 45"
+    },
+    "sb20": {
+      "url": "/models/csl/types/sb20.glb",
+      "bellyM": 3.486,
+      "radiusM": 14.4852,
+      "label": "Saab 2000"
+    },
+    "at42": {
+      "url": "/models/csl/types/at42.glb",
+      "bellyM": 3.4722,
+      "radiusM": 13.7359,
+      "label": "ATR 42"
+    },
+    "b74f": {
+      "url": "/models/csl/types/b74f.glb",
+      "bellyM": 9.03,
+      "radiusM": 39.4196,
+      "label": "Boeing 747-400F"
+    },
+    "c421": {
+      "url": "/models/csl/types/c421.glb",
+      "bellyM": 1.7332,
+      "radiusM": 6.7241,
+      "label": "Cessna 421"
+    },
+    "dc10": {
+      "url": "/models/csl/types/dc10.glb",
+      "bellyM": 8.45,
+      "radiusM": 36.3215,
+      "label": "McDonnell Douglas DC-10"
+    },
+    "f28": {
+      "url": "/models/csl/types/f28.glb",
+      "bellyM": 3.716,
+      "radiusM": 18.8744,
+      "label": "Fokker F28"
+    },
+    "js41": {
+      "url": "/models/csl/types/js41.glb",
+      "bellyM": 2.6336,
+      "radiusM": 10.7915,
+      "label": "BAe Jetstream 41"
+    },
+    "md11": {
+      "url": "/models/csl/types/md11.glb",
+      "bellyM": 8.396,
+      "radiusM": 38.5261,
+      "label": "McDonnell Douglas MD-11"
+    },
+    "md83": {
+      "url": "/models/csl/types/md83.glb",
+      "bellyM": 3.9481,
+      "radiusM": 24.8048,
+      "label": "McDonnell Douglas MD-83"
+    },
+    "md90": {
+      "url": "/models/csl/types/md90.glb",
+      "bellyM": 4.029,
+      "radiusM": 24.9383,
+      "label": "McDonnell Douglas MD-90"
+    },
+    "a332": {
+      "url": "/models/fr24/a332.glb",
+      "bellyM": 8.1307,
+      "radiusM": 42.9262,
+      "label": "Airbus A330-200"
+    },
+    "a343": {
+      "url": "/models/fr24/a343.glb",
+      "bellyM": 7.1913,
+      "radiusM": 43.4247,
+      "label": "Airbus A340-300"
+    },
+    "a359": {
+      "url": "/models/fr24/a359.glb",
+      "bellyM": 8.2975,
+      "radiusM": 47.1756,
+      "label": "Airbus A350-900"
+    },
+    "an225": {
+      "url": "/models/fr24/an225.glb",
+      "bellyM": 9.4226,
+      "radiusM": 62.2253,
+      "label": "Antonov An-225"
+    },
+    "b736": {
+      "url": "/models/fr24/b736.glb",
+      "bellyM": 5.1327,
+      "radiusM": 22.1598,
+      "label": "Boeing 737-600"
+    },
+    "b748": {
+      "url": "/models/fr24/b748.glb",
+      "bellyM": 9.249,
+      "radiusM": 51.9575,
+      "label": "Boeing 747-8i"
+    },
+    "b752": {
+      "url": "/models/fr24/b752.glb",
+      "bellyM": 6.299,
+      "radiusM": 31.3515,
+      "label": "Boeing 757-200"
+    },
+    "b753": {
+      "url": "/models/fr24/b753.glb",
+      "bellyM": 6.261,
+      "radiusM": 33.6334,
+      "label": "Boeing 757-300"
+    },
+    "b762": {
+      "url": "/models/fr24/b762.glb",
+      "bellyM": 7.2278,
+      "radiusM": 33.7322,
+      "label": "Boeing 767-200"
+    },
+    "b763": {
+      "url": "/models/fr24/b763.glb",
+      "bellyM": 7.5224,
+      "radiusM": 36.636,
+      "label": "Boeing 767-300"
+    },
+    "b764": {
+      "url": "/models/fr24/b764.glb",
+      "bellyM": 7.7434,
+      "radiusM": 40.8212,
+      "label": "Boeing 767-400"
+    },
+    "b772": {
+      "url": "/models/fr24/b772.glb",
+      "bellyM": 8.5176,
+      "radiusM": 44.6055,
+      "label": "Boeing 777-200"
+    },
+    "b789": {
+      "url": "/models/fr24/b789.glb",
+      "bellyM": 7.1101,
+      "radiusM": 42.9364,
+      "label": "Boeing 787-9"
+    },
+    "beluga": {
+      "url": "/models/fr24/beluga.glb",
+      "bellyM": 8.5983,
+      "radiusM": 37.5044,
+      "label": "Airbus A300-600ST Beluga"
+    },
+    "crj9": {
+      "url": "/models/fr24/crj9.glb",
+      "bellyM": 3.0492,
+      "radiusM": 21.9954,
+      "label": "Bombardier CRJ900"
+    },
+    "cs100": {
+      "url": "/models/fr24/cs100.glb",
+      "bellyM": 5.4735,
+      "radiusM": 24.9915,
+      "label": "Airbus A220-100"
+    },
+    "cs300": {
+      "url": "/models/fr24/cs300.glb",
+      "bellyM": 5.6237,
+      "radiusM": 26.9065,
+      "label": "Airbus A220-300"
+    },
+    "e190": {
+      "url": "/models/fr24/e190.glb",
+      "bellyM": 5.1693,
+      "radiusM": 23.6324,
+      "label": "Embraer E190"
+    },
+    "ec135": {
+      "url": "/models/fr24/ec135.glb",
+      "bellyM": 2.0106,
+      "radiusM": 8.1108,
+      "label": "Airbus EC135"
+    },
+    "pa28": {
+      "url": "/models/fr24/pa28.glb",
+      "bellyM": 1.4479,
+      "radiusM": 6.9221,
+      "label": "Piper PA-28"
+    }
+  }
+}
