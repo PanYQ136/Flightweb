@@ -24,16 +24,23 @@ import * as Cesium from 'cesium';
 
 const DEG = Math.PI / 180;
 
-/** Maximum rendered body points for one trail (tiered spacing normally stays below). */
-export const TRAIL_BODY_MAX_POINTS = 1200;
+/** Maximum rendered body points for one trail. At the 30 s live poll, 6,000
+ *  fixes cover ~50 h; the cap exists only to bound pathological inputs. */
+export const TRAIL_BODY_MAX_POINTS = 6000;
 /** Maximum samples in the dynamic head curve. */
 export const TRAIL_HEAD_MAX_POINTS = 128;
-/** Visible body history: only the last 10 minutes of real fixes. */
-export const TRAIL_WINDOW_SEC = 600;
+/** No time clipping: a tracked flight's visible body runs from its first known
+ *  fix (takeoff/origin) through the delayed display clock. */
+export const TRAIL_WINDOW_SEC = Number.POSITIVE_INFINITY;
 
 const MIN_FIX_DISTANCE_M = 0.05;
 const MIN_SEGMENT_DISTANCE_M = 0.5;
 const MAX_STEPS_PER_SEGMENT = 240;
+/** Only the stretch near the aircraft gets dense Hermite sampling. Older
+ *  whole-flight history keeps one sample per real fix; at the 30 s poll that is
+ *  already several kilometres apart, and re-densifying thousands of old fixes
+ *  on every poll created a 60+ ms geometry rebuild for no visible gain. */
+const DENSIFY_HISTORY_M = 40_000;
 const HEAD_SPACING_M = 25;
 const HEAD_CLUSTER_POWER = 1.5;
 /** Segments longer than this apply ellipsoidal height correction so ArcType.NONE never chords through the globe. */
@@ -165,12 +172,13 @@ export function trailFixAtOrBefore(fixes, timeSec) {
 
 /**
  * Build the static (history) part of the trail, clipped at the delayed display
- * clock and to the last TRAIL_WINDOW_SEC. The returned endFix is the anchor the
- * dynamic head starts from.
+ * clock. By default it keeps the entire current flight, from its first known
+ * fix to that clock; callers may pass a finite `windowSec` to opt into a
+ * shorter visible history.
  *
- * A whole-flight /tracks backfill can span hours; painting all of it at a 20 m
- * near-field spacing overflows the point budget and decimation then leaves
- * kilometre-long chords. The delivered trail is the recent window only.
+ * A whole-flight /tracks backfill can span hours and thousands of fixes. The
+ * render array is decimated to TRAIL_BODY_MAX_POINTS after tiered densification,
+ * preserving the first and last fix, so the origin never gets cut away.
  *
  * `endTrackDeg` lets the caller pin the tangent of the final history segment
  * to the aircraft's displayed course. Without it the last segment follows the
@@ -328,9 +336,9 @@ function _indexAtOrBefore(fixes, timeSec) {
 }
 
 /**
- * Densify a sorted fix path in distance tiers: tight near the aircraft, loose
- * far behind. The tiers are distance-from-head, so the visible end stays
- * smooth even when the whole history is long.
+ * Densify a sorted fix path in distance tiers: tight near the aircraft, one
+ * sample per fix beyond DENSIFY_HISTORY_M. The tiers are distance-from-head,
+ * so the visible end stays smooth even when the whole flight is hours long.
  */
 function _smoothFixPath(fixes, maxPoints) {
   const cumulative = new Array(fixes.length);
@@ -347,7 +355,10 @@ function _smoothFixPath(fixes, maxPoints) {
     if (chord < MIN_SEGMENT_DISTANCE_M) continue;
     const distanceFromHead = total - cumulative[i + 1];
     const spacing = _spacingForDistanceFromHead(distanceFromHead);
-    const steps = _clamp(Math.ceil(chord / spacing), 1, MAX_STEPS_PER_SEGMENT);
+    const steps =
+      distanceFromHead > DENSIFY_HISTORY_M
+        ? 1
+        : _clamp(Math.ceil(chord / spacing), 1, MAX_STEPS_PER_SEGMENT);
     const samples = _segmentSamples(fixes[i], fixes[i + 1], steps);
     for (let j = 1; j < samples.length; j++) out.push(samples[j]);
   }

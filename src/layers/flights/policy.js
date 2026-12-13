@@ -138,9 +138,15 @@ export const FLEET_CLUSTER_INTERVAL_MS = 500;
 
 export const TRAIL_COLOR = '#00d4ff';
 
-/** @constant {number} Combined cap on trail vertices (backfill + live accumulation). */
+/**
+ * @constant {number} Combined cap on stored trail fixes (full-flight backfill +
+ * live accumulation). The server-side local archive returns at most 5,000
+ * points, so this leaves headroom for the live tail that keeps accumulating
+ * after the backfill lands. 400 used to truncate the origin away after ~3.3 h
+ * at the 30 s poll; the tracked trail now owns the whole current flight.
+ */
 
-export const TRAIL_MAX_POINTS = 400;
+export const TRAIL_MAX_POINTS = 6000;
 
 // ---------------------------------------------------------------------------
 // Render-behind smoothing (PRD WS-C C2 — approved product decision):

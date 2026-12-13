@@ -153,7 +153,7 @@ export function createTrackingTrail({ flightState, parts, services }) {
   /**
    * Start the trail for a newly tracked aircraft: seed it with the short
    * dead-reckoning history (chronological), render immediately, then
-   * fire-and-forget an OpenSky track backfill.
+   * fire-and-forget a backfill that fills the current flight from its origin.
    * @param {string} icao24 - ICAO 24-bit transponder address being tracked.
    */
   function startTrail(icao24) {
@@ -275,10 +275,12 @@ export function createTrackingTrail({ flightState, parts, services }) {
   }
 
   /**
-   * Fire-and-forget OpenSky /tracks backfill (PRD F1). On success, splices
-   * waypoints strictly older than the oldest seeded fix AHEAD of the locally
-   * accumulated fine segment, capped at TRAIL_MAX_POINTS (newest kept). Any
-   * failure (404/429/timeout/malformed) silently keeps the local-only trail.
+   * Fire-and-forget track backfill (PRD F1). On success, splices waypoints
+   * strictly older than the oldest seeded fix AHEAD of the locally
+   * accumulated fine segment. The server already trims its archive to the
+   * last continuous flight, so this seeds the CURRENT flight's origin, not a
+   * generic recent slice. Any failure (404/429/timeout/malformed) silently
+   * keeps the local-only trail.
    */
   async function backfillTrail(icao24, token, oldestFixEpochSec) {
     let path = null;

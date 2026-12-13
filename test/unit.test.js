@@ -907,7 +907,7 @@ test('R2: demo 源名随 locale 切换（en 不泄漏中文）', async () => {
   setLocale('en');
 });
 
-test('demo track history: 10 min at 3 s, smooth and behind the display clock', () => {
+test('demo track history: whole current lap at 15 s, behind the display clock', () => {
   const startedAt = Date.UTC(2026, 10, 30, 0, 0, 0);
   const now = startedAt + 20 * 60 * 1000;
   const fleet = createDemoFleet({ count: 1000 });
@@ -923,13 +923,20 @@ test('demo track history: 10 min at 3 s, smooth and behind the display clock', (
     nowMs: now,
     startedAtMs: startedAt,
   });
-  assert.equal(rows.length, 201, '10 min / 3 s inclusive endpoints');
-  assert.equal(rows[0][0], (now - 631_000) / 1000);
+  const endSec = (now - startedAt) / 1000 - 31;
+  const currentLap = Math.floor(
+    aircraft.progress0 + endSec / aircraft.durationSec + 1e-9,
+  );
+  const startSec = (currentLap - aircraft.progress0) * aircraft.durationSec;
+  assert.ok(rows.length > 100, 'whole lap, not a 10-minute slice');
+  assert.equal(rows[0][0], (startedAt + startSec * 1000) / 1000);
   assert.equal(rows.at(-1)[0], (now - 31_000) / 1000);
   assert.ok(rows.every((row) => row[5] === false && row[3] > 0));
 
   let maxSegmentKm = 0;
   for (let i = 1; i < rows.length; i += 1) {
+    const dt = rows[i][0] - rows[i - 1][0];
+    assert.ok(dt > 0 && dt <= 15.5, `15 s spacing, got ${dt}`);
     const [, lat1, lon1] = rows[i - 1];
     const [, lat2, lon2] = rows[i];
     const phi1 = (lat1 * Math.PI) / 180;
@@ -942,8 +949,8 @@ test('demo track history: 10 min at 3 s, smooth and behind the display clock', (
     maxSegmentKm = Math.max(maxSegmentKm, 2 * 6371 * Math.asin(Math.sqrt(h)));
   }
   assert.ok(
-    maxSegmentKm < 1,
-    `3 s segments stay under 1 km, got ${maxSegmentKm}`,
+    maxSegmentKm < 5,
+    `15 s segments stay under 5 km, got ${maxSegmentKm}`,
   );
 });
 
@@ -963,7 +970,7 @@ test('demo track history: still populated before the 31 s lag warms up', () => {
     nowMs: now,
     startedAtMs: startedAt,
   });
-  assert.equal(rows.length, 201, '10 min / 3 s even before display lag');
+  assert.ok(rows.length > 100, 'whole lap even before display lag');
   assert.equal(rows.at(-1)[0], (now - 13_000) / 1000, 'end 1 s behind now');
   assert.ok(
     rows.every((row) => row[5] === false && row[3] > 0),
@@ -989,14 +996,14 @@ test('demo getTrack: offline backfill feeds a continuous trail', async () => {
     }
   }
   assert.ok(track, 'at least one airborne demo track');
-  assert.ok(track.records.length > 2);
+  assert.ok(track.records.length > 100, 'whole current lap, not 10 minutes');
   assert.ok(
     track.records.every(
       (point, index) =>
         index === 0 ||
-        point.observedAtMs === track.records[index - 1].observedAtMs + 3000,
+        point.observedAtMs - track.records[index - 1].observedAtMs <= 15_500,
     ),
-    '3 s spacing after normalization',
+    '15 s spacing after normalization (last gap can be shorter)',
   );
 });
 

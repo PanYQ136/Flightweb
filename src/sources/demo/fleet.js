@@ -50,9 +50,9 @@ export const DEMO_CONTRACT = Object.freeze({
 
 export const DEMO_FRAME_SEC = DEMO_CONTRACT.frameSec;
 
-/** 演示轨迹回填：10 分钟、3 s 一点，约 200 点，够顺滑又不挤占 400 点上限。 */
-export const DEMO_TRACK_LOOKBACK_SEC = 600;
-export const DEMO_TRACK_STEP_SEC = 3;
+/** 演示轨迹回填：整趟当前航段，15 s 一点。跟踪层默认显示从起点到当前，
+ *  3 s 一点的旧 10 分钟采样既看不出全程，又会在长航段撑爆渲染预算。 */
+export const DEMO_TRACK_STEP_SEC = 15;
 /** 跟踪层按 now−30 s 渲染；回填端点再退 1 s，避免线头跑到机头前面。 */
 const DEMO_TRACK_DISPLAY_LAG_SEC = 31;
 
@@ -798,15 +798,16 @@ export function demoSnapshot({
 }
 
 /**
- * 离线演示的轨迹库替身：按航路时间函数向前采样 10 分钟，生成连续、无 30 s
- * 帧跳的 OpenSky track 行。仅用于选中机的尾迹回填，不参与机队快照。
+ * 离线演示的轨迹库替身：按航路时间函数回采当前整趟航段（普通航路从起点
+ * progress=0 到当前；orbit 回采完整一圈），生成连续、无 30 s 帧跳的
+ * OpenSky track 行。仅用于选中机的尾迹回填，不参与机队快照。
  *
  * 行格式：`[epochSec, lat, lon, baroAltM, trueTrack, onGround]`。
  * 普通航路只取当前圈（跨圈会从目的地跳回起点）；orbit 允许绕圈。
  *
  * @param {Array<object>} fleet - createDemoFleet 产出的机队定义。
  * @param {string} reference - icao24 / hex。
- * @param {{nowMs?: number, startedAtMs?: number, lookbackSec?: number, stepSec?: number}} [options]
+ * @param {{nowMs?: number, startedAtMs?: number, stepSec?: number}} [options]
  * @returns {Array<Array<number|boolean>>}
  */
 export function demoTrackHistory(
@@ -815,7 +816,6 @@ export function demoTrackHistory(
   {
     nowMs = Date.now(),
     startedAtMs = nowMs,
-    lookbackSec = DEMO_TRACK_LOOKBACK_SEC,
     stepSec = DEMO_TRACK_STEP_SEC,
   } = {},
 ) {
@@ -834,29 +834,32 @@ export function demoTrackHistory(
     Math.max(1, nowElapsedSec - 1),
   );
   const endSec = nowElapsedSec - lagSec;
-  // 允许采样到页面打开之前的航路时间：演示航路是纯时间函数，历史本来就在。
-  const startSec = endSec - Math.max(0, lookbackSec);
+  const isOrbit = aircraft.route.kind === 'orbit';
+  const rawEnd = aircraft.progress0 + endSec / aircraft.durationSec;
+  const currentLap = Math.floor(rawEnd + 1e-9);
+  // 普通航路：当前圈的 progress=0 就是这趟航班的起点，即使它在页面打开
+  // 之前就已经起飞；orbit 没有“起点”，回采完整一圈。
+  const startSec = isOrbit
+    ? endSec - aircraft.durationSec
+    : (currentLap - aircraft.progress0) * aircraft.durationSec;
 
   // 落地是演示的调度事件；此刻正落地的飞机没有连续空中轨迹，宁可不画。
   const nowFrame = Math.floor(nowElapsedSec / DEMO_FRAME_SEC);
   if (landingHexes(fleet, nowFrame).includes(aircraft.hex)) return [];
 
-  const isOrbit = aircraft.route.kind === 'orbit';
-  const rawNow = aircraft.progress0 + nowElapsedSec / aircraft.durationSec;
-  const currentLap = Math.floor(rawNow);
   const rows = [];
-  for (let sec = startSec; sec <= endSec + 1e-6; sec += stepSec) {
+  const pushSample = (sec) => {
     const raw = aircraft.progress0 + sec / aircraft.durationSec;
     let progress;
     if (isOrbit) {
       progress = frac(raw);
     } else {
       // 普通航路按圈回绕；只回填当前这一圈，避免目的地→起点的大跳线。
-      if (Math.floor(raw) !== currentLap) continue;
+      if (Math.floor(raw + 1e-9) !== currentLap) return;
       progress = raw - currentLap;
     }
     const sample = demoPathSample(aircraft, progress);
-    if (!sample) continue;
+    if (!sample) return;
     rows.push([
       (startedAtMs + sec * 1000) / 1000,
       sample.point.latitude,
@@ -865,6 +868,10 @@ export function demoTrackHistory(
       sample.track,
       false,
     ]);
-  }
+  };
+
+  for (let sec = startSec; sec < endSec; sec += stepSec) pushSample(sec);
+  // 精确落在显示时差端点，避免最后一个 15 s 采样留下可见缺口。
+  pushSample(endSec);
   return rows;
 }

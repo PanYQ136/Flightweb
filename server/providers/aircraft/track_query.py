@@ -33,8 +33,21 @@ def main():
             hexv = sys.argv[3]
             since = int(sys.argv[4])
             limit = int(sys.argv[5])
+            # Fetch the NEWEST `limit` rows, then return them in ascending time
+            # order. The old `ORDER BY ts ASC LIMIT ?` returned the oldest rows
+            # of the query window, so an airframe with more than 5,000 archived
+            # fixes handed the client a weeks-old flight instead of the current
+            # one — and the origin of the current flight was never backfilled.
             result = con.execute(
-                "SELECT ts,lat,lon,alt,trk FROM track WHERE hex=? AND ts>=? ORDER BY ts ASC LIMIT ?",
+                """
+                SELECT ts,lat,lon,alt,trk FROM (
+                    SELECT ts,lat,lon,alt,trk
+                    FROM track
+                    WHERE hex=? AND ts>=?
+                    ORDER BY ts DESC
+                    LIMIT ?
+                ) ORDER BY ts ASC
+                """,
                 (hexv, since, limit),
             ).fetchall()
             now = int(time.time())

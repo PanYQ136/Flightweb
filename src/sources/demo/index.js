@@ -71,8 +71,9 @@ export function createDemoFlightSource({
       .filter((aircraft) => aircraft.military)
       .map((a) => a.hex),
     async getTrack(reference) {
-      // 离线态没有上游历史库：按当前航路时间函数回采样 10 分钟，3 s 一点，
-      // 直接给跟踪层一条连续尾迹，避免只靠 30 s 快照累积成折线。
+      // 离线态没有上游历史库：按当前航路时间函数回采整趟当前航段（15 s
+      // 一点），直接给跟踪层一条从起点到当前的连续尾迹，避免只靠 30 s
+      // 快照累积成折线。
       const rows = demoTrackHistory(fleet, reference, {
         nowMs: now(),
         startedAtMs: startedAt,

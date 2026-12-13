@@ -78,7 +78,7 @@ test('trail body: clips at the delayed display clock, never draws the future', (
   );
 });
 
-test('trail body: clips the visible history to the recent window', () => {
+test('trail body: keeps the entire current flight by default', () => {
   const fixes = [];
   for (let i = 0; i <= 30; i++) {
     fixes.push(fix(0, i * 0.01, 10000, i * 60, 90, 250));
@@ -86,10 +86,27 @@ test('trail body: clips the visible history to the recent window', () => {
   const body = buildTrailBody(fixes, 30 * 60);
   assert.equal(body.endFix.timeSec, 30 * 60);
   assert.ok(
-    distance(body.positions[0], fixes[20].position) < 1,
-    'body starts at the fix on the 10-minute window boundary',
+    distance(body.positions[0], fixes[0].position) < 1,
+    'body starts at the first known fix, not a 10-minute cut',
   );
-  assert.ok(body.positions.length < 1500, 'window keeps the sample budget');
+  assert.ok(
+    distance(body.positions.at(-1), fixes.at(-1).position) < 1,
+    'body ends on the latest visible fix',
+  );
+  assert.ok(body.positions.length <= 6000, 'full flight stays within budget');
+});
+
+test('trail body: explicit windowSec still clips when a caller opts in', () => {
+  const fixes = [];
+  for (let i = 0; i <= 30; i++) {
+    fixes.push(fix(0, i * 0.01, 10000, i * 60, 90, 250));
+  }
+  const body = buildTrailBody(fixes, 30 * 60, { windowSec: 600 });
+  assert.equal(body.endFix.timeSec, 30 * 60);
+  assert.ok(
+    distance(body.positions[0], fixes[20].position) < 1,
+    'explicit 10-minute window starts on its boundary',
+  );
 });
 
 test('trail body: straight sparse fixes stay straight and are densified', () => {
