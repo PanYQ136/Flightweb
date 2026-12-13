@@ -505,7 +505,15 @@ export function createQueryMethods({
           ...(pose?.flapChannels || []).map((a) => a.name),
           ...(pose?.slatChannels || []).map((a) => a.name),
         ],
+        poseGearChannels: pose?.gearChannels ?? [],
+        gearValue: Number.isFinite(t.gearValue) ? t.gearValue : null,
+        flapsValue: Number.isFinite(t.flapsValue) ? t.flapsValue : null,
+        gearOverride:
+          t.gearOverride === null || t.gearOverride === undefined
+            ? null
+            : Number(t.gearOverride),
         hingePanels: hinge?.panelCount ?? 0,
+        hingeDiagnostics: t.hingeDiagnostics ?? hinge?.diagnostics ?? null,
         renderError: m?._renderError || null,
       };
     },
@@ -602,6 +610,7 @@ export function createQueryMethods({
       if (!flightState.fleetView.billboards.has(id)) return false;
       if (parts.tracking._isExplicitTrackingOrigin(origin))
         parts.tracking._cancelPendingTrackingRestore();
+      flightState.tracking.gearOverride = null;
       if (flightState.tracking.icao === id)
         return parts.tracking._publishTrackedSelection(id, origin);
       parts.tracking._trackFlight(id, { origin });
@@ -690,6 +699,35 @@ export function createQueryMethods({
         return ch.reduce((s, a) => s + a.nodes, 0);
       }
       return 0;
+    },
+
+    /** 验收用：锁定起落架收放值（0 收起 / 1 放下），传 null 恢复自动。 */
+    setTrackedGear(value) {
+      if (value === null || value === undefined) return this.clearTrackedGear();
+      const v = Math.min(1, Math.max(0, Number(value)));
+      if (!Number.isFinite(v)) return false;
+      flightState.tracking.gearOverride = v;
+      flightState.tracking.gearValue = v;
+      const pose = flightState.tracking.poseDriver;
+      pose?.setState?.({
+        gear: v,
+        flaps: flightState.tracking.flapsValue ?? 0,
+        onGround: flightState.tracking.grounded === true,
+        altAglM: flightState.tracking.altitudeAglM ?? 0,
+        steer: 0,
+        doors: 0,
+      });
+      return true;
+    },
+
+    clearTrackedGear() {
+      flightState.tracking.gearOverride = null;
+      return true;
+    },
+
+    /** 验收用：起落架节点在模型根空间的实际位置（判定收放极性与偏转）。 */
+    trackedGearNodePositions() {
+      return flightState.tracking.poseDriver?.gearNodePositions?.() || [];
     },
 
     /** 验收用：当前铰链面板的节点矩阵快照。 */

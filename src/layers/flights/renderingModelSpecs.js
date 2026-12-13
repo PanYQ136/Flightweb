@@ -463,10 +463,26 @@ export function createRenderingModelSpecs({
     const meta = flightState.store.records.data.get(icao24);
     if (!meta) return { pitchDeg: 0, rollDeg: 0 };
     if (meta.onGround) {
-      meta.attitudePitchDeg = 0;
-      meta.attitudeRollDeg = 0;
+      // 接地不是瞬时复位：旧实现把 pitch/roll 直接写成 0，落地一帧内从
+      // 8°/15° 跳到水平，视觉上像被拍平。用同一条限速线性斜坡回零，
+      // 与空中姿态共用 stepAttitude，保证所有机模（旧 CSL 与 FSLTL）一致。
+      const nowMs = globalThis.performance?.now?.() ?? Date.now();
+      const dtSec = meta.attitudeInitialized
+        ? Math.min(Math.max((nowMs - meta.attitudeUpdatedMs) / 1000, 0), 2)
+        : 0;
+      const pose = stepAttitude(
+        {
+          pitchDeg: meta.attitudePitchDeg,
+          rollDeg: meta.attitudeRollDeg,
+        },
+        { pitchDeg: 0, rollDeg: 0 },
+        dtSec,
+      );
+      meta.attitudePitchDeg = pose.pitchDeg;
+      meta.attitudeRollDeg = pose.rollDeg;
       meta.attitudeInitialized = true;
-      return { pitchDeg: 0, rollDeg: 0 };
+      meta.attitudeUpdatedMs = nowMs;
+      return pose;
     }
     const renderEpochMs = Date.now() - RENDER_DELAY_SEC * 1000;
     const history = flightState.fleetView.positionHistory.get(icao24);

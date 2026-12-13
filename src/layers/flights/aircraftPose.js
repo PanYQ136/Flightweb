@@ -548,6 +548,33 @@ export function createPoseDriver(model, poseMap, options = {}) {
     return out;
   }
 
+  /** 验收用：起落架节点在模型根空间的实际位置，用来判定 gear 极性。 */
+  function gearNodePositions() {
+    const out = [];
+    const seen = new Set();
+    for (const a of anims) {
+      if (!matchGroup('gear', a.name)) continue;
+      for (const nd of a.nodes) {
+        if (seen.has(nd.node)) continue;
+        seen.add(nd.node);
+        const m = modelNodeTransformToRoot(nd.node);
+        const p = m ? Matrix4.getTranslation(m, new Cartesian3()) : null;
+        out.push({
+          node: nd.srcName || modelNodeName(nd.node),
+          anim: a.name,
+          pos: p
+            ? [
+                Number(p.x.toFixed(3)),
+                Number(p.y.toFixed(3)),
+                Number(p.z.toFixed(3)),
+              ]
+            : null,
+        });
+      }
+    }
+    return out;
+  }
+
   /** 语义组是否命中某条动画名（选择器可以是正则数组，也可以是谓词） */
   function matchGroup(key, name) {
     // 通用名升力通道只归 flaps/slats，绝不能同时落进 onGround，
@@ -600,7 +627,13 @@ export function createPoseDriver(model, poseMap, options = {}) {
     applyGroup('doors', doors);
     // 机翼弯曲：不传时按空中/地面自动判定（地面下垂、空中上拱）。
     applyGroup('wingFlex', wingFlex === null ? (onGround ? 0 : 1) : wingFlex);
-    applyGroup('onGround', onGround ? 1 : 0);
+    // 不再驱动 FSLTL 的 SIM_ON_GROUND_* 通道。它们不是简单的“地面压缩”：
+    // B738 的 ON_GROUND_03 恰好绑定 node36–47，A20N 的 ON_GROUND_03/06
+    // 绑定 node31/85/86——这些都是铰链襟翼 pivot。空气里把 onGround 设 0
+    // 会把铰链襟翼写回 rest，和 flapDriver 每帧抢同一个 ModelNode.matrix，
+    // 造成后缘锯齿、镂空；地面设 1 更会把整组翼面拉到另一套姿态。
+    // 起落架/襟翼/舱门已经由显式状态量驱动，onGround 只保留给姿态层判定。
+    // applyGroup('onGround', onGround ? 1 : 0);
     // Asobo 导出器把 simvar 原值映射为动画时间，tmax 即各自满量程
     applyGroupRaw('altAgl', altAglM * 3.28084);
     // 前轮转向（语义见 STEER_SELECTORS / steerTrackShape）。
@@ -746,6 +779,7 @@ export function createPoseDriver(model, poseMap, options = {}) {
     setAnim,
     setLiftPercent,
     liftSnapshot,
+    gearNodePositions,
     setState,
     update,
     reset,
@@ -781,6 +815,12 @@ export function createPoseDriver(model, poseMap, options = {}) {
     get slatChannels() {
       return anims
         .filter((a) => matchGroup('slats', a.name))
+        .map((a) => ({ name: a.name, nodes: a.nodes.length, tmax: a.tmax }));
+    },
+    /** 起落架通道绑定情况（验收用）。 */
+    get gearChannels() {
+      return anims
+        .filter((a) => matchGroup('gear', a.name))
         .map((a) => ({ name: a.name, nodes: a.nodes.length, tmax: a.tmax }));
     },
     // 舱门/货舱门通道绑定情况（验收用）
@@ -950,12 +990,25 @@ export function createBuiltinAnimDriver(model, options = {}) {
   function reset() {
     for (const name of targets.keys()) targets.set(name, 0);
   }
+  /** 验收/调试用：单独驱动升力面百分比（襟翼与缝翼联动）。 */
+  function setLiftPercent(percent) {
+    const p = clamp01(Number(percent) || 0);
+    state.flaps = p;
+    state.slats = p;
+    for (const name of targets.keys()) targets.set(name, targetFor(name));
+  }
   return {
     setState,
     reset,
+    setLiftPercent,
     update() {},
     get animNames() {
       return [...targets.keys()];
+    },
+    get liftChannels() {
+      return [...targets.keys()]
+        .filter((name) => isFlapChannel(name) || isSlatChannel(name))
+        .map((name) => ({ name, target: targets.get(name) }));
     },
     get nodeCount() {
       return added.reduce(

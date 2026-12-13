@@ -28,7 +28,11 @@ import {
   liveryTextureShaderFor,
 } from './assets/liveryShader.js';
 import { familyFromModelUrl } from './aircraftLightRig.js';
-import { trackedPoseFromRecord } from './trackedPose.js';
+import {
+  trackedPoseFromRecord,
+  gearTargetFor,
+  flapsTargetFor,
+} from './trackedPose.js';
 import { modelHeadingOffsetDeg } from './policy.js';
 import { SELECTED_BASE_BLEND_AMOUNT, TRACKED_MODEL_MIN_PX } from './policy.js';
 import {
@@ -294,6 +298,7 @@ export function createTrackedModelDriver({
           // 新一代驱动：B2 铰链件把翼面父节点原点搬到铰链线，由 flapDriver 直接
           // 绕本地 X 轴转动；同一个 GLB 的 pose 表不再绑襟翼/缝翼，避免双重驱动。
           flightState.tracking.flapDriver = null;
+          flightState.tracking.hingeDiagnostics = null;
           // 姿态外部驱动（Cesium 官方 ModelNode API）：近景机型加载 poses 烘焙表，
           // 建驱动器后按航班状态写节点矩阵。不播 glTF 内置动画（转换时已剥离）。
           // 无 poses 表 = 该机型静置，不影响渲染，不熔断。
@@ -319,7 +324,13 @@ export function createTrackedModelDriver({
                   )
                 : 0;
               const ground0 = trackedPoseFromRecord(rec0, alt0).grounded;
-              const gear0 = ground0 || alt0 < 900 ? 1 : 0;
+              const gear0 = gearTargetFor({
+                grounded: ground0,
+                altitudeM: alt0,
+                verticalRateMps: rec0?.verticalRate,
+                groundSpeedMs: rec0?.velocity,
+                currentGear: 0,
+              });
               flightState.tracking.gearValue = gear0;
               driver.setState({
                 gear: gear0,
@@ -401,6 +412,8 @@ export function createTrackedModelDriver({
                   const meta = nearFlapHingeMeta(nearFamily, all);
                   if (!meta?.panels?.length) return;
                   const hingeDriver = createFlapDriver(m, meta);
+                  flightState.tracking.hingeDiagnostics =
+                    hingeDriver.diagnostics;
                   if (!hingeDriver.panelCount) return;
                   flightState.tracking.flapDriver = hingeDriver;
                   hingeDriver.setPercent(0);
@@ -489,10 +502,27 @@ export function createTrackedModelDriver({
         // 只看高度会在地面也保持收轮，必须并入记录里的 on_ground。
         const poseRecord = trackedPoseFromRecord(rec, altM);
         const { grounded, groundSpeedMs } = poseRecord;
+        flightState.tracking.grounded = grounded;
+        flightState.tracking.altitudeAglM = altM;
         // 起落架目标 0/1，按 7 s 满行程限速插值（真实机型 6–10 s）；
         // 900 m 以下放轮、以上收轮，跨门限不再是单帧瞬移。
-        const gearTarget = grounded || altM < 900 ? 1 : 0;
+        let gearTarget = gearTargetFor({
+          grounded,
+          altitudeM: altM,
+          verticalRateMps: poseRecord.verticalRateMps,
+          groundSpeedMs,
+          currentGear: flightState.tracking.gearValue,
+        });
         let gearNow = flightState.tracking.gearValue;
+        if (
+          flightState.tracking.gearOverride !== null &&
+          flightState.tracking.gearOverride !== undefined
+        ) {
+          gearTarget = Math.min(
+            1,
+            Math.max(0, Number(flightState.tracking.gearOverride)),
+          );
+        }
         if (!Number.isFinite(gearNow)) gearNow = gearTarget;
         const gearStep = dtSec > 0 ? dtSec / 7 : 0;
         gearNow =
@@ -573,7 +603,8 @@ export function createTrackedModelDriver({
           0.8,
         );
         flightState.tracking.doorsValue = doorsNow;
-        const flapsNow = grounded ? 0.6 : altM < 1500 ? 0.3 : 0;
+        const flapsNow = flapsTargetFor({ grounded, altitudeM: altM });
+        flightState.tracking.flapsValue = flapsNow;
         poseDriver.setState({
           gear: gearNow,
           flaps: flapsNow,

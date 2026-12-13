@@ -7,6 +7,71 @@ export async function loadFlapHinges(url) {
 }
 
 /**
+ * 铰链表安全门禁。
+ *
+ * flap-hinges.json 由离线 Blender 管线生成，部分族的 maxDeg 明显不是襟翼
+ * 行程（A332 实测 158–163°、A333 77–81°），直接驱动会让整块翼面翻转、
+ * 后缘出现锯齿和镂空。运行时无法凭元数据判断真正铰链轴是否可信，因此：
+ *   - 任何面板超出 60° / 0.8 m 平移 → 整族冻结在 rest（宁可不摆，不留破面）；
+ *   - 单面板轻微越界 → 夹到 45° / 0.65 m；
+ *   - 无效 node/角度 → 丢弃。
+ * `frozen` 会暴露给验收诊断，后续重烘铰链表后再解除。
+ */
+export const HINGE_MAX_SAFE_DEG = 60;
+export const HINGE_MAX_SAFE_TRANSLATE_M = 0.8;
+export const HINGE_CLAMP_DEG = 45;
+export const HINGE_CLAMP_TRANSLATE_M = 0.65;
+
+export function sanitizeHingeMeta(meta) {
+  const panels = Array.isArray(meta?.panels) ? meta.panels : [];
+  const diagnostics = [];
+  let suspicious = false;
+  const safePanels = [];
+  for (const p of panels) {
+    const deg = Number(p.maxDeg);
+    const translate = Number(p.maxTranslate);
+    if (!p.node) {
+      diagnostics.push({ node: p.node ?? null, reason: 'missing-node' });
+      continue;
+    }
+    if (!Number.isFinite(deg) || deg <= 0 || !Number.isFinite(translate)) {
+      diagnostics.push({ node: p.node, reason: 'invalid-range' });
+      continue;
+    }
+    if (deg > HINGE_MAX_SAFE_DEG || translate > HINGE_MAX_SAFE_TRANSLATE_M) {
+      suspicious = true;
+      diagnostics.push({
+        node: p.node,
+        reason: 'unsafe-range',
+        maxDeg: deg,
+        maxTranslate: translate,
+      });
+    }
+    safePanels.push({
+      ...p,
+      maxDeg: Math.min(deg, HINGE_CLAMP_DEG),
+      maxTranslate: Math.min(Math.max(translate, 0), HINGE_CLAMP_TRANSLATE_M),
+    });
+  }
+  if (suspicious) {
+    return {
+      ...meta,
+      panels: [],
+      frozen: true,
+      diagnostics,
+      originalPanelCount: panels.length,
+    };
+  }
+  return {
+    ...meta,
+    panels: safePanels,
+    frozen: false,
+    diagnostics,
+    originalPanelCount: panels.length,
+  };
+}
+
+/**
  * 襟翼铰链驱动（只用 Cesium 公开 API）。
  *
  * GLB 中每块襟翼前有一个 FLAP_PIVOT_* 节点：
@@ -22,8 +87,9 @@ export async function loadFlapHinges(url) {
  * 不再读取 _computedTransform，也不需要在模型空间反解父矩阵。
  */
 export function createFlapDriver(model, meta) {
+  const safeMeta = sanitizeHingeMeta(meta);
   const panels = [];
-  for (const p of meta.panels || []) {
+  for (const p of safeMeta.panels || []) {
     const node = model.getNode(p.node);
     if (!node) {
       console.warn('[flaps] missing node', p.node);
@@ -95,6 +161,13 @@ export function createFlapDriver(model, meta) {
         node: p.name,
         t: Matrix4.getTranslation(p.rest, new Cartesian3()),
       }));
+    },
+    get diagnostics() {
+      return {
+        frozen: safeMeta.frozen === true,
+        originalPanelCount: safeMeta.originalPanelCount ?? 0,
+        dropped: safeMeta.diagnostics || [],
+      };
     },
   };
 }
