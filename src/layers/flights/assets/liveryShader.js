@@ -18,6 +18,7 @@
  *   机身白 = 1 - (R+G+B+A)
  */
 import * as Cesium from 'cesium';
+import { AIRCRAFT_FILL_GLSL } from '../../../render/aircraftModelLighting.js';
 
 const srgbToLinear = (c) => {
   const s = Math.max(0, Math.min(255, c)) / 255;
@@ -143,6 +144,7 @@ export function liveryTextureShaderFor(texUrl) {
       u_gain: { type: Cesium.UniformType.FLOAT, value: 0.72 },
     },
     fragmentShaderText: /* glsl */ `
+      ${AIRCRAFT_FILL_GLSL}
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
         vec2 uv = fsInput.attributes.texCoord_0;
         // 官方 FSLTL 底模的 V 轴与导出图集相反：实测 Air China/Air France/
@@ -155,11 +157,8 @@ export function liveryTextureShaderFor(texUrl) {
         // 这里按白底漆做 over 合成，透明区回落到机身白。
         vec3 base = vec3(0.93, 0.94, 0.96);
         material.diffuse = mix(base, t.rgb, clamp(t.a, 0.0, 1.0)) * u_gain;
-        // 与 AIRCRAFT_FILL_SHADER 同一套背光补光：晨昏掠射时不让背光面黑成剪影。
-        vec3 nFill = normalize(material.normalEC);
-        vec3 lFill = normalize(czm_lightDirectionEC);
-        float ndlFill = max(dot(nFill, lFill), 0.0);
-        material.emissive += vec3(0.30) * (1.0 - smoothstep(0.0, 0.55, ndlFill));
+        // 与 AIRCRAFT_FILL_SHADER 同一套补光，但按基色缩放，避免白色蒙纱。
+        applyAircraftFill(material);
       }`,
   });
   rememberLru(texCache, texUrl, shader, MAX_TEXTURE_SHADERS);
@@ -181,14 +180,12 @@ export function basePaintShaderFor() {
   if (basePaintShader) return basePaintShader;
   basePaintShader = new Cesium.CustomShader({
     fragmentShaderText: /* glsl */ `
+      ${AIRCRAFT_FILL_GLSL}
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
         material.diffuse = vec3(0.93, 0.94, 0.96);
         material.roughness = 0.55;
-        // 与 AIRCRAFT_FILL_SHADER 同一套背光补光：晨昏掠射时不让背光面黑成剪影。
-        vec3 nFill = normalize(material.normalEC);
-        vec3 lFill = normalize(czm_lightDirectionEC);
-        float ndlFill = max(dot(nFill, lFill), 0.0);
-        material.emissive += vec3(0.30) * (1.0 - smoothstep(0.0, 0.55, ndlFill));
+        // 与 AIRCRAFT_FILL_SHADER 同一套补光，但按基色缩放，避免白色蒙纱。
+        applyAircraftFill(material);
       }`,
   });
   return basePaintShader;
