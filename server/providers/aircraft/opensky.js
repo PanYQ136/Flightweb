@@ -562,6 +562,7 @@ async function serveAdsbLolPointFallback(
     'X-Flight-Requested': requested,
     'X-Flight-Coverage': `${ADSBLOL_POINT_RADIUS_NM}nm regional fallback`,
     'X-Flight-Count': String(fallback.count),
+    'X-Feed-Age-Ms': String(Math.max(0, Date.now() - fallback.cachedAt)),
     ...tracked.headers,
   });
   endBody(req, res, tracked.body);
@@ -688,6 +689,7 @@ export function openSkyProxy() {
                 ? (_openskyCooldownUntil - now) / 1000
                 : undefined,
             }),
+            'X-Feed-Age-Ms': String(Math.max(0, now - cached.at)),
             ...tracked.headers,
           });
           endBody(req, res, tracked.body);

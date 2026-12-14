@@ -90,6 +90,8 @@ export function createFlightSource({
       if (!response.ok) throw openSkyError(response);
       const actualSource =
         header(response, 'x-flight-source') || feedSource(response, 'Flights');
+      const nowMs = now();
+      const feedAgeMs = finite(header(response, 'x-feed-age-ms'));
       return {
         // 数据源自报模式，`getStats().mode` 才能如实三分（demo / stale / live）；
         // 缺了它 live 侧永远是 null，状态栏只能靠兜底猜。
@@ -100,7 +102,10 @@ export function createFlightSource({
           coverage:
             header(response, 'x-flight-coverage') ||
             'worldwide upstream snapshot',
-          now: now(),
+          now: nowMs,
+          // 代理缓存年龄优先；没有头时退回 payload.time。
+          observedAtMs:
+            feedAgeMs != null && feedAgeMs >= 0 ? nowMs - feedAgeMs : null,
         }),
         // R1：所选源与实际生效源；不一致即降级（chip ↓ 标记 + 状态栏口径）。
         requestedSource: feed,

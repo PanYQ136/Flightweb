@@ -103,6 +103,10 @@ export function openSkySnapshot(
     coverage = 'worldwide upstream snapshot',
     now = Date.now(),
     stale = false,
+    // 服务端缓存可能把同一个 payload 反复发出；payload.time 是首次抓取时间，
+    // 但缓存年龄只有 X-Feed-Age-Ms 知道。显式传入时以它为准，避免把旧快照
+    // 当成新鲜数据。
+    observedAtMs = null,
   } = {},
 ) {
   const admitted = admitRecords(
@@ -117,17 +121,21 @@ export function openSkySnapshot(
     'OpenSky',
     openSkyUnpositionedId,
   );
-  const observedAtMs = epoch(payload?.time, 1000);
-  const ageMs = observedAtMs == null ? null : Math.max(0, now - observedAtMs);
+  const payloadAtMs = epoch(payload?.time, 1000);
+  const resolvedAtMs =
+    Number.isFinite(observedAtMs) && observedAtMs > 0
+      ? observedAtMs
+      : payloadAtMs;
+  const ageMs = resolvedAtMs == null ? null : Math.max(0, now - resolvedAtMs);
   return {
     ...admitted,
     source,
     coverage,
-    observedAtMs,
+    observedAtMs: resolvedAtMs,
     ageMs,
     stale: stale || (ageMs != null && ageMs > SNAPSHOT_STALE_MS),
     freshness:
-      observedAtMs == null
+      resolvedAtMs == null
         ? 'unknown'
         : stale || ageMs > SNAPSHOT_STALE_MS
           ? 'stale'

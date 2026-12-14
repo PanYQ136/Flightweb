@@ -230,6 +230,7 @@ export function adsbFiProxy() {
         'X-Flight-Coverage': `${anchor.distNm}nm regional (adsb.fi)`,
         'X-Flight-Count': String(point.count),
         'X-Feed-Cache': point.cacheStatus,
+        'X-Feed-Age-Ms': String(Math.max(0, Date.now() - point.cachedAt)),
       });
       res.end(res.requestMethod === 'HEAD' ? undefined : point.body);
     } catch (e) {

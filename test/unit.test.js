@@ -754,6 +754,14 @@ test('P2-17: STALE 判的是快照年龄边界，不是常量字面量', () => {
   assert.equal(forced.stale, true);
   const unknown = openSkySnapshot({ states: [] }, { now });
   assert.equal(unknown.freshness, 'unknown');
+  // 代理缓存年龄优先于 payload.time：同一份 body 被反复发送时，
+  // 只有 X-Feed-Age-Ms 能表达它已经放了多久。
+  const headerAged = openSkySnapshot(
+    { time: Math.floor(now / 1000), states: [] },
+    { now, observedAtMs: now - 600_001 },
+  );
+  assert.equal(headerAged.stale, true);
+  assert.equal(headerAged.ageMs, 600_001);
 });
 
 test('增强 B: coordFrame 默认 wgs 恒等，gcj 境内偏移境外恒等', async () => {
