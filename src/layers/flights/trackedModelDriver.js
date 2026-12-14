@@ -101,9 +101,9 @@ const LIFT_HINGE_READY = new Set([
 const BUILTIN_ANIM_READY = new Set([]);
 
 // 内置动画通道必须保留、但升力面百分比钉在 0 的家族。
-// a388 涂装的 glTF 默认节点是破损后缘，只有 flap_ratio/slat_ratio 动画 t=0
-// 才是完整机翼；跳过动画会直接露出默认破面，所以这里只冻结百分比。
-const BUILTIN_FREEZE_LIFT = new Set(['a388']);
+// 当前无家族需要冻结：A388 使用修正后的 rest-rig 资产，静止姿态即完整
+// 机翼；襟翼/缝翼通道已从 GLB 移除，襟翼组不再参与内置动画。
+const BUILTIN_FREEZE_LIFT = new Set();
 
 export function createTrackedModelDriver({
   flightState,
