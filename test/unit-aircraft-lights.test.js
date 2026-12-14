@@ -16,6 +16,16 @@ import {
 // 共用校验；其余族必须把灯点夹回真实机体范围。
 const SKIP = new Set(['sf34']);
 
+test('fighter asset resolves to the f15 light table', () => {
+  assert.equal(familyFromModelUrl('/models/f15.glb'), 'f15');
+  const anchors = anchorsForFamily('f15');
+  assert.equal(anchors.length, 11);
+  const left = anchors.find((def) => def.id === 'nav-left');
+  const right = anchors.find((def) => def.id === 'nav-right');
+  assert.ok(Math.abs(left.p[0] + 13.05 * 0.49) < 0.02);
+  assert.ok(Math.abs(right.p[0] - 13.05 * 0.49) < 0.02);
+});
+
 test('military families use real wingspan anchors, not generic sphere', () => {
   for (const [family, span, length, height] of [
     ['f16', 9.96, 15.0, 5.6],

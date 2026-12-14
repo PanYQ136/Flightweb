@@ -3451,6 +3451,10 @@ const DERIVED_LIGHT_FAMILIES = Object.freeze({
   l410: { length: 14.42, span: 19.9, height: 5.65 },
   // R16：军机/支线机原先落到 genericLightAnchors，只按包围球半径猜翼尖，
   // 战斗机灯点会被甩到机翼外。这里用公开三视图尺寸生成同一套 11 灯位。
+  // R17：军机在资产目录里统一降级到 /models/f15.glb（fighter family），
+  // 所以 f15 必须有表；否则 F16/F22 会按真实 F-16 尺寸点灯，灯却在 F-15
+  // 机体上，翼尖内缩约 1.6 m。URL 优先命中 f15 后所有军机共用这套表。
+  f15: { length: 19.05, span: 13.05, height: 5.65 },
   f16: { length: 15.0, span: 9.96, height: 5.6 },
   f18: { length: 18.31, span: 13.62, height: 4.88 },
   f22: { length: 18.9, span: 13.56, height: 5.08 },
