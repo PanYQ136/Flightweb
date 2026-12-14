@@ -37,6 +37,16 @@ import { registrationLookup } from './assets/fsltlNearExtra.js';
 const FAMILY_FALLBACK_BLOCKLIST = new Set(['b757']);
 
 /**
+ * 近似涂装禁用的型号码。
+ *
+ * `typeModelKey()` 把没有专用资产的机型退到家族壳（A20N/A21N→a320、
+ * B38M→b737）。这些同厂家族壳与真机只差机身长度/翼尖，贴同航司涂装是
+ * 可接受的“同家示意”；但 C919 是另一家制造商的全新机型，套 A320 涂装
+ * 会指鹿为马，宁可保持中性底漆。
+ */
+const APPROX_PAINT_BLOCKED_TYPES = new Set(['C919']);
+
+/**
  * Airline-specific type corrections that are semantic, not cosmetic.
  * CLX is Cargolux's freighter code: a B744 contact must render as the 747-400F
  * hull (b74f), never the passenger hull. This is an airline+type override, not
@@ -258,15 +268,23 @@ function resolvePaint(
  * @param {string|{klass?:string,typeCode?:string|null,callsign?:string|null,airlineIcao?:string|null}} input
  *   A class string (legacy) or a record/marker carrying class, type, callsign and airline.
  */
-export function civilAircraftModelSpec(input, { preferGeometry = true } = {}) {
+export function civilAircraftModelSpec(
+  input,
+  { preferGeometry = true, allowApproxPaint = true } = {},
+) {
   const meta = typeof input === 'string' ? { klass: input } : input || {};
   const klass = meta.klass || 'airliner';
   const airlineIcao = paintAirlineIcao(meta);
+  const requestedType = typeCodeFor(meta);
   const resolved = applyAirlineTypeOverride(
-    typeModelKey(typeCodeFor(meta), klass, CLASS_MODEL_REAL),
+    typeModelKey(requestedType, klass, CLASS_MODEL_REAL),
     airlineIcao,
   );
-  const paint = resolvePaint(resolved, airlineIcao, { preferGeometry });
+  const paint = resolvePaint(resolved, airlineIcao, {
+    preferGeometry,
+    allowApproxPaint:
+      allowApproxPaint && !APPROX_PAINT_BLOCKED_TYPES.has(requestedType),
+  });
   const liveryUrl = paint.url;
   const familyFallback = paint.key !== resolved.key;
   const foreign = foreignGeometryFor(resolved, airlineIcao, liveryUrl);
@@ -537,12 +555,22 @@ export function nearModelSpec(farSpec, meta) {
     };
   }
 
+  // 近景底模没有该航司的可烘涂装：远景已有涂装的，保留远景涂装机体。
+  // 官方 FSLTL 底模的 TEXCOORD_0 实测恒定 (1,1)（全机采样图集留白），
+  // shader 贴图路线在未重烘 UV 的族上必然出灰白机。因此只要远景有整机
+  // 涂装，就近景继续用它，绝不拿白底模顶掉。
+  if (farSpec?.livery) return null;
+
   // 真涂装路线：官方 FSLTL 底模（UV 未被二次转换破坏）+ 一张 FSLTL-Liveries 贴图。
   // 外部图集在 shader 内按 V=1-v 采样；动画节点名与自定义光环姿态表保持一致。
   if (mode === 'shader') {
     const palette = paletteFor(airline) || DEFAULT_PALETTE;
     const officialBase = nearOfficialBaseUrl(family) || baseUrl;
-    const liveryTex = nearLiveryTexUrl(family, airline, meta?.registration);
+    const liveryTex = nearLiveryTexUrl(
+      family,
+      airline,
+      meta?.registration,
+    );
     return {
       ...common,
       url: officialBase,

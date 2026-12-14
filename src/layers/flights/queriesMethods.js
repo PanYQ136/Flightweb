@@ -1042,7 +1042,10 @@ export function createQueryMethods({
         selectedBase: Boolean(spec?.selectedBase),
         approximate: Boolean(spec?.approximate),
         noUv: Boolean(spec?.noUv),
-        liveryUrl: spec?.livery ? spec.url : null,
+        liveryUrl: spec?.livery ? spec.liveryTex || spec.url : null,
+        liveryTex: spec?.liveryTex ?? null,
+        specUrl: spec?.url ?? null,
+        geometryKey: spec?.geometryKey ?? null,
         turnRateDps: Number.isFinite(record.turnRateDps)
           ? record.turnRateDps
           : null,
@@ -1075,7 +1078,11 @@ export function createQueryMethods({
         icao24,
         modelKey: spec?.modelKey ?? null,
         url: m?.url || spec?.url || null,
+        loadedUrl: m?._gevTrackingUrl ?? null,
         baseUrl: spec?.baseUrl ?? null,
+        liveryTex: spec?.liveryTex ?? null,
+        liveryMode: spec?.liveryMode ?? null,
+        shaderAttached: Boolean(m?.customShader),
         liveried: Boolean(spec?.livery),
         liveryGuess: Boolean(spec?.liveryGuess),
         selectedBase: Boolean(spec?.selectedBase),

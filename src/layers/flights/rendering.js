@@ -228,11 +228,20 @@ export function createRendering({
         environmentMapOptions: AIRCRAFT_ENVIRONMENT_MAP_OPTIONS,
         minimumPixelSize: MODEL_MIN_PX,
         scale: spec.scale,
-        color: flightState._irBoost ? Cesium.Color.WHITE : _modelColor(icao24),
+        // 真涂装整机自带配色：原色直出，不能再用 billboard 的 CYAN/MIX 染色，
+        // 否则白机身会被染成淡青色，视觉上等于“涂装没了”。
+        color:
+          flightState._irBoost || spec.livery
+            ? Cesium.Color.WHITE
+            : _modelColor(icao24),
         colorBlendMode: Cesium.ColorBlendMode.MIX,
         // Launch presentation keeps the code-side tint dominant for every approved
         // model; IR boost removes the remaining diffuse hint with flat UNLIT white.
-        colorBlendAmount: flightState._irBoost ? 1.0 : spec.blendAmount,
+        colorBlendAmount: flightState._irBoost
+          ? 1.0
+          : spec.livery
+            ? 0
+            : spec.blendAmount,
         customShader: flightState._irBoost
           ? flightState._IR_UNLIT_SHADER
           : AIRCRAFT_FILL_SHADER,

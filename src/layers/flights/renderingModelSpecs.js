@@ -213,7 +213,7 @@ export function createRenderingModelSpecs({
       (selected ? 'sel|' : '') +
       (typeof meta === 'string'
         ? meta
-        : `${meta?.klass || ''}|${meta?.typeCode || ''}|${meta?.airlineIcao || ''}`)
+        : `${meta?.klass || ''}|${meta?.typeCode || ''}|${meta?.airlineIcao || ''}|${meta?.registration || meta?.callsign || ''}`)
     );
   }
 
@@ -787,6 +787,7 @@ export function createRenderingModelSpecs({
   function _releaseTrackedModel() {
     flightState.tracking.modelGen++;
     flightState.tracking.modelLoading = false;
+    flightState.tracking.specReloaded = false;
     if (flightState.tracking.model) {
       if (
         flightState.fleetView.modelCollection &&

@@ -143,12 +143,15 @@ export function liveryTextureShaderFor(texUrl) {
       // 整体压暗到 0.72，保留 PBR 立体感的同时让腰线/尾翼色显出来。
       u_gain: { type: Cesium.UniformType.FLOAT, value: 0.72 },
     },
+    varyings: { v_liveryUv: Cesium.VaryingType.VEC2 },
+    vertexShaderText: /* glsl */ `
+      void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
+        v_liveryUv = vsInput.attributes.texCoord_0;
+      }`,
     fragmentShaderText: /* glsl */ `
       ${AIRCRAFT_FILL_GLSL}
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-        vec2 uv = fsInput.attributes.texCoord_0;
-        // 官方 FSLTL 底模的 V 轴与导出图集相反：实测 Air China/Air France/
-        // British Airways/ACA/FedEx 等 9 个族翻 V 后尾翼、文字、腰线才归位。
+        vec2 uv = v_liveryUv;
         uv.y = 1.0 - uv.y;
         vec4 t = texture(u_livery, uv);
         // 部分 FSLTL 涂装是「透明底贴花」（如 b77w_SDM 97%、b744f_CPA 90%

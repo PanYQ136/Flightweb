@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   civilAircraftModelSpec,
+  nearModelSpec,
   selectedPaintModelSpec,
 } from '../src/layers/flights/modelSpec.js';
 import {
@@ -26,11 +27,41 @@ const APPROX = { klass: 'airliner', typeCode: 'C919', airlineIcao: 'CCA' };
 // Keep this no-UV fixture on a type that still falls back to the b787 base hull.
 const NOUV = { klass: 'widebody', typeCode: 'B78X', airlineIcao: 'CCA' };
 
+test('R22 近景底模无该航司涂装时不覆盖远景整机涂装', () => {
+  const far = civilAircraftModelSpec({
+    klass: 'airliner',
+    typeCode: 'B738',
+    airlineIcao: 'AAL',
+  });
+  assert.equal(far.livery, true);
+  assert.equal(
+    nearModelSpec(far, {
+      klass: 'airliner',
+      typeCode: 'B738',
+      airlineIcao: 'AAL',
+    }),
+    null,
+  );
+});
+
 test('R6 未选中近似机型保持 P1-11 中性底漆', () => {
   const spec = civilAircraftModelSpec(APPROX);
   assert.equal(spec.exact, false);
   assert.equal(spec.livery, false);
   assert.equal(spec.url, spec.baseUrl);
+});
+
+test('R22 未选中同厂近似机型取同航司家族涂装', () => {
+  const spec = civilAircraftModelSpec({
+    klass: 'airliner',
+    typeCode: 'A20N',
+    airlineIcao: 'CCA',
+  });
+  assert.equal(spec.exact, false);
+  assert.equal(spec.approximate, true);
+  assert.equal(spec.livery, true);
+  assert.ok(spec.url.includes('/liveries/'));
+  assert.ok(spec.url.endsWith('/CCA.glb'));
 });
 
 test('R6 选中近似机型取同家族涂装并标 approximate', () => {

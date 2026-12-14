@@ -19,6 +19,8 @@ export function createTrackingSession() {
     model: null,
     modelGen: 0,
     modelLoading: false,
+    /** 本次跟踪是否已为“规格变化”重载过一次，防止来回抖动。 */
+    specReloaded: false,
     /**
      * 姿态驱动器（aircraftPose.createPoseDriver），仅近景 FSLTL 机型挂载。
      * Cesium 官方 ModelNode 外部驱动：不播 glTF 内置动画，按 simvar 采样写 node.matrix。

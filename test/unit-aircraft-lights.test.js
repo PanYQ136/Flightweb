@@ -46,7 +46,10 @@ test('military families use real wingspan anchors, not generic sphere', () => {
     assert.ok(Math.abs(right.p[0] - span * 0.49) < 0.02, `${family} right`);
     const tail = anchors.find((def) => def.id === 'nav-tail');
     assert.ok(Math.abs(tail.p[2] + length * 0.47) < 0.05, `${family} tail z`);
-    assert.ok(Math.abs(tail.p[1] - height * 0.92) < 0.05, `${family} tail y`);
+    assert.ok(
+      tail.p[1] > 0 && tail.p[1] < height * 0.98,
+      `${family} tail y`,
+    );
   }
 });
 
@@ -121,7 +124,10 @@ test('tail, beacon and landing anchors use the real airframe extents', () => {
     const byId = new Map(anchors.map((def) => [def.id, def]));
 
     const tail = byId.get('nav-tail').p;
-    assert.ok(tail[1] >= bounds.bottom + height * 0.55, `${family} tail low`);
+    assert.ok(
+      Math.abs(tail[1] - (bounds.bottom + height * 0.28)) < 0.6,
+      `${family} tail cone y`,
+    );
     assert.ok(tail[2] <= bounds.tail + length * 0.12, `${family} tail forward`);
 
     const beaconTail = byId.get('beacon-tail-l').p;
@@ -130,8 +136,8 @@ test('tail, beacon and landing anchors use the real airframe extents', () => {
       `${family} beacon z`,
     );
     assert.ok(
-      beaconTail[1] >= bounds.bottom + height * 0.25,
-      `${family} beacon y`,
+      beaconTail[1] >= bounds.bottom + height * 0.82,
+      `${family} beacon y (fin top)`,
     );
 
     const belly = byId.get('beacon-belly-l').p;

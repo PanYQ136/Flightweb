@@ -3617,9 +3617,13 @@ export function anchorsForFamily(family) {
     Math.abs(Number(navRight?.[0]) || 0),
   );
   const tailZ = bounds.tail + length * 0.03;
-  const tailY = bounds.top - height * 0.06;
-  const beaconTailZ = bounds.tail + length * 0.18;
-  const beaconTailY = bounds.bottom + height * 0.5;
+  // 2026-12-14 二次纠偏：白尾灯是**尾锥**灯，不是垂尾顶灯。旧表把
+  // nav-tail 顶到 top-6%，实机上那里只有红色防撞信标；结果每架飞机尾后
+  // 都多出一颗悬在垂尾上方的白点。这里把白灯压回尾锥中心线，红色信标
+  // 才占垂尾顶。
+  const tailY = bounds.bottom + height * 0.28;
+  const beaconTailZ = bounds.tail + length * 0.12;
+  const beaconTailY = bounds.top - height * 0.05;
   const beaconBellyY = bounds.bottom + height * 0.12;
   const landingZ = bounds.nose - length * 0.1;
   const landingY = bounds.bottom + height * 0.08;

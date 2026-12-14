@@ -157,10 +157,9 @@ export function createTrackedModelDriver({
       const trackedSpec = _modelSpec(trackedMeta, flightState.tracking.icao);
       const trackedKey = _specKeyFor(trackedMeta, flightState.tracking.icao);
       const trackedIrBoost = flightState._irBoost;
-      // 近景涂装（tier==='near' 且已挂涂装）：顶点色自带真实配色，必须原色直出，
-      // 否则会被远景那套 CYAN/MIX 染色盖成蓝青色（实机演示实测）。
-      const trackedNearLivery =
-        trackedSpec.tier === 'near' && Boolean(trackedSpec.livery);
+      // 任何真涂装（近景 baked/shader 或远景 CSL 整机）都自带真实配色，
+      // 必须原色直出：CYAN/MIX 会把白机身染成蓝青色（用户实测“涂装像没了”）。
+      const trackedPainted = Boolean(trackedSpec.livery);
       Cesium.Model.fromGltfAsync({
         url: resolveAsset(trackedSpec.url),
         asynchronous: false,
@@ -169,7 +168,7 @@ export function createTrackedModelDriver({
         minimumPixelSize: TRACKED_MODEL_MIN_PX,
         scale: trackedSpec.scale,
         color:
-          flightState._irBoost || trackedSpec.selectedBase || trackedNearLivery
+          flightState._irBoost || trackedSpec.selectedBase || trackedPainted
             ? Cesium.Color.WHITE
             : Cesium.Color.CYAN,
         colorBlendMode: Cesium.ColorBlendMode.MIX,
@@ -179,7 +178,7 @@ export function createTrackedModelDriver({
         // 永不回到 CYAN@0.94 的抽象蓝模。
         colorBlendAmount: flightState._irBoost
           ? 1.0
-          : trackedNearLivery
+          : trackedPainted
             ? 0.0
             : trackedSpec.selectedBase
               ? SELECTED_BASE_BLEND_AMOUNT
@@ -646,6 +645,26 @@ export function createTrackedModelDriver({
         flightState.store.records.data.get(flightState.tracking.icao),
         flightState.tracking.icao,
       );
+      // 规格漂移自愈：涂装探测/记录补全可能让 spec 从底漆切到真涂装（或反过来），
+      // 而模型只在创建时读一次 URL。这里发现已加载 URL 与当前 spec 不一致就重载一次，
+      // 否则会出现“数据说涂装是 AAL，画面还是白色 FSLTL 底模”的假象。
+      const loadedUrl = flightState.tracking.model._gevTrackingUrl;
+      if (
+        loadedUrl &&
+        spec?.url &&
+        loadedUrl !== spec.url &&
+        !flightState.tracking.specReloaded
+      ) {
+        flightState.tracking.specReloaded = true;
+        _disposeModel(
+          flightState.tracking.model,
+          flightState.fleetView.modelCollection,
+        );
+        flightState.tracking.model = null;
+        flightState.tracking.modelGen += 1;
+        flightState.tracking.modelLoading = false;
+        return;
+      }
       flightState.tracking.model.scale = trackedModelDisplayScale(spec.scale);
       flightState.tracking.model.show = true;
     }
