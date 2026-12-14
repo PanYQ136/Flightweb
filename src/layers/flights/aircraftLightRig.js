@@ -153,6 +153,10 @@ export function familyFromModelUrl(url) {
     const stem = part.replace(/\.(glb|gltf)$/i, '');
     if (!stem) continue;
     if (FAMILIES.has(stem)) return stem;
+    // R18：旧 CSL 文件名常带 csl 后缀（a320csl/b737csl/c172csl），
+    // 去掉后再查表，避免这些模型退回包围球通用灯位。
+    const noSuffix = stem.replace(/csl$/, '');
+    if (noSuffix !== stem && FAMILIES.has(noSuffix)) return noSuffix;
     const base = stem.split(/[_-]/)[0];
     if (FAMILY_ALIASES[base]) return FAMILY_ALIASES[base];
     for (const family of FAMILIES) {

@@ -46,6 +46,47 @@ test('military families use real wingspan anchors, not generic sphere', () => {
   }
 });
 
+test('every old CSL filename resolves to its own 11-light table', () => {
+  const stems = [
+    'a318',
+    'a320csl',
+    'a342',
+    'a345',
+    'a35k',
+    'at42',
+    'at72',
+    'b463',
+    'b737csl',
+    'b74f',
+    'b773',
+    'be20',
+    'c150',
+    'c172csl',
+    'c421',
+    'crj2',
+    'dc10',
+    'e135',
+    'e195',
+    'f100',
+    'f28',
+    'f50',
+    'f70',
+    'h25b',
+    'js41',
+    'lj45',
+    'md11',
+    'md83',
+    'md90',
+    'sb20',
+  ];
+  for (const stem of stems) {
+    const family = familyFromModelUrl(`/models/csl/types/${stem}.glb`);
+    assert.ok(family, `${stem} unresolved`);
+    const anchors = anchorsForFamily(family);
+    assert.equal(anchors?.length, 11, `${stem} -> ${family} light count`);
+  }
+});
+
 test('corrected anchors stay inside every airframe', () => {
   for (const family of Object.keys(AIRCRAFT_LIGHTS)) {
     const bounds = AIRFRAME_BOUNDS[family];
