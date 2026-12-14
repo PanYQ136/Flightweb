@@ -555,10 +555,31 @@ export function nearModelSpec(farSpec, meta) {
     };
   }
 
-  // 近景底模没有该航司的可烘涂装：远景已有涂装的，保留远景涂装机体。
-  // 官方 FSLTL 底模的 TEXCOORD_0 实测恒定 (1,1)（全机采样图集留白），
-  // shader 贴图路线在未重烘 UV 的族上必然出灰白机。因此只要远景有整机
-  // 涂装，就近景继续用它，绝不拿白底模顶掉。
+  // 整机 FSLTL 涂装（A388/SU95 带原生贴图，B789 带顶点色）自成一体，
+  // 不受远景 CSL 涂装影响：这些包保留 300+ 个可驱动节点与襟翼/起落架
+  // 姿态通道，是近景唯一能保证「模型完整 + 涂装正确」的版本。远景 CSL
+  // 多为单节点静态壳（a380/ANA.glb 仅 1 mesh / 1 node），一旦被它顶掉，
+  // 近景就只剩一张贴图，起落架与襟翼全部失效。
+  const liveryUrl = nearLiveryReady(family, airline, meta?.registration)
+    ? nearLiveryUrl(family, airline, meta?.registration)
+    : null;
+  if (liveryUrl) {
+    return {
+      ...common,
+      url: liveryUrl,
+      baseUrl,
+      liveryMode: 'baked',
+      livery: true,
+      selectedBase: false,
+      // 贴图/顶点色已烘进 GLB，任何整体染色都会污染涂装。
+      blendAmount: 0,
+      visualCenterNative: visualCenterForModel(baseUrl),
+    };
+  }
+
+  // 近景底模没有该航司的整机涂装：远景已有涂装的，保留远景涂装机体。
+  // 官方底模的 TEXCOORD_0 有效（0..1），但 shader 路线缺贴图时会回退白模；
+  // 只要远景有整机涂装，就近景继续用它，绝不用白底模顶掉。
   if (farSpec?.livery) return null;
 
   // 真涂装路线：官方 FSLTL 底模（UV 未被二次转换破坏）+ 一张 FSLTL-Liveries 贴图。
@@ -588,21 +609,16 @@ export function nearModelSpec(farSpec, meta) {
     };
   }
 
-  const liveryUrl = nearLiveryReady(family, airline, meta?.registration)
-    ? nearLiveryUrl(family, airline, meta?.registration)
-    : null;
-  const url = liveryUrl || baseUrl;
+  const url = baseUrl;
   return {
     ...common,
     url,
     baseUrl,
     liveryMode: 'baked',
-    livery: Boolean(liveryUrl),
+    livery: false,
     /** 底漆态：渲染层用白色低染色，避免近景出现浓重色偏。 */
-    selectedBase: !liveryUrl,
-    blendAmount: liveryUrl
-      ? LIVERY_COLOR_BLEND_AMOUNT
-      : MODEL_COLOR_BLEND_AMOUNT,
+    selectedBase: true,
+    blendAmount: MODEL_COLOR_BLEND_AMOUNT,
     visualCenterNative: visualCenterForModel(baseUrl),
   };
 }

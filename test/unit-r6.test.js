@@ -44,6 +44,20 @@ test('R22 近景底模无该航司涂装时不覆盖远景整机涂装', () => {
   );
 });
 
+test('R23 整机 FSLTL 涂装优先于远景静态壳', () => {
+  // SVA 在远景老树里有 b789/SVA.glb（单节点静态壳），FSLTL 侧也有
+  // b789/liveries/SVA.glb（352 节点 + 姿态通道）。近景必须选后者，
+  // 否则起落架/襟翼没有可驱动节点。
+  const meta = { klass: 'widebody', typeCode: 'B789', airlineIcao: 'SVA' };
+  const far = civilAircraftModelSpec(meta);
+  assert.equal(far.livery, true);
+  const near = nearModelSpec(far, meta);
+  assert.ok(near);
+  assert.equal(near.url, '/models/fsltl/b789/liveries/SVA.glb');
+  assert.equal(near.livery, true);
+  assert.equal(near.blendAmount, 0);
+});
+
 test('R6 未选中近似机型保持 P1-11 中性底漆', () => {
   const spec = civilAircraftModelSpec(APPROX);
   assert.equal(spec.exact, false);

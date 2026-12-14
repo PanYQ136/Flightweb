@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import cesium from 'vite-plugin-cesium';
 import { createApiProxyPlugins } from './server/providers/index.js';
 import { loadLocalEnv } from './server/providers/common/local-env.js';
+import { isPathInside, resolveFsltlBakedRoot } from './server/fsltl-baked.mjs';
 import { resolveFlightWebPort } from './server/port.mjs';
 import { attachRealtime, internalFlightFetcher } from './server/realtime.js';
 
@@ -157,6 +158,78 @@ function photoAssets() {
 }
 
 /**
+ * Serve generated FSLTL whole-aircraft assets in dev/preview exactly like
+ * server.mjs: baked liveries and official bases live in
+ * `02-成品资产/out/fsltl-baked`, not in `public/`.
+ *
+ * Without this middleware Vite's SPA fallback answers a missing
+ * `/models/fsltl/baked/*.glb` with `index.html` and HTTP 200, so the glTF
+ * loader receives HTML instead of a binary and the tracked model silently
+ * fails. Answer unknown names with a real 404 so the renderer can demote
+ * immediately instead of parsing HTML.
+ */
+function bakedModelAssets() {
+  const root = resolveFsltlBakedRoot(_configRoot);
+  const serve = (req, res, next) => {
+    const pathname = String(req.url || '').split('?')[0];
+    let name = null;
+    try {
+      if (pathname.startsWith('/models/fsltl/baked/')) {
+        name = decodeURIComponent(pathname.slice('/models/fsltl/baked/'.length));
+      } else if (pathname.startsWith('/models/fsltl/official/')) {
+        name =
+          'FSLTL_' +
+          decodeURIComponent(pathname.slice('/models/fsltl/official/'.length));
+      }
+    } catch {
+      return next();
+    }
+    if (name == null) return next();
+    if (!/^[A-Za-z0-9_]+\.glb$/.test(name)) {
+      res.statusCode = 404;
+      return res.end();
+    }
+    const abs = join(root, name);
+    if (!isPathInside(root, abs) || !existsSync(abs)) {
+      // Explicit 404: never let Vite's SPA fallback turn a missing asset into
+      // a 200 text/html response that the glTF loader cannot parse.
+      res.statusCode = 404;
+      return res.end();
+    }
+    let stat;
+    try {
+      stat = statSync(abs);
+    } catch {
+      res.statusCode = 404;
+      return res.end();
+    }
+    if (!stat.isFile()) {
+      res.statusCode = 404;
+      return res.end();
+    }
+    res.setHeader('Content-Type', 'model/gltf-binary');
+    res.setHeader('Content-Length', stat.size);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    if (req.method === 'HEAD') return res.end();
+    const stream = createReadStream(abs);
+    stream.on('error', () => {
+      if (!res.headersSent) res.statusCode = 404;
+      res.end();
+    });
+    stream.pipe(res);
+  };
+  return {
+    name: 'flight-baked-model-assets',
+    configureServer(server) {
+      server.middlewares.use(serve);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(serve);
+    },
+  };
+}
+
+/**
  * A-9：dev/preview 也挂载 socket.io 实时加速通道——与 server.mjs 复用同一
  * attachRealtime/internalFlightFetcher 实现（此前只有 prod 的 server.mjs
  * 挂载，dev 下 realtime 静默失效）。fetcher 走 Vite 自己的 connect 中间件栈
@@ -239,6 +312,7 @@ export default defineConfig({
     cesium(),
     deferCesiumRuntime(),
     photoAssets(),
+    bakedModelAssets(),
     ...createApiProxyPlugins({ root: _configRoot }),
     // A-9：实时通道最后挂载，确保 provider 路由已装好（取数复用其缓存）。
     realtimeChannel(),
