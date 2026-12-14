@@ -25,8 +25,9 @@ export const HINGE_FLAP_FAMILIES = new Set([
   'b739',
   // B744 官方底模没有独立的后缘襟翼网格：FLAPS 通道绑到的是作动筒/
   // 翼面内层，节点旋转在 Cesium 里不可见（2026-12-15 12 面板 pivot 实测
-  // 只能把上翼面 spoiler 掀起，不能形成下偏襟翼）。恢复铰链族冻结，
-  // 至少保证 410 节点底模结构完整；需要真襟翼时换带独立 flap mesh 的源模型。
+  // 只能把上翼面 spoiler 掀起，不能形成下偏襟翼）。
+  // 2026-12-15 已给 B744 官方底模叠加 4 块独立后缘襟翼 pivot
+  // （FLAP_PIVOT_B744_R_IN/R_OUT/L_IN/L_OUT），由 flap-hinges.json 驱动。
   'b744',
   'b748',
   'b763',
@@ -36,11 +37,13 @@ export const HINGE_FLAP_FAMILIES = new Set([
   'dh8c',
 ]);
 
+const HINGE_REVISION = '20261215-flap2';
+
 /** 加载 23 族铰链面板表（public/models/fsltl/flap-hinges.json）。 */
 export function loadNearFlapHinges() {
   if (cache) return Promise.resolve(cache);
   if (pending) return pending;
-  pending = fetch('/models/fsltl/flap-hinges.json', {
+  pending = fetch(`/models/fsltl/flap-hinges.json?v=${HINGE_REVISION}`, {
     signal: AbortSignal.timeout(8000),
   })
     .then((r) => (r.ok ? r.json() : null))

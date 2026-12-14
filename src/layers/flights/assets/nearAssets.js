@@ -415,7 +415,7 @@ const OFFICIAL_GEOMETRY_OVERRIDES = new Set(['b744', 'a320']);
  * 验收页面仍会拿到旧 GLB。只给真正重烘过的族加 query，不污染其他机型。
  */
 const OFFICIAL_BASE_REVISION = Object.freeze({
-  B744: '20261215-orig1',
+  B744: '20261215-flap2',
 });
 
 /**
@@ -515,7 +515,7 @@ export function hasNearAssets(family) {
 
 /** 姿态表缓存版本：与 OFFICIAL_BASE_REVISION 同步，避免重烘后被旧 JSON 顶掉。 */
 const POSE_REVISION = Object.freeze({
-  b744: '20261215-orig1',
+  b744: '20261215-flap2',
 });
 
 /** 姿态烘焙表地址（无则返回 null，调用方按"无动画"处理）。 */
