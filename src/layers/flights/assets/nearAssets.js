@@ -454,19 +454,32 @@ export function nearBakedLiveryUrl(family, airline, registration) {
   const list = FSLTL_BAKED[typeCode];
   if (!Array.isArray(list) || !list.length) return null;
   // 注册号级特殊涂装优先：只认同机型且 baked 清单里真实存在的包。
-  const special = registrationLookup(registration)?.special;
-  if (special) {
-    const [specialType, specialCode] = special.split(':');
-    if (specialType === typeCode && list.includes(specialCode)) {
-      return `${BAKED_ROOT}${typeCode}_${specialCode}.glb`;
-    }
-  }
+  const special = nearSpecialBakedLiveryUrl(family, registration);
+  if (special) return special;
   const base = code.split('_')[0];
   const hit =
     list.find((item) => item === code) ||
     list.find((item) => item.split('_')[0] === base);
   if (!hit) return null;
   return `${BAKED_ROOT}${typeCode}_${hit}.glb`;
+}
+
+/**
+ * 注册号绑定的特殊涂装（如 A359_CSC_PANDA）：这类包不能按航司 PNG
+ * 图集替换，否则特殊涂装会被普通航司涂装顶掉。
+ */
+export function nearSpecialBakedLiveryUrl(family, registration) {
+  if (!FSLTL_NEAR_ENABLED) return null;
+  const type = NEAR_MODULE.types[family];
+  if (!type) return null;
+  const typeCode = String(type.family || family).toUpperCase();
+  const list = FSLTL_BAKED[typeCode];
+  if (!Array.isArray(list) || !list.length) return null;
+  const special = registrationLookup(registration)?.special;
+  if (!special) return null;
+  const [specialType, specialCode] = special.split(':');
+  if (specialType !== typeCode || !list.includes(specialCode)) return null;
+  return `${BAKED_ROOT}${typeCode}_${specialCode}.glb`;
 }
 
 /**

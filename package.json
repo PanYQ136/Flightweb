@@ -2,27 +2,6 @@
   "name": "flight-web",
   "private": true,
   "version": "0.1.0",
-  "description": "Real-time flight tracking on a 3D globe (CesiumJS): live ADS-B flights, 3D models and liveries, history replay, airport boards, METAR/TAF weather, and an FAA NOTAM layer.",
-  "author": "Yuqiang Pan",
-  "homepage": "https://github.com/PanYQ136/Flightweb#readme",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/PanYQ136/Flightweb.git"
-  },
-  "bugs": {
-    "url": "https://github.com/PanYQ136/Flightweb/issues"
-  },
-  "keywords": [
-    "flight-tracking",
-    "ads-b",
-    "cesium",
-    "aviation",
-    "notam",
-    "opensky",
-    "3d-globe",
-    "metar",
-    "taf"
-  ],
   "license": "MIT",
   "type": "module",
   "engines": {

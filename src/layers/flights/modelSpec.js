@@ -29,6 +29,7 @@ import {
   nearLiveryTexUrl,
   nearLiveryUrl,
   nearModelUrl,
+  nearSpecialBakedLiveryUrl,
   isSf34Family,
   nearCslSf34Url,
 } from './assets/nearAssets.js';
@@ -541,7 +542,25 @@ export function nearModelSpec(farSpec, meta) {
   // 已烘整机涂装优先：UV 与贴图同源，避免「底模 UV 猜图集」这一层。
   // 只对清单里真实存在的 <TYPE>_<CODE>.glb 发 URL，未命中的航司继续走
   // 下面的 shader/底漆兜底，不改变覆盖范围。
-  const bakedLivery = nearBakedLiveryUrl(family, airline, meta?.registration);
+  //
+  // 2026-12-15：baked 包是静态整机，节点名被烘成 nodeNNN，机型级 pose
+  // 无法绑定襟翼/缝翼；但官方底模并非全族几何都干净（B77W 实测翼面拉丝、
+  // A359 贴图不覆盖），不能在 shader 族里一刀切。保留 baked 优先，只有
+  // 自带整机涂装的 textured 族（B789/A388/SU95）改用原生 livery + 姿态表，
+  // 以及注册号特殊涂装仍走 baked。
+  const specialBaked = nearSpecialBakedLiveryUrl(
+    family,
+    meta?.registration,
+  );
+  const nativeLivery =
+    mode !== 'shader' && nearLiveryReady(family, airline, meta?.registration)
+      ? nearLiveryUrl(family, airline, meta?.registration)
+      : null;
+  const bakedLivery = specialBaked
+    ? specialBaked
+    : nativeLivery
+      ? null
+      : nearBakedLiveryUrl(family, airline, meta?.registration);
   if (bakedLivery) {
     return {
       ...common,
@@ -560,9 +579,11 @@ export function nearModelSpec(farSpec, meta) {
   // 姿态通道，是近景唯一能保证「模型完整 + 涂装正确」的版本。远景 CSL
   // 多为单节点静态壳（a380/ANA.glb 仅 1 mesh / 1 node），一旦被它顶掉，
   // 近景就只剩一张贴图，起落架与襟翼全部失效。
-  const liveryUrl = nearLiveryReady(family, airline, meta?.registration)
-    ? nearLiveryUrl(family, airline, meta?.registration)
-    : null;
+  const liveryUrl =
+    nativeLivery ||
+    (nearLiveryReady(family, airline, meta?.registration)
+      ? nearLiveryUrl(family, airline, meta?.registration)
+      : null);
   if (liveryUrl) {
     return {
       ...common,
@@ -586,7 +607,8 @@ export function nearModelSpec(farSpec, meta) {
   if (mode === 'shader') {
     const palette = paletteFor(airline) || DEFAULT_PALETTE;
     const officialBase = nearOfficialBaseUrl(family) || baseUrl;
-    const liveryTex = nearLiveryTexUrl(family, airline, meta?.registration);
+    const liveryTex =
+      nearLiveryTexUrl(family, airline, meta?.registration);
     return {
       ...common,
       url: officialBase,

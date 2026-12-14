@@ -238,7 +238,8 @@ test('near spec never keeps a foreign single-node far livery shell', () => {
     { typeCode: 'B744', airlineIcao: 'DLH', callsign: 'DLH029' },
   );
   assert.equal(b744.nearFamily, 'b744');
-  assert.equal(b744.url, '/models/fsltl/official/B744.glb');
+  // B744 底模带 revision 查询参数，用于穿透近景模型缓存；路径必须仍是官方底模。
+  assert.match(b744.url, /^\/models\/fsltl\/official\/B744\.glb(?:\?v=[\w.-]+)?$/);
   assert.equal(b744.liveryTex, '/models/fsltl/tex/b744_DLH.png');
 
   // A320 wide 的机翼 UV/蒙皮在 Cesium 下会出现红色三角破面，
@@ -306,7 +307,12 @@ test('registration participates in livery selection before airline fallback', ()
     },
   );
   assert.equal(explicitTypeWins.nearFamily, 'b77w');
-  assert.equal(explicitTypeWins.url, '/models/fsltl/baked/B77W_CCA.glb');
+  // 有同源贴图时优先官方底模 + PNG；没有贴图才回 baked。两种都必须仍是 B77W。
+  assert.match(
+    explicitTypeWins.url,
+    /^\/models\/fsltl\/(?:official\/B77W|baked\/B77W_CCA)\.glb(?:\?v=[\w.-]+)?$/,
+  );
+  assert.equal(explicitTypeWins.livery, true);
   setRegistrationIndex(fullIndex);
   // 注册号反查只在 meta 没有可用机型时兜底，仍能把 737F 认出来。
   const typeFromReg = nearModelSpec(

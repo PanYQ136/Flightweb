@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 Yuqiang Pan
+Copyright (c) 2026 flight-web contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +19,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Scope notice (P3-14): this license covers the SOURCE CODE only. Bundled
+third-party assets keep their own terms: CSL airframe geometry is CC0, but
+airline livery textures and airline logos are NOT redistributable — logos are
+trademarks of their respective airlines and are kept locally for identification
+only. See public/models/README.md and public/models/liveries/README.md.
