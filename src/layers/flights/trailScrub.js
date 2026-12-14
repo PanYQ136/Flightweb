@@ -7,8 +7,9 @@
  *   3. the camera moves from the aircraft to the grab point in ~0.9 s while
  *      preserving the pre-entry range and pitch;
  *   4. tracking and live trail growth continue unchanged;
- *   5. left-drag moves the grab point along the line and the camera follows;
- *   6. without a button, Cesium's EntityView orbits the grab point;
+ *   5. dragging ON the line moves the grab point and the camera follows;
+ *   6. dragging OFF the line orbits the grab point with a clamped elevation
+ *      band (the scrub owns the camera; Cesium's EntityView is detached);
  *   7. clicking the line again exits with a smooth camera return.
  *
  * The controller never owns flight data. It reads the rendered body path
