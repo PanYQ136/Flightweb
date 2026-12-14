@@ -136,6 +136,7 @@ export function createAppSwitching({
       ctx.feedStaleStreak = 0;
       ctx.feedEmptyStreak = 0;
       ctx.feedBaselineCount = 0;
+      ctx.feedBaselineKey = '';
       ensureTimer();
     }
   };

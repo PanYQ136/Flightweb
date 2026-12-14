@@ -4,7 +4,10 @@
  * 原闭包变量改经共享 ctx 对象读写。
  */
 import { t } from '../../i18n/index.js';
-import { evaluateFeedWatchdog } from '../../state/feedFreshness.js';
+import {
+  evaluateFeedWatchdog,
+  isNearCameraHeight,
+} from '../../state/feedFreshness.js';
 import { ensureTimerOnce } from '../ensureTimer.js';
 import { createRealtimeClient, shouldUseRealtime } from '../realtimeClient.js';
 
@@ -70,11 +73,27 @@ export function createAppPolling({
     renderReadout({ clearError: true });
     if (ctx.mode !== 'live') return true;
     const stats = flights.getStats?.() ?? {};
+    // R15：空包基线绑定“源 + 覆盖范围 + 相机中心”。用户把镜头拖到无人海域
+    // 或近景机场时，0 架是正常视口结果，不能沿用别处的基线触发换源。
+    const cam = viewer?.camera?.positionCartographic;
+    const cameraKey = [
+      stats.source || '',
+      stats.coverage || '',
+      cam ? Math.round(((cam.latitude * 180) / Math.PI) * 2) / 2 : '',
+      cam ? Math.round(((cam.longitude * 180) / Math.PI) * 2) / 2 : '',
+    ].join('|');
+    if (cameraKey !== ctx.feedBaselineKey) {
+      ctx.feedBaselineKey = cameraKey;
+      ctx.feedEmptyStreak = 0;
+      ctx.feedBaselineCount = 0;
+    }
+    const lowCamera = isNearCameraHeight(cam?.height);
+    const countForVolume = lowCamera && stats.count === 0 ? null : stats.count;
     // R14：先隔离失败响应，再判过期，最后判空包。HTTP 429/502 的 count=0
     // 不再污染空包计数，也不会和普通失败重试抢着换源。
     const verdict = evaluateFeedWatchdog({
       lastUpdate: stats.lastUpdate,
-      count: stats.count,
+      count: countForVolume,
       nowMs: Date.now(),
       error: stats.error,
       staleStreak: ctx.feedStaleStreak,

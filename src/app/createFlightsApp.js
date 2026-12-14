@@ -149,6 +149,8 @@ export function createFlightsApp({
     // R13：空包看门狗（曾有数据的基线规模 / 连续空包计数）。
     feedBaselineCount: 0,
     feedEmptyStreak: 0,
+    // R15：基线作用域（源 + 覆盖 + 相机中心），跨视口不误判。
+    feedBaselineKey: '',
     lastFeedFailoverAt: 0,
     onFeedStale: null,
   };

@@ -27,6 +27,7 @@ import {
   assessFeedFreshness,
   assessFeedVolume,
   evaluateFeedWatchdog,
+  isNearCameraHeight,
   FEED_AGING_MS,
   FEED_STALE_MS,
   FEED_STALE_STREAK,
@@ -348,4 +349,23 @@ test('feed watchdog: stale failover clears the empty streak', () => {
   assert.equal(verdict.reason, 'empty');
   assert.equal(verdict.shouldFailover, true);
   assert.equal(verdict.emptyStreak, 0);
+});
+
+test('feed watchdog: close camera zero is a viewport result, not an outage', () => {
+  assert.equal(isNearCameraHeight(3_000), true);
+  assert.equal(isNearCameraHeight(20_000), false);
+  assert.equal(isNearCameraHeight(80_000), false);
+  assert.equal(isNearCameraHeight(null), false);
+  // 近景把 0 架按“未知”传给看门狗，不会推进空包计数。
+  const verdict = evaluateFeedWatchdog({
+    lastUpdate: Date.now() - 5_000,
+    count: null,
+    nowMs: Date.now(),
+    staleStreak: 0,
+    emptyStreak: 0,
+    baseline: 120,
+  });
+  assert.equal(verdict.shouldFailover, false);
+  assert.equal(verdict.emptyStreak, 0);
+  assert.equal(verdict.baseline, 120);
 });

@@ -16,6 +16,8 @@ export const FEED_STALE_MS = 240_000;
 export const FEED_STALE_STREAK = 2;
 /** 同一源连续两拍返回 0 架才换源，避免一次瞬时空包把正常源踢掉。 */
 export const FEED_EMPTY_STREAK = 2;
+/** 近景视口本来就可能 0 架；低于该相机高度不把 0 当空包。 */
+export const FEED_EMPTY_MIN_CAMERA_HEIGHT_M = 20_000;
 /** Do not auto-hop again for this long after one failover. */
 export const FEED_FAILOVER_COOLDOWN_MS = 10 * 60_000;
 
@@ -113,6 +115,14 @@ export function assessFeedVolume(count, baseline = 0, previousStreak = 0) {
     baseline: base,
     shouldFailover: emptyStreak >= FEED_EMPTY_STREAK,
   };
+}
+
+/**
+ * 近景视口是否应忽略 0 架。`height` 缺失（相机未就绪）时按“不是近景”处理，
+ * 让首次启动的全局快照仍能走空包看门狗。
+ */
+export function isNearCameraHeight(height) {
+  return Number.isFinite(height) && height < FEED_EMPTY_MIN_CAMERA_HEIGHT_M;
 }
 
 /**
