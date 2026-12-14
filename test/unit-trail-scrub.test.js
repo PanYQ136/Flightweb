@@ -12,6 +12,22 @@ import {
   simplifyScreenPolyline,
   valueAlongPath,
 } from '../src/layers/flights/trailScrubCore.js';
+import { createTrailScrub } from '../src/layers/flights/trailScrub.js';
+
+test('createTrailScrub publishes the controller API on tracking.scrub', () => {
+  const flightState = { tracking: {} };
+  const api = createTrailScrub({
+    flightState,
+    parts: {},
+    services: {},
+    getPath: () => ({ positions: [], heights: [], times: [], speeds: [] }),
+  });
+  assert.equal(flightState.tracking.scrub, api);
+  assert.equal(typeof flightState.tracking.scrub.consumeClick, 'function');
+  assert.equal(typeof flightState.tracking.scrub.attachInput, 'function');
+  assert.equal(flightState.tracking.scrub.active, false);
+  assert.equal(flightState.tracking.scrub.consumeClick(), false);
+});
 
 test('projectToPolyline snaps to the closest segment and returns its original index', () => {
   const points = [

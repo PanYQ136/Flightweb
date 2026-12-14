@@ -902,7 +902,11 @@ export function createTracking({
       // Trail scrub owns its own pointer gestures; a click that enters,
       // drags, or exits the trail must never fall through to selection or
       // empty-space deselection.
-      if (flightState.tracking.scrub?.consumeClick()) return;
+      if (
+        typeof flightState.tracking.scrub?.consumeClick === 'function' &&
+        flightState.tracking.scrub.consumeClick()
+      )
+        return;
       const picked = pickContact
         ? pickContact(viewer.scene, click.position)
         : viewer.scene.pick(click.position);

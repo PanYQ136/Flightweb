@@ -4,6 +4,7 @@
  */
 import * as Cesium from 'cesium';
 import { isExplicitLayerStateOrigin } from '../../state/layerState.js';
+import { isPointerFree } from '../../state/inputOwnership.js';
 import { modelVisualAnchor } from '../../render/modelVisualAnchor.js';
 import { aircraftIncludedInNearby } from '../../view/aircraftNearbyPolicy.js';
 import { FOCUS_EVIDENCE_DEV, FLEET_DR_INTERVAL_MS } from './policy.js';
@@ -937,6 +938,62 @@ export function createQueryMethods({
         });
       }
       return out;
+    },
+
+    /**
+     * 验收/回归口径：当前可见 billboard 的屏幕坐标（CSS px），用于点击命中
+     * 回归时定位真实图标的落点，避免用机位反推屏幕点造成空点误判。
+     */
+    getFleetBillboardScreens() {
+      const viewer = flightState._viewer;
+      if (!viewer) return [];
+      const out = [];
+      const now = viewer.clock.currentTime;
+      for (const [icao24, bb] of flightState.fleetView.billboards) {
+        if (bb.show === false) continue;
+        const pos =
+          typeof bb.position?.getValue === "function"
+            ? bb.position.getValue(now)
+            : bb.position;
+        if (!pos) continue;
+        const screen = viewer.scene.cartesianToCanvasCoordinates(
+          pos,
+          new Cesium.Cartesian2(),
+        );
+        if (!screen) continue;
+        out.push({
+          icao24,
+          x: Math.round(screen.x * 10) / 10,
+          y: Math.round(screen.y * 10) / 10,
+        });
+      }
+      return out;
+    },
+
+    /**
+     * 点击选择诊断（`?verify=1`）：在给定 CSS 坐标做一次真实 pick，并回读
+     * scrub 的吞点击窗口，区分“没打中 billboard”与“被航迹回溯吞掉”。
+     */
+    debugPickAt(x, y) {
+      const viewer = flightState._viewer;
+      if (!viewer) return null;
+      const picked = viewer.scene.pick(new Cesium.Cartesian2(x, y));
+      const scrub = flightState.tracking.scrub;
+      const id = typeof picked?.id === 'string' ? picked.id : null;
+      return {
+        hasPick: Boolean(picked),
+        id,
+        primitiveId: picked?.primitive?.id ?? null,
+        primitiveType: picked?.primitive?.constructor?.name ?? null,
+        inBillboards:
+          Boolean(id) &&
+          (flightState.fleetView.billboards.has(id) ||
+            flightState.fleetView.billboards.has(id.toLowerCase())),
+        scrubActive: scrub?.active === true,
+        pointerFree: isPointerFree(),
+        suppressClickUntil: scrub?.state?.suppressClickUntil ?? 0,
+        nowMs: performance.now(),
+      };
     },
 
     /** R5：选中详情卡数据 seam（_describeFlight 全字段，含 coast/squawk/route）。 */

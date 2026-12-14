@@ -74,15 +74,13 @@ function clamp01(value) {
  *   times: Array<number|null>, speeds: Array<number|null>}} deps.getPath
  */
 export function createTrailScrub({ flightState, parts, services, getPath }) {
-  const state =
-    flightState.tracking.scrub ||
-    (flightState.tracking.scrub = {
-      active: false,
-      animating: false,
-      dragging: false,
-      orbit: null,
-      orbitDragging: false,
-    });
+  const state = {
+    active: false,
+    animating: false,
+    dragging: false,
+    orbit: null,
+    orbitDragging: false,
+  };
   const scratchTransform = new Cesium.Matrix4();
   const scratchInverse = new Cesium.Matrix4();
   const scratchOffset = new Cesium.Cartesian3();
@@ -606,6 +604,7 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     state.entryOffset = null;
     state.entryIcao = null;
     state.source = null;
+    state.suppressClickUntil = 0;
     if (focusEntity) focusEntity.show = false;
     screenCache = { at: 0, key: '', points: [], path: null };
     downWasActive = false;
@@ -852,7 +851,7 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     reset();
   }
 
-  return {
+  const api = {
     attachInput,
     detachInput,
     dispose,
@@ -867,4 +866,9 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
       return state;
     },
   };
+  // tracking.js / queriesMethods 读的是 tracking.scrub 上的 API（consumeClick、
+  // active、state）；早期版本把裸 state 存进这个槽位，导致每次点击都在
+  // `consumeClick is not a function` 处抛错，整条选择链路失效。
+  flightState.tracking.scrub = api;
+  return api;
 }
