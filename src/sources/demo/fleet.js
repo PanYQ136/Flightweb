@@ -298,6 +298,7 @@ export function createDemoFleet({
   count = 320,
   seed = 0x5eed,
   showcaseTypes = null,
+  showcaseAirlines = null,
 } = {}) {
   const rand = seeded(seed);
   // 落地机本身也算"地面"——每帧固定有 landingsPerFrame 架落在地面，
@@ -573,7 +574,7 @@ export function createDemoFleet({
     // 给它挂真实航司呼号，才能让涂装与内置动画一起进入应用内验收。
     // SU95 的 AFL_VTSM 涂装单文件 52 MB，会拖慢 63 型轮转，继续用 SHW 底模
     // （su95.poses.json 已有 61 节点原生通道）。
-    const showcaseAirline = { A388: 'ANA' };
+    const showcaseAirline = { A388: 'ANA', ...(showcaseAirlines || {}) };
     showcaseTypes.forEach((typeCode, index) => {
       const route = fleetRoutes[index % fleetRoutes.length];
       const routeIndex = DEMO_ROUTES.indexOf(route);

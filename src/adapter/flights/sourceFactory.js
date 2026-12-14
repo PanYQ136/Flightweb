@@ -1,11 +1,59 @@
 import { createFlightSource } from '../../sources/live/standalone.js';
 import { createDemoFlightSource } from '../../sources/demo/index.js';
 import { NEAR_MODULE } from '../../layers/flights/assets/nearAssets.js';
+import FSLTL_BAKED from '../../layers/flights/assets/fsltlBakedLiveries.json' with { type: 'json' };
+import FSLTL_TEXTURES from '../../layers/flights/assets/fsltlTextures.json' with { type: 'json' };
 import { FEED_IDS } from '../../state/feedChain.js';
 
 /** `?showcase=1`：每种近景机型补一架低空演示机，供应用内逐型实飞验收。 */
 function showcaseTypeCodes() {
   return Object.keys(NEAR_MODULE.types).map((key) => key.toUpperCase());
+}
+
+/** 已确认可用的真实航司覆盖（其余族从 baked/贴图清单自动选首个）。 */
+const SHOWCASE_LIVERY_OVERRIDES = Object.freeze({
+  A388: 'ANA',
+  B789: 'SVA',
+  B744: 'DLH',
+  SU95: 'AFL',
+  SF34: 'AFL',
+  SF34F: 'AFL',
+});
+
+/**
+ * `?showcase=1&livery=1`：逐型验收改用真实涂装，避免全队 SHW 白模把
+ * 贴图/UV 问题遮住。只在显式请求时启用，默认仍走白模以保持首屏轻量。
+ */
+function showcaseAirlines() {
+  const out = {};
+  for (const [key, type] of Object.entries(NEAR_MODULE.types)) {
+    const typeCode = String(type.family || key).toUpperCase();
+    const override = SHOWCASE_LIVERY_OVERRIDES[typeCode];
+    if (override) {
+      out[typeCode] = override;
+      continue;
+    }
+    const textureFamily = String(type.textureFamily || type.family || key);
+    const prefix = `${textureFamily}_`;
+    // 优先找有裸图 / _NC / _VA 的航司；只有 _VTSM 的涂装 UV 属于特殊
+    // 机身，不能拿来当通用底模验收样本。
+    const hit = FSLTL_TEXTURES.find((name) => {
+      if (!name.startsWith(prefix) || !name.endsWith('.png')) return false;
+      const code = name.slice(prefix.length, -4);
+      return !code.includes('_') || /_(NC|VA)$/.test(code);
+    });
+    if (hit) {
+      const code = hit.slice(prefix.length, -4);
+      out[typeCode] = code.split('_')[0];
+      continue;
+    }
+    const baked = FSLTL_BAKED[typeCode];
+    if (Array.isArray(baked) && baked.length) {
+      const exact = baked.find((code) => !code.includes('_')) || baked[0];
+      out[typeCode] = String(exact).split('_')[0];
+    }
+  }
+  return out;
 }
 
 /**
@@ -18,12 +66,15 @@ function showcaseTypeCodes() {
  */
 export function createSourceFor(
   mode,
-  { count = null, feed = 'opensky', showcase = false } = {},
+  { count = null, feed = 'opensky', showcase = false, showcaseLivery = false } = {},
 ) {
   if (mode === 'demo') {
     return createDemoFlightSource({
       ...(Number.isFinite(count) && count > 1 ? { count } : {}),
       ...(showcase ? { showcaseTypes: showcaseTypeCodes() } : {}),
+      ...(showcase && showcaseLivery
+        ? { showcaseAirlines: showcaseAirlines() }
+        : {}),
     });
   }
   return createFlightSource({
@@ -44,6 +95,7 @@ export function selectFlightSource() {
     return createSourceFor('demo', {
       count,
       showcase: params.get('showcase') === '1',
+      showcaseLivery: params.get('livery') === '1',
     });
   }
   const src = String(params.get('src') || '').toLowerCase();

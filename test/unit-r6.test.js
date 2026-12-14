@@ -27,21 +27,25 @@ const APPROX = { klass: 'airliner', typeCode: 'C919', airlineIcao: 'CCA' };
 // Keep this no-UV fixture on a type that still falls back to the b787 base hull.
 const NOUV = { klass: 'widebody', typeCode: 'B78X', airlineIcao: 'CCA' };
 
-test('R22 近景底模无该航司涂装时不覆盖远景整机涂装', () => {
+test('R22 近景底模无该航司整机涂装时保留近景几何', () => {
   const far = civilAircraftModelSpec({
     klass: 'airliner',
     typeCode: 'B738',
     airlineIcao: 'AAL',
   });
   assert.equal(far.livery, true);
-  assert.equal(
-    nearModelSpec(far, {
-      klass: 'airliner',
-      typeCode: 'B738',
-      airlineIcao: 'AAL',
-    }),
-    null,
-  );
+  const near = nearModelSpec(far, {
+    klass: 'airliner',
+    typeCode: 'B738',
+    airlineIcao: 'AAL',
+  });
+  // 近景没有 AAL 的 baked GLB，但底模 + FSLTL 贴图仍在近景渲染，
+  // 不能因为远景有整机涂装就退回远景（会丢失起落架/襟翼节点）。
+  assert.ok(near);
+  assert.equal(near.url, '/models/fsltl/b738/b738-wide.glb');
+  assert.equal(near.baseUrl, '/models/fsltl/b738/b738-wide.glb');
+  assert.equal(near.liveryTex, '/models/fsltl/tex/b738_AAL.png');
+  assert.equal(near.livery, true);
 });
 
 test('R23 整机 FSLTL 涂装优先于远景静态壳', () => {

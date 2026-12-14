@@ -393,8 +393,15 @@ export function nearLiveryTexUrl(family, airline, registration) {
   // 构建期清单先行判定：只有真实存在的 PNG 才发 URL，避免 404 后挂到
   // Cesium 的 1×1 默认贴图（表现为整机灰黑，而不是白模）。
   const file = `${textureFamily}_${base}.png`;
-  if (!FSLTL_TEXTURE_SET.has(file)) return null;
-  return `${NEAR_ROOT}tex/${file}`;
+  if (FSLTL_TEXTURE_SET.has(file)) return `${NEAR_ROOT}tex/${file}`;
+  // FSLTL 对同一航司常用 _NC/_VA 等变体后缀落盘；基础码没有裸图时按
+  // 固定顺序兜底，避免 ACA/B77L 这类只有 _NC 的航司被误判成“无涂装”
+  // 而退回白模。_VTSM 属于特殊涂装，UV 可能对应不同机身，暂不兜底。
+  for (const suffix of ['_NC', '_VA']) {
+    const variant = `${textureFamily}_${base}${suffix}.png`;
+    if (FSLTL_TEXTURE_SET.has(variant)) return `${NEAR_ROOT}tex/${variant}`;
+  }
+  return null;
 }
 
 /**
@@ -414,7 +421,9 @@ export function nearOfficialBaseUrl(family) {
   // B2 铰链族的 pivot/翼面父节点只存在于 wide 成品件；官方底模是另一套
   // 节点编号，切回官方会丢失铰链驱动。这 22 族继续用 wide 底模。
   if (HINGE_FLAP_FAMILIES.has(String(family || '').toLowerCase())) {
-    return null;
+    // B744 的 wide 版本在 Cesium 下机翼/尾翼蒙皮缺失；官方 B744 底模
+    // 几何完整，允许它单独回退到官方底模，姿态通道按语义重定向。
+    if (String(family || '').toLowerCase() !== 'b744') return null;
   }
   const code = String(type.family || family).toUpperCase();
   return OFFICIAL_BASE_TYPES.includes(code)

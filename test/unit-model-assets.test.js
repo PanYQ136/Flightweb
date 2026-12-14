@@ -199,6 +199,49 @@ test('all 63 official FSLTL base types are registered near families', () => {
   assert.equal(nearPosesUrl('lj25'), '/models/fsltl/lj25.poses.json');
 });
 
+test('near spec never keeps a foreign single-node far livery shell', () => {
+  // MD11F/E75L/CRJX/B77L 的远景 livery 是 A320/CRJ 单节点静态壳；近景必须
+  // 用同族官方底模，哪怕暂时没有贴图，也不能让错误机型顶掉。
+  const md11 = nearModelSpec(
+    { geometryKey: 'a320', modelKey: 'a320', livery: true },
+    { typeCode: 'MD11F', airlineIcao: 'AAL', callsign: 'AAL021' },
+  );
+  assert.equal(md11.nearFamily, 'md11f');
+  assert.equal(md11.url, '/models/fsltl/official/MD11F.glb');
+
+  const e75l = nearModelSpec(
+    { geometryKey: 'a320', modelKey: 'a320', livery: true },
+    { typeCode: 'E75L', airlineIcao: 'AAL', callsign: 'AAL035' },
+  );
+  assert.equal(e75l.nearFamily, 'e75l');
+  assert.equal(e75l.url, '/models/fsltl/official/E75L.glb');
+
+  const crjx = nearModelSpec(
+    { geometryKey: 'crjx', modelKey: 'crjx', livery: true },
+    { typeCode: 'CRJX', airlineIcao: 'ANE', callsign: 'ANE038' },
+  );
+  assert.equal(crjx.nearFamily, 'crjx');
+  assert.equal(crjx.url, '/models/fsltl/official/CRJX.glb');
+
+  // B77L 没有 b77l-wide，必须走官方 B77L；ACA 只有 _NC 贴图，也要命中。
+  const b77l = nearModelSpec(
+    { geometryKey: 'b77l', modelKey: 'b77l', livery: true },
+    { typeCode: 'B77L', airlineIcao: 'ACA', callsign: 'ACA051' },
+  );
+  assert.equal(b77l.nearFamily, 'b77l');
+  assert.equal(b77l.url, '/models/fsltl/official/B77L.glb');
+  assert.equal(b77l.liveryTex, '/models/fsltl/tex/b77l_ACA_NC.png');
+
+  // B744 wide 蒙皮缺失，单独回退官方底模。
+  const b744 = nearModelSpec(
+    { geometryKey: 'b744', modelKey: 'b744', livery: false },
+    { typeCode: 'B744', airlineIcao: 'DLH', callsign: 'DLH029' },
+  );
+  assert.equal(b744.nearFamily, 'b744');
+  assert.equal(b744.url, '/models/fsltl/official/B744.glb');
+  assert.equal(b744.liveryTex, '/models/fsltl/tex/b744_DLH.png');
+});
+
 test('registration participates in livery selection before airline fallback', () => {
   const index = JSON.parse(
     readFileSync(

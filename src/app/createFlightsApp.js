@@ -32,13 +32,14 @@ function readInitialMode() {
   const params = new URLSearchParams(globalThis.location?.search || '');
   const raw = params.get('demo');
   if (raw == null || raw === '0' || raw === 'false') {
-    return { mode: 'live', count: null, showcase: false };
+    return { mode: 'live', count: null, showcase: false, showcaseLivery: false };
   }
   const count = Number.parseInt(raw, 10);
   return {
     mode: 'demo',
     count: Number.isFinite(count) && count > 1 ? count : null,
     showcase: params.get('showcase') === '1',
+    showcaseLivery: params.get('livery') === '1',
   };
 }
 
@@ -258,6 +259,7 @@ export function createFlightsApp({
         count: initial.count,
         feed: ctx.feed,
         showcase: initial.showcase === true,
+        showcaseLivery: initial.showcaseLivery === true,
       });
       flights.setSource(initialSource);
       configureClassification(ctx.mode, initialSource);
