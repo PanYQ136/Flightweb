@@ -79,6 +79,17 @@ export function normalizeFamilyKey(value) {
   return FAMILY_ALIASES[key] || null;
 }
 
+/** 灯光语义门禁（R19）：落地关频闪，进近开着陆灯。
+ *  `landingLights` 由高度/接地状态给出；频闪只在空中亮。 */
+export function lightOn(
+  pattern,
+  { onGround = false, landingLights = false } = {},
+) {
+  if (pattern === 'landing') return landingLights;
+  if (pattern === 'strobe') return !onGround;
+  return true;
+}
+
 /** [展向(右+), 垂向(上+), 前向(机头+)] → Cesium 模型局部坐标。
  *  FSLTL 近景：x 机头向前、y 右展向、z 向上；旧模型/CSL：x 左展向、
  *  y 机尾向后、z 向上。两套轴不能共用一套映射，否则灯点绕机身转 90°。
@@ -349,7 +360,12 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
   function update(
     key,
     model,
-    { onGround = false, timeSeconds = 0, familyHint = null } = {},
+    {
+      onGround = false,
+      timeSeconds = 0,
+      familyHint = null,
+      landingLights = false,
+    } = {},
   ) {
     if (!model) return;
     const family =
@@ -406,10 +422,11 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
       // Billboard.position 是 setter；直接改读出的 Cartesian3 不会写回
       // Cesium 内部的 _position，灯点会停在创建时的世界坐标，飞机一动就“飘”。
       point.position = Cartesian3.add(center, offset, _scratchLightWorld);
+      const visible = lightOn(def.pattern, { onGround, landingLights });
       if (def.pattern === 'landing') {
-        point.show = onGround;
+        point.show = visible;
       } else {
-        point.show = blinkBrightness(def.pattern, timeSeconds) > 0;
+        point.show = visible && blinkBrightness(def.pattern, timeSeconds) > 0;
       }
     }
   }

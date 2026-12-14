@@ -79,6 +79,8 @@ export function createRenderingModelSpecs({
         onGround: !!meta?.onGround,
         timeSeconds: t,
         familyHint: meta?.typeCode,
+        // R19：进近（3000 m 以下）开着陆灯；频闪由灯组按 onGround 关闭。
+        landingLights: !!meta?.onGround || (Number(meta?.altitude) || 0) < 3000,
       });
       seen.add(icao);
     }
@@ -91,6 +93,7 @@ export function createRenderingModelSpecs({
         onGround: !!meta?.onGround,
         timeSeconds: t,
         familyHint: meta?.typeCode,
+        landingLights: !!meta?.onGround || (Number(meta?.altitude) || 0) < 3000,
       });
       seen.add('__tracked__');
     }

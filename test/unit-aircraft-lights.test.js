@@ -6,7 +6,10 @@ import {
   anchorsForFamily,
   genericLightAnchors,
 } from '../src/layers/flights/aircraftLightAnchors.js';
-import { isNearModel } from '../src/layers/flights/aircraftLightRig.js';
+import {
+  isNearModel,
+  lightOn,
+} from '../src/layers/flights/aircraftLightRig.js';
 import {
   familyFromModelUrl,
   normalizeFamilyKey,
@@ -253,4 +256,43 @@ test('unknown families still get a bounded generic light rig', () => {
   // 半径为 0 的重叠灯点。
   assert.equal(genericLightAnchors(0), null);
   assert.equal(genericLightAnchors(NaN), null);
+});
+
+test('strobe is off on ground and landing lights follow approach', () => {
+  // 地面：频闪关、着陆灯亮（滑行也要可见）。
+  assert.equal(
+    lightOn('strobe', { onGround: true, landingLights: true }),
+    false,
+  );
+  assert.equal(
+    lightOn('landing', { onGround: true, landingLights: true }),
+    true,
+  );
+  // 巡航：频闪开、着陆灯关。
+  assert.equal(
+    lightOn('strobe', { onGround: false, landingLights: false }),
+    true,
+  );
+  assert.equal(
+    lightOn('landing', { onGround: false, landingLights: false }),
+    false,
+  );
+  // 进近：频闪开、着陆灯亮。
+  assert.equal(
+    lightOn('strobe', { onGround: false, landingLights: true }),
+    true,
+  );
+  assert.equal(
+    lightOn('landing', { onGround: false, landingLights: true }),
+    true,
+  );
+  // 航行灯/信标不受地面门禁影响。
+  assert.equal(
+    lightOn('steady', { onGround: true, landingLights: false }),
+    true,
+  );
+  assert.equal(
+    lightOn('beacon', { onGround: true, landingLights: false }),
+    true,
+  );
 });
