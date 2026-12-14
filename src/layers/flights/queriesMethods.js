@@ -561,6 +561,10 @@ export function createQueryMethods({
           t.gearOverride === null || t.gearOverride === undefined
             ? null
             : Number(t.gearOverride),
+        flapsOverride:
+          t.flapsOverride === null || t.flapsOverride === undefined
+            ? null
+            : Number(t.flapsOverride),
         hingePanels: hinge?.panelCount ?? 0,
         hingeDiagnostics: t.hingeDiagnostics ?? hinge?.diagnostics ?? null,
         renderError: m?._renderError || null,
@@ -734,16 +738,22 @@ export function createQueryMethods({
       return true;
     },
 
-    /** 验收用：直接设置当前铰链襟翼百分比，返回面板数。 */
+    /** 验收用：锁定襟翼百分比（null 恢复按飞行状态自动），返回面板数。 */
     setTrackedFlaps(percent) {
+      const override =
+        percent === null || percent === undefined
+          ? null
+          : Math.min(1, Math.max(0, Number(percent) || 0));
+      flightState.tracking.flapsOverride = override;
+      const p = override ?? 0;
       const hinge = flightState.tracking.flapDriver;
       if (hinge) {
-        hinge.setPercent(Number(percent) || 0);
+        hinge.setPercent(p);
         return hinge.panelCount;
       }
       const pose = flightState.tracking.poseDriver;
       if (pose?.setLiftPercent) {
-        pose.setLiftPercent(Number(percent) || 0);
+        pose.setLiftPercent(p);
         const ch = [...(pose.flapChannels || []), ...(pose.slatChannels || [])];
         return ch.reduce((s, a) => s + a.nodes, 0);
       }
@@ -779,6 +789,7 @@ export function createQueryMethods({
       return flightState.tracking.poseDriver?.gearNodePositions?.() || [];
     },
 
+    
     /** 验收用：当前铰链面板的节点矩阵快照。 */
     trackedHingeSnapshot() {
       return (
@@ -1147,3 +1158,6 @@ export function createQueryMethods({
 
   return methods;
 }
+
+
+

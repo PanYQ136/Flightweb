@@ -612,7 +612,7 @@ export function createTrackedModelDriver({
           0.8,
         );
         flightState.tracking.doorsValue = doorsNow;
-        const flapsNow = flapsTargetFor({ grounded, altitudeM: altM });
+        const flapsNow = flightState.tracking.flapsOverride ?? flapsTargetFor({ grounded, altitudeM: altM });
         flightState.tracking.flapsValue = flapsNow;
         poseDriver.setState({
           gear: gearNow,
@@ -673,3 +673,4 @@ export function createTrackedModelDriver({
 
   return { update: _updateTrackedModel };
 }
+
