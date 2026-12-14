@@ -114,3 +114,72 @@ export function assessFeedVolume(count, baseline = 0, previousStreak = 0) {
     shouldFailover: emptyStreak >= FEED_EMPTY_STREAK,
   };
 }
+
+/**
+ * 单拍看门狗编排（R14）。
+ *
+ * R13 的检查原先直接写在 polling 里，错误拍（HTTP 429/502）也会把
+ * `stats.count === 0` 当成空包推进计数，和普通失败重试抢着换源。这里把
+ * “先判错误、再判过期、最后判空包”的顺序固化成纯函数，polling 只负责把
+ * 结果写回 ctx 和触发一次换源。
+ *
+ * @param {object} input
+ * @param {number|null} input.lastUpdate
+ * @param {number|null} input.count
+ * @param {number} input.nowMs
+ * @param {string|null} input.error 非空表示本拍是失败响应，不看时间/数量
+ * @param {number} input.staleStreak
+ * @param {number} input.emptyStreak
+ * @param {number|null} input.baseline
+ * @returns {{skip:boolean, reason:null|'stale'|'empty',
+ *   freshness:object|null, volume:object|null, shouldFailover:boolean,
+ *   staleStreak:number, emptyStreak:number, baseline:number|null}}
+ */
+export function evaluateFeedWatchdog({
+  lastUpdate = null,
+  count = null,
+  nowMs = Date.now(),
+  error = null,
+  staleStreak = 0,
+  emptyStreak = 0,
+  baseline = 0,
+} = {}) {
+  if (error) {
+    return {
+      skip: true,
+      reason: null,
+      freshness: null,
+      volume: null,
+      shouldFailover: false,
+      staleStreak,
+      emptyStreak,
+      baseline: Number.isFinite(baseline) ? baseline : null,
+    };
+  }
+  const freshness = assessFeedFreshness(lastUpdate, nowMs, staleStreak);
+  const nextStale = freshness.shouldFailover ? 0 : freshness.staleStreak;
+  if (freshness.shouldFailover) {
+    return {
+      skip: false,
+      reason: 'stale',
+      freshness,
+      volume: null,
+      shouldFailover: true,
+      staleStreak: nextStale,
+      // 过期与空包共用一次换源，不能把空包计数带进新源。
+      emptyStreak: 0,
+      baseline: Number.isFinite(baseline) ? baseline : null,
+    };
+  }
+  const volume = assessFeedVolume(count, baseline, emptyStreak);
+  return {
+    skip: false,
+    reason: volume.shouldFailover ? 'empty' : null,
+    freshness,
+    volume,
+    shouldFailover: volume.shouldFailover,
+    staleStreak: nextStale,
+    emptyStreak: volume.shouldFailover ? 0 : volume.emptyStreak,
+    baseline: volume.baseline,
+  };
+}

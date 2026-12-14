@@ -131,6 +131,11 @@ export function createAppSwitching({
     } finally {
       ctx.switching = false;
       ctx.failureStreak = 0;
+      // R14：换源/切模式后看门狗状态不能串台。旧源的 stale/empty 计数或
+      // 高基线带进新源，会让新源首拍就误判并二次切走。
+      ctx.feedStaleStreak = 0;
+      ctx.feedEmptyStreak = 0;
+      ctx.feedBaselineCount = 0;
       ensureTimer();
     }
   };

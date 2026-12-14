@@ -4,10 +4,7 @@
  * 原闭包变量改经共享 ctx 对象读写。
  */
 import { t } from '../../i18n/index.js';
-import {
-  assessFeedFreshness,
-  assessFeedVolume,
-} from '../../state/feedFreshness.js';
+import { evaluateFeedWatchdog } from '../../state/feedFreshness.js';
 import { ensureTimerOnce } from '../ensureTimer.js';
 import { createRealtimeClient, shouldUseRealtime } from '../realtimeClient.js';
 
@@ -73,30 +70,26 @@ export function createAppPolling({
     renderReadout({ clearError: true });
     if (ctx.mode !== 'live') return true;
     const stats = flights.getStats?.() ?? {};
-    // R5：过期看门狗。HTTP 200 但快照时间不前进（上游缓存冻结）时，连续两拍
-    // 判定 stale 就交给宿主换源；健康时清零，避免一次抖动触发切换。
-    const freshness = assessFeedFreshness(
-      stats.lastUpdate,
-      Date.now(),
-      ctx.feedStaleStreak,
-    );
-    ctx.feedStaleStreak = freshness.staleStreak;
-    if (freshness.shouldFailover) {
+    // R14：先隔离失败响应，再判过期，最后判空包。HTTP 429/502 的 count=0
+    // 不再污染空包计数，也不会和普通失败重试抢着换源。
+    const verdict = evaluateFeedWatchdog({
+      lastUpdate: stats.lastUpdate,
+      count: stats.count,
+      nowMs: Date.now(),
+      error: stats.error,
+      staleStreak: ctx.feedStaleStreak,
+      emptyStreak: ctx.feedEmptyStreak,
+      baseline: ctx.feedBaselineCount,
+    });
+    ctx.feedStaleStreak = verdict.staleStreak;
+    ctx.feedEmptyStreak = verdict.emptyStreak;
+    ctx.feedBaselineCount = verdict.baseline ?? ctx.feedBaselineCount;
+    if (verdict.shouldFailover) {
       ctx.feedStaleStreak = 0;
-      void ctx.onFeedStale?.(freshness, { reason: 'stale' });
-    } else {
-      // R13：时间新鲜但内容为空。只在之前有过飞机时累计，连续两拍才换源。
-      const volume = assessFeedVolume(
-        stats.count,
-        ctx.feedBaselineCount,
-        ctx.feedEmptyStreak,
-      );
-      ctx.feedEmptyStreak = volume.emptyStreak;
-      ctx.feedBaselineCount = volume.baseline ?? ctx.feedBaselineCount;
-      if (volume.shouldFailover) {
-        ctx.feedEmptyStreak = 0;
-        void ctx.onFeedStale?.(volume, { reason: 'empty' });
-      }
+      ctx.feedEmptyStreak = 0;
+      void ctx.onFeedStale?.(verdict.freshness ?? verdict.volume, {
+        reason: verdict.reason,
+      });
     }
     if (!stats.error) {
       ctx.failureStreak = 0;

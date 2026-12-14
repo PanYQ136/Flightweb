@@ -26,6 +26,7 @@ import {
 import {
   assessFeedFreshness,
   assessFeedVolume,
+  evaluateFeedWatchdog,
   FEED_AGING_MS,
   FEED_STALE_MS,
   FEED_STALE_STREAK,
@@ -300,4 +301,51 @@ test('feed volume: empty only fails over after a healthy baseline', () => {
   assert.equal(recovered.shouldFailover, false);
   // 非数字计数按未知处理，不误触发。
   assert.equal(assessFeedVolume(null, 100, 1).shouldFailover, false);
+});
+
+test('feed watchdog: error responses never advance stale/empty counters', () => {
+  const now = Date.UTC(2026, 11, 14, 10, 0, 0);
+  const verdict = evaluateFeedWatchdog({
+    lastUpdate: now - FEED_STALE_MS - 10_000,
+    count: 0,
+    nowMs: now,
+    error: 'HTTP 502',
+    staleStreak: 1,
+    emptyStreak: 1,
+    baseline: 120,
+  });
+  assert.equal(verdict.skip, true);
+  assert.equal(verdict.shouldFailover, false);
+  assert.equal(verdict.reason, null);
+  assert.equal(verdict.staleStreak, 1);
+  assert.equal(verdict.emptyStreak, 1);
+  assert.equal(verdict.baseline, 120);
+});
+
+test('feed watchdog: stale failover clears the empty streak', () => {
+  const now = Date.UTC(2026, 11, 14, 10, 0, 0);
+  let verdict = evaluateFeedWatchdog({
+    lastUpdate: now - FEED_STALE_MS - 1,
+    count: 0,
+    nowMs: now,
+    staleStreak: FEED_STALE_STREAK - 1,
+    emptyStreak: 1,
+    baseline: 80,
+  });
+  assert.equal(verdict.shouldFailover, true);
+  assert.equal(verdict.reason, 'stale');
+  assert.equal(verdict.emptyStreak, 0);
+  assert.equal(verdict.staleStreak, 0);
+  // 非换源拍只累计空包，不自行清零。
+  verdict = evaluateFeedWatchdog({
+    lastUpdate: now - 10_000,
+    count: 0,
+    nowMs: now,
+    staleStreak: 0,
+    emptyStreak: 1,
+    baseline: 80,
+  });
+  assert.equal(verdict.reason, 'empty');
+  assert.equal(verdict.shouldFailover, true);
+  assert.equal(verdict.emptyStreak, 0);
 });
