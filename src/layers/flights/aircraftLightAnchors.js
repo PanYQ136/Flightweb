@@ -3449,6 +3449,24 @@ const DERIVED_LIGHT_FAMILIES = Object.freeze({
   bae146: { length: 28.55, span: 26.21, height: 8.6 },
   do328: { length: 21.0, span: 20.98, height: 8.4 },
   l410: { length: 14.42, span: 19.9, height: 5.65 },
+  // R16：军机/支线机原先落到 genericLightAnchors，只按包围球半径猜翼尖，
+  // 战斗机灯点会被甩到机翼外。这里用公开三视图尺寸生成同一套 11 灯位。
+  f16: { length: 15.0, span: 9.96, height: 5.6 },
+  f18: { length: 18.31, span: 13.62, height: 4.88 },
+  f22: { length: 18.9, span: 13.56, height: 5.08 },
+  f35: { length: 15.67, span: 10.7, height: 4.33 },
+  su27: { length: 21.94, span: 14.7, height: 5.93 },
+  su35: { length: 21.9, span: 15.3, height: 5.9 },
+  mig29: { length: 17.37, span: 11.36, height: 4.73 },
+  b52: { length: 48.5, span: 56.4, height: 12.4 },
+  c130: { length: 29.79, span: 40.41, height: 11.73 },
+  p8: { length: 39.5, span: 37.64, height: 12.83 },
+  u2: { length: 19.1, span: 31.4, height: 4.88 },
+  t38: { length: 14.0, span: 7.6, height: 3.9 },
+  mq9: { length: 11.7, span: 20.1, height: 3.8 },
+  a220: { length: 38.7, span: 35.1, height: 11.5 },
+  c919: { length: 38.9, span: 35.8, height: 11.95 },
+  b38m: { length: 39.52, span: 35.9, height: 12.3 },
 });
 
 for (const [family, dims] of Object.entries(DERIVED_LIGHT_FAMILIES)) {

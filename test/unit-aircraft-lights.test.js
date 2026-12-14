@@ -16,6 +16,26 @@ import {
 // 共用校验；其余族必须把灯点夹回真实机体范围。
 const SKIP = new Set(['sf34']);
 
+test('military families use real wingspan anchors, not generic sphere', () => {
+  for (const [family, span, length, height] of [
+    ['f16', 9.96, 15.0, 5.6],
+    ['f22', 13.56, 18.9, 5.08],
+    ['su27', 14.7, 21.94, 5.93],
+    ['b52', 56.4, 48.5, 12.4],
+    ['mq9', 20.1, 11.7, 3.8],
+  ]) {
+    const anchors = anchorsForFamily(family);
+    assert.equal(anchors.length, 11, `${family} light count`);
+    const left = anchors.find((def) => def.id === 'nav-left');
+    const right = anchors.find((def) => def.id === 'nav-right');
+    assert.ok(Math.abs(left.p[0] + span * 0.49) < 0.02, `${family} left`);
+    assert.ok(Math.abs(right.p[0] - span * 0.49) < 0.02, `${family} right`);
+    const tail = anchors.find((def) => def.id === 'nav-tail');
+    assert.ok(Math.abs(tail.p[2] + length * 0.47) < 0.05, `${family} tail z`);
+    assert.ok(Math.abs(tail.p[1] - height * 0.92) < 0.05, `${family} tail y`);
+  }
+});
+
 test('corrected anchors stay inside every airframe', () => {
   for (const family of Object.keys(AIRCRAFT_LIGHTS)) {
     const bounds = AIRFRAME_BOUNDS[family];
