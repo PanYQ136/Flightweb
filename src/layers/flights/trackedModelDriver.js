@@ -42,9 +42,9 @@ import {
 import { trackedModelDisplayScale } from '../../view/trackedCamera.js';
 
 // 已完成 B2 铰链改造并通过网页验收的家族：翼面绕真实铰链转，可解除冻结。
-// a388/su95 的 baked 涂装是独立 GLB（节点集与底模不同），未重烘前继续冻结。
+// a388/su95 的 baked 涂装是独立 GLB（节点集与底模不同），未重烘前继续冻结；
+// a20n 的铰链表只覆盖 3 个面板组，45% 襟翼会露出后缘黑缝，暂时冻结。
 const LIFT_HINGE_READY = new Set([
-  'a20n',
   'a306',
   'a30b',
   'a319',
@@ -67,7 +67,6 @@ const LIFT_HINGE_READY = new Set([
   'bcs3',
   'dh8c',
   'dh8d',
-  'a388',
   'su95',
   'sf34',
   'b78x',
@@ -100,6 +99,11 @@ const LIFT_HINGE_READY = new Set([
 // 可播放的 ModelAnimationCollection（animationCount=0），继续走外挂 pose 表；
 // 这里保留空集合给后续确认有内置动画的机型使用。
 const BUILTIN_ANIM_READY = new Set([]);
+
+// 内置动画通道必须保留、但升力面百分比钉在 0 的家族。
+// a388 涂装的 glTF 默认节点是破损后缘，只有 flap_ratio/slat_ratio 动画 t=0
+// 才是完整机翼；跳过动画会直接露出默认破面，所以这里只冻结百分比。
+const BUILTIN_FREEZE_LIFT = new Set(['a388']);
 
 export function createTrackedModelDriver({
   flightState,
@@ -352,11 +356,17 @@ export function createTrackedModelDriver({
                 String(trackedSpec.nearFamily || '').toLowerCase(),
               );
             if (useBuiltinAnim) {
+              const freezeLift = BUILTIN_FREEZE_LIFT.has(
+                String(trackedSpec.nearFamily || '').toLowerCase(),
+              );
               const builtin = createBuiltinAnimDriver(m, {
                 family: trackedSpec.nearFamily,
-                skipLiftDevices: !LIFT_HINGE_READY.has(
-                  String(trackedSpec.nearFamily || '').toLowerCase(),
-                ),
+                freezeLiftPercent: freezeLift,
+                skipLiftDevices:
+                  !freezeLift &&
+                  !LIFT_HINGE_READY.has(
+                    String(trackedSpec.nearFamily || '').toLowerCase(),
+                  ),
               });
               if (builtin.animationCount > 0) {
                 flightState.tracking.poseSpecKey = trackedKey;

@@ -1006,7 +1006,12 @@ export function createPoseDriver(model, poseMap, options = {}) {
  * 官方依据：Cesium ModelAnimation.animationTime / ModelAnimationCollection.add。
  */
 export function createBuiltinAnimDriver(model, options = {}) {
-  const { skipFlaps = false, skipLiftDevices = false, family = '' } = options;
+  const {
+    skipFlaps = false,
+    skipLiftDevices = false,
+    family = '',
+    freezeLiftPercent = false,
+  } = options;
   const state = {
     gear: 1,
     flaps: 0,
@@ -1020,6 +1025,10 @@ export function createBuiltinAnimDriver(model, options = {}) {
   const targets = new Map();
   const added = [];
   const targetFor = (name) => {
+    // 某些 baked 涂装的静止节点本身是破损姿态，只有内置动画 t=0 才是完整机翼；
+    // 这类家族保留动画通道但把百分比钉在 0，避免绕开动画后露出默认破面。
+    if (freezeLiftPercent && (isFlapChannel(name) || isSlatChannel(name)))
+      return 0;
     if (isFlapChannel(name)) return state.flaps;
     if (isSlatChannel(name)) return state.slats;
     if (/speed_brake|spoiler/i.test(name)) return state.spoiler;

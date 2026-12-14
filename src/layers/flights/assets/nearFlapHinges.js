@@ -1,9 +1,14 @@
 let cache = null;
 let pending = null;
 
-/** 23 个 B2 铰链族：襟翼/缝翼由 pivot 节点驱动，pose 表不再绑升力面。 */
+/**
+ * B2 铰链族：襟翼/缝翼由 pivot 节点驱动，pose 表不再绑升力面。
+ *
+ * R21 验收把 a20n 暂时移出：现有 flap-hinges 只覆盖 3 个面板组，
+ * 45% 襟翼时副翼/襟翼整流罩之间会露出锯齿状黑缝，冻结在收上位更稳。
+ * 等铰链表补齐 A20N 全部后缘面板后再放回，不在本轮硬猜枢轴。
+ */
 export const HINGE_FLAP_FAMILIES = new Set([
-  'a20n',
   'a306',
   'a30b',
   'a319',

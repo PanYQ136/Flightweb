@@ -503,6 +503,11 @@ export function createQueryMethods({
         slatPartsBound: pose?.slatPartsBound ?? 0,
         flapBound: pose?.flapBound ?? 0,
         flapDropped: pose?.flapDropped?.slice(0, 12) ?? [],
+        flapDroppedCount: pose?.flapDropped?.length ?? 0,
+        poseDroppedCount: pose?.poseDropped?.length ?? 0,
+        poseDropped: pose?.poseDropped?.slice(0, 24) ?? [],
+        conflictDroppedCount: pose?.conflictDropped?.length ?? 0,
+        spoilerChannels: pose?.spoilerChannels ?? [],
         flapChannelNames: [
           ...(pose?.flapChannels || []).map((a) => a.name),
           ...(pose?.slatChannels || []).map((a) => a.name),
