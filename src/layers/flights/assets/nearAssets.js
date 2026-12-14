@@ -411,6 +411,14 @@ export function nearLiveryTexUrl(family, airline, registration) {
 const OFFICIAL_GEOMETRY_OVERRIDES = new Set(['b744', 'a320']);
 
 /**
+ * 官方底模缓存版本：文件同 URL 时浏览器会按 max-age 缓存一小时，重烘后
+ * 验收页面仍会拿到旧 GLB。只给真正重烘过的族加 query，不污染其他机型。
+ */
+const OFFICIAL_BASE_REVISION = Object.freeze({
+  B744: '20261215-orig1',
+});
+
+/**
  * 已烘好的整机涂装 GLB：`/models/fsltl/baked/<TYPE>_<CODE>.glb`。
  *
  * 这些文件是 `out/fsltl-baked` 里按 FSLTL 源模型 + 同源图集烘出的整机，
@@ -432,9 +440,9 @@ export function nearOfficialBaseUrl(family) {
     }
   }
   const code = String(type.family || family).toUpperCase();
-  return OFFICIAL_BASE_TYPES.includes(code)
-    ? `${OFFICIAL_BASE_ROOT}${code}.glb`
-    : null;
+  if (!OFFICIAL_BASE_TYPES.includes(code)) return null;
+  const revision = OFFICIAL_BASE_REVISION[code];
+  return `${OFFICIAL_BASE_ROOT}${code}.glb${revision ? `?v=${revision}` : ''}`;
 }
 
 export function nearBakedLiveryUrl(family, airline, registration) {
@@ -492,10 +500,17 @@ export function hasNearAssets(family) {
   return Boolean(NEAR_MODULE.types[family]);
 }
 
+/** 姿态表缓存版本：与 OFFICIAL_BASE_REVISION 同步，避免重烘后被旧 JSON 顶掉。 */
+const POSE_REVISION = Object.freeze({
+  b744: '20261215-orig1',
+});
+
 /** 姿态烘焙表地址（无则返回 null，调用方按"无动画"处理）。 */
 export function nearPosesUrl(family) {
   if (!FSLTL_NEAR_ENABLED) return null;
-  return NEAR_MODULE.types[family]?.poses || null;
+  const url = NEAR_MODULE.types[family]?.poses || null;
+  const revision = POSE_REVISION[String(family || '').toLowerCase()];
+  return url && revision ? `${url}?v=${revision}` : url;
 }
 
 /**

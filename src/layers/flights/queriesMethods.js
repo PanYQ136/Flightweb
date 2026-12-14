@@ -721,15 +721,20 @@ export function createQueryMethods({
           };
     },
 
-    /** 验收用近景跟拍：把当前跟随帧切到指定 ENU 半径（不改变选中态）。 */
-    zoomTrackedModel(rangeM = 60) {
+    /**
+     * 验收用近景跟拍：把当前跟随帧切到指定 ENU 半径（不改变选中态）。
+     * upFactor < 0 时从机腹下方看，专门验收襟翼/起落架下表面；
+     * 默认 0.55 仍是原俯视机位。
+     */
+    zoomTrackedModel(rangeM = 60, upFactor = 0.55) {
       const entity = flightState.tracking.entity;
       if (!entity || !flightState._viewer) return false;
       const range = Math.max(8, Number(rangeM) || 60);
+      const up = Math.max(-0.95, Math.min(1.6, Number(upFactor) || 0.55));
       const offset = new Cesium.Cartesian3(
         -range * 0.9,
         -range * 0.9,
-        range * 0.55,
+        range * up,
       );
       flightState.tracking.cameraFrameStop?.();
       flightState._viewer.trackedEntity = entity;

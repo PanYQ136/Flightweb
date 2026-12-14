@@ -24,10 +24,14 @@ const SHOWCASE_LIVERY_OVERRIDES = Object.freeze({
  * `?showcase=1&livery=1`：逐型验收改用真实涂装，避免全队 SHW 白模把
  * 贴图/UV 问题遮住。只在显式请求时启用，默认仍走白模以保持首屏轻量。
  */
-function showcaseAirlines() {
+function showcaseAirlines(params = null) {
   const out = {};
+  const forcedType = String(params?.get?.('liveryType') || '').toUpperCase();
+  const forcedAirline = String(params?.get?.('liveryAirline') || '').toUpperCase();
+  if (forcedType && forcedAirline) out[forcedType] = forcedAirline;
   for (const [key, type] of Object.entries(NEAR_MODULE.types)) {
     const typeCode = String(type.family || key).toUpperCase();
+    if (forcedType && typeCode === forcedType) continue;
     const override = SHOWCASE_LIVERY_OVERRIDES[typeCode];
     if (override) {
       out[typeCode] = override;
@@ -75,7 +79,7 @@ export function createSourceFor(
       ...(Number.isFinite(count) && count > 1 ? { count } : {}),
       ...(showcase ? { showcaseTypes: showcaseTypeCodes() } : {}),
       ...(showcase && showcaseLivery
-        ? { showcaseAirlines: showcaseAirlines() }
+        ? { showcaseAirlines: showcaseAirlines(new URLSearchParams(globalThis.location?.search || '')) }
         : {}),
     });
   }
