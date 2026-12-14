@@ -79,6 +79,14 @@ export function normalizeFamilyKey(value) {
   return FAMILY_ALIASES[key] || null;
 }
 
+/** 进近灯门禁：接地上灯；空中只信有限高度，缺高度时不上灯（避免新目标
+ *  在模型 handoff 的一帧突然闪出着陆灯）。 */
+export function landingLightsFor(meta) {
+  if (meta?.onGround === true) return true;
+  const altitude = Number(meta?.altitude);
+  return Number.isFinite(altitude) && altitude < 3000;
+}
+
 /** 灯光语义门禁（R19）：落地关频闪，进近开着陆灯。
  *  `landingLights` 由高度/接地状态给出；频闪只在空中亮。 */
 export function lightOn(

@@ -37,7 +37,10 @@ import {
   RENDER_DELAY_SEC,
   SELECTED_BASE_BLEND_AMOUNT,
 } from './policy.js';
-import { createAircraftLightSystem } from './aircraftLightRig.js';
+import {
+  createAircraftLightSystem,
+  landingLightsFor,
+} from './aircraftLightRig.js';
 
 /**
  * Model lights, specs, billboard presentation, model lifecycle and per-aircraft
@@ -80,7 +83,7 @@ export function createRenderingModelSpecs({
         timeSeconds: t,
         familyHint: meta?.typeCode,
         // R19：进近（3000 m 以下）开着陆灯；频闪由灯组按 onGround 关闭。
-        landingLights: !!meta?.onGround || (Number(meta?.altitude) || 0) < 3000,
+        landingLights: landingLightsFor(meta),
       });
       seen.add(icao);
     }
@@ -93,7 +96,7 @@ export function createRenderingModelSpecs({
         onGround: !!meta?.onGround,
         timeSeconds: t,
         familyHint: meta?.typeCode,
-        landingLights: !!meta?.onGround || (Number(meta?.altitude) || 0) < 3000,
+        landingLights: landingLightsFor(meta),
       });
       seen.add('__tracked__');
     }

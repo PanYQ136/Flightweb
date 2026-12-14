@@ -8,6 +8,7 @@ import {
 } from '../src/layers/flights/aircraftLightAnchors.js';
 import {
   isNearModel,
+  landingLightsFor,
   lightOn,
 } from '../src/layers/flights/aircraftLightRig.js';
 import {
@@ -295,4 +296,16 @@ test('strobe is off on ground and landing lights follow approach', () => {
     lightOn('beacon', { onGround: true, landingLights: false }),
     true,
   );
+});
+
+test('landing lights only trust finite approach altitude', () => {
+  assert.equal(landingLightsFor({ onGround: true }), true);
+  assert.equal(landingLightsFor({ altitude: 917 }), true);
+  assert.equal(landingLightsFor({ altitude: 2999 }), true);
+  assert.equal(landingLightsFor({ altitude: 3000 }), false);
+  assert.equal(landingLightsFor({ altitude: 11000 }), false);
+  // 缺高度的 handoff 帧不允许凭空点亮着陆灯。
+  assert.equal(landingLightsFor({}), false);
+  assert.equal(landingLightsFor(null), false);
+  assert.equal(landingLightsFor({ altitude: Number.NaN }), false);
 });

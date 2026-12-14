@@ -1238,7 +1238,8 @@ test('aircraft light family/axis: baked near URLs resolve, near/far axes stay di
   assert.equal(familyFromModelUrl('/models/liveries/a320/CCA.glb'), 'a320');
   assert.equal(familyFromModelUrl('/models/a320.glb'), 'a320');
   assert.equal(familyFromModelUrl('/models/csl/b738-wide.glb'), 'b738');
-  assert.equal(familyFromModelUrl('/models/csl/a310.glb'), null);
+  // R6/R18：CSL 的 a310 已有真实灯位族，不再落回包围球通用灯组。
+  assert.equal(familyFromModelUrl('/models/csl/a310.glb'), 'a310');
   assert.equal(familyFromModelUrl('/models/csl/unknown.glb'), null);
   // 近景：+X 机头、-Y 右翼（+Y 左翼）、+Z 机顶；远景：+X 左翼、-Y 机头、+Z 机顶。
   assert.deepEqual(toLightModelSpace([10, 20, 30], true), [30, -10, 20]);
