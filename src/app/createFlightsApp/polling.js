@@ -4,7 +4,10 @@
  * 原闭包变量改经共享 ctx 对象读写。
  */
 import { t } from '../../i18n/index.js';
-import { assessFeedFreshness } from '../../state/feedFreshness.js';
+import {
+  assessFeedFreshness,
+  assessFeedVolume,
+} from '../../state/feedFreshness.js';
 import { ensureTimerOnce } from '../ensureTimer.js';
 import { createRealtimeClient, shouldUseRealtime } from '../realtimeClient.js';
 
@@ -80,7 +83,20 @@ export function createAppPolling({
     ctx.feedStaleStreak = freshness.staleStreak;
     if (freshness.shouldFailover) {
       ctx.feedStaleStreak = 0;
-      void ctx.onFeedStale?.(freshness);
+      void ctx.onFeedStale?.(freshness, { reason: 'stale' });
+    } else {
+      // R13：时间新鲜但内容为空。只在之前有过飞机时累计，连续两拍才换源。
+      const volume = assessFeedVolume(
+        stats.count,
+        ctx.feedBaselineCount,
+        ctx.feedEmptyStreak,
+      );
+      ctx.feedEmptyStreak = volume.emptyStreak;
+      ctx.feedBaselineCount = volume.baseline ?? ctx.feedBaselineCount;
+      if (volume.shouldFailover) {
+        ctx.feedEmptyStreak = 0;
+        void ctx.onFeedStale?.(volume, { reason: 'empty' });
+      }
     }
     if (!stats.error) {
       ctx.failureStreak = 0;

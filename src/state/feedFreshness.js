@@ -14,6 +14,8 @@
 export const FEED_AGING_MS = 120_000;
 export const FEED_STALE_MS = 240_000;
 export const FEED_STALE_STREAK = 2;
+/** 同一源连续两拍返回 0 架才换源，避免一次瞬时空包把正常源踢掉。 */
+export const FEED_EMPTY_STREAK = 2;
 /** Do not auto-hop again for this long after one failover. */
 export const FEED_FAILOVER_COOLDOWN_MS = 10 * 60_000;
 
@@ -51,5 +53,64 @@ export function assessFeedFreshness(lastUpdate, nowMs, previousStreak = 0) {
     level: ageMs >= FEED_AGING_MS ? 'aging' : 'fresh',
     staleStreak: 0,
     shouldFailover: false,
+  };
+}
+
+/**
+ * 空包看门狗（R13）。
+ *
+ * HTTP 200 且快照时间新鲜，但 `states` 为空/只剩很少几行，是另一类掉线：
+ * 上游回了一个健康响应壳子，内容却没了。只看时间戳永远发现不了。这里只在
+ * “之前确实有过飞机，现在连续两拍为 0”时要求换源；从未有过数据的首次空包
+ * 保持中性，交给现有错误/重试逻辑。
+ *
+ * @param {number|null} count 本拍接纳的飞机数
+ * @param {number|null} baseline 之前见过的非零规模
+ * @param {number} previousStreak 连续空包次数
+ * @returns {{empty:boolean, emptyStreak:number, baseline:number|null,
+ *   shouldFailover:boolean}}
+ */
+export function assessFeedVolume(count, baseline = 0, previousStreak = 0) {
+  if (count == null) {
+    return {
+      empty: false,
+      emptyStreak: 0,
+      baseline: Number.isFinite(baseline) ? baseline : null,
+      shouldFailover: false,
+    };
+  }
+  const n = Number(count);
+  if (!Number.isFinite(n) || n < 0) {
+    return {
+      empty: false,
+      emptyStreak: 0,
+      baseline: Number.isFinite(baseline) ? baseline : null,
+      shouldFailover: false,
+    };
+  }
+  const base = Number.isFinite(baseline) && baseline > 0 ? baseline : 0;
+  if (n > 0) {
+    return {
+      empty: false,
+      emptyStreak: 0,
+      // 规模只升不降：区域视口正常增减不应把基线拉低。
+      baseline: Math.max(base, n),
+      shouldFailover: false,
+    };
+  }
+  if (base === 0) {
+    return {
+      empty: true,
+      emptyStreak: 0,
+      baseline: null,
+      shouldFailover: false,
+    };
+  }
+  const emptyStreak = previousStreak + 1;
+  return {
+    empty: true,
+    emptyStreak,
+    baseline: base,
+    shouldFailover: emptyStreak >= FEED_EMPTY_STREAK,
   };
 }

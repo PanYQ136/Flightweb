@@ -146,6 +146,9 @@ export function createFlightsApp({
     lastRealtimePumpMs: 0,
     // R5：快照过期看门狗（连续 stale 计数 / 自动换源冷却）。
     feedStaleStreak: 0,
+    // R13：空包看门狗（曾有数据的基线规模 / 连续空包计数）。
+    feedBaselineCount: 0,
+    feedEmptyStreak: 0,
     lastFeedFailoverAt: 0,
     onFeedStale: null,
   };

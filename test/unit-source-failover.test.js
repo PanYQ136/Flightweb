@@ -25,9 +25,11 @@ import {
 } from '../server/providers/aircraft/flightHistory.js';
 import {
   assessFeedFreshness,
+  assessFeedVolume,
   FEED_AGING_MS,
   FEED_STALE_MS,
   FEED_STALE_STREAK,
+  FEED_EMPTY_STREAK,
 } from '../src/state/feedFreshness.js';
 
 function fakeRes() {
@@ -276,4 +278,26 @@ test('feed freshness: age cannot go negative when clocks disagree', () => {
   const result = assessFeedFreshness(now + 60_000, now, 0);
   assert.equal(result.ageMs, 0);
   assert.equal(result.level, 'fresh');
+});
+
+test('feed volume: empty only fails over after a healthy baseline', () => {
+  // 首次空包没有基线：中性，交给普通错误/重试。
+  const firstEver = assessFeedVolume(0, 0, 0);
+  assert.equal(firstEver.empty, true);
+  assert.equal(firstEver.baseline, null);
+  assert.equal(firstEver.shouldFailover, false);
+  // 之前见过飞机，连续两拍为 0 才换源。
+  let step = assessFeedVolume(0, 102, 0);
+  assert.equal(step.baseline, 102);
+  assert.equal(step.shouldFailover, false);
+  step = assessFeedVolume(0, step.baseline, step.emptyStreak);
+  assert.equal(step.emptyStreak, FEED_EMPTY_STREAK);
+  assert.equal(step.shouldFailover, true);
+  // 中途恢复非空，计数清零且基线只升不降。
+  const recovered = assessFeedVolume(80, 120, 1);
+  assert.equal(recovered.emptyStreak, 0);
+  assert.equal(recovered.baseline, 120);
+  assert.equal(recovered.shouldFailover, false);
+  // 非数字计数按未知处理，不误触发。
+  assert.equal(assessFeedVolume(null, 100, 1).shouldFailover, false);
 });
