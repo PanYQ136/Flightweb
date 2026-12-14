@@ -3457,6 +3457,91 @@ for (const [family, dims] of Object.entries(DERIVED_LIGHT_FAMILIES)) {
   }
 }
 
+/**
+ * 未登记族（DHC6/P28A/LJ25 一类没有灯位表的机模）也要有灯。
+ *
+ * 只拿模型包围球半径做比例：翼尖 ±0.86r、机尾 -0.88r、机头 +0.55r、
+ * 机腹/垂尾各一组。比例故意保守，宁可灯点离翼尖略近，也不要把灯甩到
+ * 机身外；具体族的精确表仍然优先。
+ *
+ * @param {number} radius 模型局部包围球半径（米）
+ * @returns {Array<{id:string,p:number[],color:number[],size:number,pattern:string}>|null}
+ */
+export function genericLightAnchors(radius) {
+  const r = Number(radius);
+  if (!Number.isFinite(r) || r <= 0) return null;
+  const span = r * 0.86;
+  const tail = -r * 0.88;
+  const nose = r * 0.55;
+  const top = r * 0.18;
+  const belly = -r * 0.22;
+  return [
+    {
+      id: 'nav-left',
+      p: [-span, top * 0.35, tail * 0.18],
+      color: [1, 0.12, 0.1],
+      size: 1.3,
+      pattern: 'steady',
+    },
+    {
+      id: 'nav-right',
+      p: [span, top * 0.35, tail * 0.18],
+      color: [0.15, 1, 0.35],
+      size: 1.3,
+      pattern: 'steady',
+    },
+    {
+      id: 'nav-tail',
+      p: [0, top * 0.5, tail],
+      color: [1, 0.96, 0.88],
+      size: 1.2,
+      pattern: 'steady',
+    },
+    {
+      id: 'beacon-belly',
+      p: [0, belly, r * 0.08],
+      color: [1, 0.08, 0.06],
+      size: 1.7,
+      pattern: 'beacon',
+    },
+    {
+      id: 'beacon-tail',
+      p: [0, top, tail * 0.82],
+      color: [1, 0.08, 0.06],
+      size: 1.5,
+      pattern: 'beacon',
+    },
+    {
+      id: 'strobe-left',
+      p: [-span, top * 0.8, tail * 0.28],
+      color: [1, 1, 1],
+      size: 2.0,
+      pattern: 'strobe',
+    },
+    {
+      id: 'strobe-right',
+      p: [span, top * 0.8, tail * 0.28],
+      color: [1, 1, 1],
+      size: 2.0,
+      pattern: 'strobe',
+    },
+    {
+      id: 'landing-left',
+      p: [-r * 0.08, belly * 0.6, nose],
+      color: [1, 0.82, 0.66],
+      size: 1.8,
+      pattern: 'landing',
+    },
+    {
+      id: 'landing-right',
+      p: [r * 0.08, belly * 0.6, nose],
+      color: [1, 0.82, 0.66],
+      size: 1.8,
+      pattern: 'landing',
+    },
+  ];
+}
+
 export function anchorsForFamily(family) {
   const key = String(family || '').toLowerCase();
   const anchors = AIRCRAFT_LIGHTS[key];

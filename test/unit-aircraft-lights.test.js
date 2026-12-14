@@ -4,6 +4,7 @@ import {
   AIRCRAFT_LIGHTS,
   AIRFRAME_BOUNDS,
   anchorsForFamily,
+  genericLightAnchors,
 } from '../src/layers/flights/aircraftLightAnchors.js';
 import { isNearModel } from '../src/layers/flights/aircraftLightRig.js';
 import {
@@ -151,4 +152,34 @@ test('derived legacy anchors cover the real airframe envelope', () => {
       assert.ok(Number.isFinite(def.p[2]), `${family}/${def.id} z`);
     }
   }
+});
+
+test('unknown families still get a bounded generic light rig', () => {
+  const anchors = genericLightAnchors(20);
+  assert.equal(anchors.length, 9, 'generic light count');
+  const ids = new Set(anchors.map((def) => def.id));
+  for (const id of [
+    'nav-left',
+    'nav-right',
+    'nav-tail',
+    'beacon-belly',
+    'beacon-tail',
+    'strobe-left',
+    'strobe-right',
+    'landing-left',
+    'landing-right',
+  ])
+    assert.ok(ids.has(id), `missing ${id}`);
+  for (const def of anchors) {
+    // 源 glTF 坐标：x 展向、y 上、z 前。所有点必须落在包围球内，
+    // 未登记族也不允许把灯甩到机身外。
+    const radius = Math.hypot(...def.p);
+    assert.ok(radius <= 20.01, `${def.id} r=${radius}`);
+  }
+  assert.ok(anchors.find((d) => d.id === 'nav-left').p[0] < 0);
+  assert.ok(anchors.find((d) => d.id === 'nav-right').p[0] > 0);
+  // 半径无效时明确返回 null，让调用方继续等 model.ready，而不是造一组
+  // 半径为 0 的重叠灯点。
+  assert.equal(genericLightAnchors(0), null);
+  assert.equal(genericLightAnchors(NaN), null);
 });

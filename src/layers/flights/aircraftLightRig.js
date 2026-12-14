@@ -22,7 +22,11 @@ import {
   Matrix4,
   NearFarScalar,
 } from 'cesium';
-import { AIRCRAFT_LIGHTS, anchorsForFamily } from './aircraftLightAnchors.js';
+import {
+  AIRCRAFT_LIGHTS,
+  anchorsForFamily,
+  genericLightAnchors,
+} from './aircraftLightAnchors.js';
 import { blinkBrightness, glowDataUrl } from './aircraftLights.js';
 
 const FAMILIES = new Set(Object.keys(AIRCRAFT_LIGHTS));
@@ -316,7 +320,7 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
     return { points, center };
   }
 
-  function ensure(key, family, model, nearModel, modelScale) {
+  function ensure(key, family, model, nearModel, modelScale, anchors) {
     let rig = rigs.get(key);
     if (rig && rig.family === family && rig.nearModel === nearModel) return rig;
     if (rig) {
@@ -324,7 +328,6 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
       for (const point of rig.points) lights.remove(point);
       rigs.delete(key);
     }
-    const anchors = anchorsForFamily(family);
     if (!anchors) return null;
     const built = buildPoints(model, anchors, nearModel, modelScale);
     rig = {
@@ -356,8 +359,15 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
     const computed = Number(model.computedScale);
     const baseScale = Number(model.scale);
     const modelScale = computed > 0 ? computed : baseScale > 0 ? baseScale : 1;
-    const rig = family
-      ? ensure(key, family, model, nearModel, modelScale)
+    // 未登记族也要有灯：按模型包围球生成一组保守灯位，避免 DHC6/P28A/LJ25
+    // 这类没有 register 的机模整架全黑。半径在 ready 之后才有值，因此这里
+    // 每帧取一次；拿到之前的帧不建灯，下一帧再试，不会留下空 rig。
+    const anchors =
+      (family && anchorsForFamily(family)) ||
+      genericLightAnchors(model.boundingSphere?.radius);
+    const rigKey = family || '__generic__';
+    const rig = anchors
+      ? ensure(key, rigKey, model, nearModel, modelScale, anchors)
       : null;
     if (!rig) return;
     rig.modelScale = modelScale;
