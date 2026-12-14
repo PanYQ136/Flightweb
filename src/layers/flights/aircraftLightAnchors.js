@@ -3347,6 +3347,116 @@ export const AIRCRAFT_LIGHTS = {
   ],
 };
 
+/**
+ * R6：旧 CSL 库中 AT75/CRJ7/B738 都盖不住的独立机型。用真实三视图尺寸
+ * 生成一套灯位，避免整族无灯；尺寸单位米，灯位表仍是
+ * [右展向, 上, 前向]，模型原点按机身中心处理。
+ */
+function deriveLightAnchors({ length, span, height }) {
+  const halfSpan = span / 2;
+  const wingZ = -length * 0.04;
+  const wingY = 0.55;
+  const tailZ = -length * 0.47;
+  const tailY = height * 0.92;
+  const beaconTailZ = -length * 0.42;
+  const beaconTailY = height * 0.45;
+  const bellyY = -height * 0.42;
+  const landingZ = length * 0.42;
+  return [
+    {
+      id: 'nav-left',
+      p: [-halfSpan * 0.98, wingY, wingZ],
+      color: [1, 0.12, 0.1],
+      size: 1.3,
+      pattern: 'steady',
+    },
+    {
+      id: 'nav-right',
+      p: [halfSpan * 0.98, wingY, wingZ],
+      color: [0.15, 1, 0.35],
+      size: 1.3,
+      pattern: 'steady',
+    },
+    {
+      id: 'nav-tail',
+      p: [0, tailY, tailZ],
+      color: [1, 0.96, 0.88],
+      size: 1.2,
+      pattern: 'steady',
+    },
+    {
+      id: 'beacon-belly-l',
+      p: [-length * 0.03, bellyY, 0],
+      color: [1, 0.08, 0.06],
+      size: 1.8,
+      pattern: 'beacon',
+    },
+    {
+      id: 'beacon-belly-r',
+      p: [length * 0.03, bellyY, 0],
+      color: [1, 0.08, 0.06],
+      size: 1.8,
+      pattern: 'beacon',
+    },
+    {
+      id: 'beacon-tail-l',
+      p: [-length * 0.012, beaconTailY, beaconTailZ],
+      color: [1, 0.08, 0.06],
+      size: 1.5,
+      pattern: 'beacon',
+    },
+    {
+      id: 'beacon-tail-r',
+      p: [length * 0.012, beaconTailY, beaconTailZ],
+      color: [1, 0.08, 0.06],
+      size: 1.5,
+      pattern: 'beacon',
+    },
+    {
+      id: 'strobe-left',
+      p: [-halfSpan * 0.98, wingY + 0.05, wingZ],
+      color: [1, 1, 1],
+      size: 2,
+      pattern: 'strobe',
+    },
+    {
+      id: 'strobe-right',
+      p: [halfSpan * 0.98, wingY + 0.05, wingZ],
+      color: [1, 1, 1],
+      size: 2,
+      pattern: 'strobe',
+    },
+    {
+      id: 'landing-left',
+      p: [-halfSpan * 0.1, bellyY + 0.2, landingZ],
+      color: [1, 0.82, 0.66],
+      size: 1.8,
+      pattern: 'landing',
+    },
+    {
+      id: 'landing-right',
+      p: [halfSpan * 0.1, bellyY + 0.2, landingZ],
+      color: [1, 0.82, 0.66],
+      size: 1.8,
+      pattern: 'landing',
+    },
+  ];
+}
+
+const DERIVED_LIGHT_FAMILIES = Object.freeze({
+  a310: { length: 46.66, span: 43.9, height: 15.8 },
+  b757: { length: 47.32, span: 38.05, height: 13.56 },
+  bae146: { length: 28.55, span: 26.21, height: 8.6 },
+  do328: { length: 21.0, span: 20.98, height: 8.4 },
+  l410: { length: 14.42, span: 19.9, height: 5.65 },
+});
+
+for (const [family, dims] of Object.entries(DERIVED_LIGHT_FAMILIES)) {
+  if (!AIRCRAFT_LIGHTS[family]) {
+    AIRCRAFT_LIGHTS[family] = deriveLightAnchors(dims);
+  }
+}
+
 export function anchorsForFamily(family) {
   const key = String(family || '').toLowerCase();
   const anchors = AIRCRAFT_LIGHTS[key];

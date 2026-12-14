@@ -75,7 +75,11 @@ export function createRenderingModelSpecs({
       // 会重复生成一整组灯点，灯组数量翻倍并互相叠影。
       if (icao === flightState.tracking.icao) continue;
       const meta = flightState.store.records.data.get(icao);
-      sys.update(icao, model, { onGround: !!meta?.onGround, timeSeconds: t });
+      sys.update(icao, model, {
+        onGround: !!meta?.onGround,
+        timeSeconds: t,
+        familyHint: meta?.typeCode,
+      });
       seen.add(icao);
     }
     const tracked = flightState.tracking.model;
@@ -86,6 +90,7 @@ export function createRenderingModelSpecs({
       sys.update('__tracked__', tracked, {
         onGround: !!meta?.onGround,
         timeSeconds: t,
+        familyHint: meta?.typeCode,
       });
       seen.add('__tracked__');
     }

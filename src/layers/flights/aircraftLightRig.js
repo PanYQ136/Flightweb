@@ -49,7 +49,31 @@ const FAMILY_ALIASES = Object.freeze({
   b77wf: 'b772',
   b77lf: 'b772',
   sf34f: 'sf34',
+  // 旧 CSL 库按真实尺寸挑选的最近底模族：这些文件名不带 FSLTL 型别码，
+  // 不归一就整族无灯，是“旧模型没有灯光”的主要来源。
+  a330: 'a332',
+  a340: 'a343',
+  a350: 'a359',
+  a380: 'a388',
+  atr72: 'at76',
+  b717: 'b734',
+  b767: 'b763',
+  b777: 'b772',
+  crj: 'crj7',
+  dash8: 'dh8d',
+  ejet: 'e190',
+  erj: 'e190',
 });
+
+/** 型别码/URL 主干 → 灯位族（含旧 CSL 别名）；未知返回 null。 */
+export function normalizeFamilyKey(value) {
+  const key = String(value || '')
+    .toLowerCase()
+    .trim();
+  if (!key) return null;
+  if (FAMILIES.has(key)) return key;
+  return FAMILY_ALIASES[key] || null;
+}
 
 /** [展向(右+), 垂向(上+), 前向(机头+)] → Cesium 模型局部坐标。
  *  FSLTL 近景：x 机头向前、y 右展向、z 向上；旧模型/CSL：x 左展向、
@@ -315,9 +339,16 @@ export function createAircraftLightSystem(scene, { pixelSize = 6 } = {}) {
   }
 
   /** @param {string} key icao24 或 __tracked__ @param {object} model Cesium.Model */
-  function update(key, model, { onGround = false, timeSeconds = 0 } = {}) {
+  function update(
+    key,
+    model,
+    { onGround = false, timeSeconds = 0, familyHint = null } = {},
+  ) {
     if (!model) return;
-    const family = model._gevFamily || familyFromModelUrl(model.url);
+    const family =
+      model._gevFamily ||
+      familyFromModelUrl(model.url) ||
+      normalizeFamilyKey(familyHint);
     const nearModel = isNearModel(model);
     // Model.computedScale 才是 Cesium 实际画出来的比例：minimumPixelSize 会在
     // 远景把模型额外放大（实测 5 km 时 model.scale=1、computedScale≈4.8）。

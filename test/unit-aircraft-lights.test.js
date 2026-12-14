@@ -6,6 +6,10 @@ import {
   anchorsForFamily,
 } from '../src/layers/flights/aircraftLightAnchors.js';
 import { isNearModel } from '../src/layers/flights/aircraftLightRig.js';
+import {
+  familyFromModelUrl,
+  normalizeFamilyKey,
+} from '../src/layers/flights/aircraftLightRig.js';
 
 // sf34 的 CSL 帧轴特殊（x 展向 / y 垂向 / z 前向），不与 FSLTL 成品 bounds
 // 共用校验；其余族必须把灯点夹回真实机体范围。
@@ -102,4 +106,49 @@ test('FSLTL models are detected even when Cesium drops model.url', () => {
   }
   assert.equal(isNearModel({ url: '/models/a320/CCA.glb' }), false);
   assert.equal(isNearModel(null), false);
+});
+
+test('legacy CSL filenames resolve to a light family', () => {
+  const names = [
+    'a310',
+    'a330',
+    'a340',
+    'b717',
+    'b757',
+    'b767',
+    'b777',
+    'bae146',
+    'crj',
+    'dash8',
+    'do328',
+    'ejet',
+    'erj',
+    'l410',
+    'sf34',
+  ];
+  for (const name of names) {
+    const family = familyFromModelUrl(`/models/csl/${name}.glb`);
+    assert.ok(family, `${name} has no family`);
+    assert.ok(AIRCRAFT_LIGHTS[family], `${name} -> ${family} has no anchors`);
+  }
+  assert.equal(normalizeFamilyKey('A330'), 'a332');
+  assert.equal(normalizeFamilyKey('B77W'), 'b772');
+  assert.equal(normalizeFamilyKey('E190'), 'e190');
+  assert.equal(normalizeFamilyKey('nonsense'), null);
+});
+
+test('derived legacy anchors cover the real airframe envelope', () => {
+  for (const family of ['a310', 'b757', 'bae146', 'do328', 'l410']) {
+    const anchors = anchorsForFamily(family);
+    assert.equal(anchors.length, 11, `${family} light count`);
+    const ids = new Set(anchors.map((def) => def.id));
+    assert.ok(ids.has('nav-tail'));
+    assert.ok(ids.has('beacon-belly-l'));
+    assert.ok(ids.has('landing-right'));
+    for (const def of anchors) {
+      assert.ok(Number.isFinite(def.p[0]), `${family}/${def.id} x`);
+      assert.ok(Number.isFinite(def.p[1]), `${family}/${def.id} y`);
+      assert.ok(Number.isFinite(def.p[2]), `${family}/${def.id} z`);
+    }
+  }
 });
