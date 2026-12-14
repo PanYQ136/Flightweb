@@ -33,7 +33,13 @@ import {
   SPOILER_FAMILY_BLOCKLIST,
 } from './aircraftPoseCore.js';
 import { modelNodeName, modelNodeTransformToRoot } from './cesiumModelNodes.js';
-import { liftKindOfChannel, liftNodeSafety } from './poseSafety.js';
+import {
+  gearNodeSafety,
+  liftKindOfChannel,
+  liftNodeSafety,
+  spoilerNodeSafety,
+  trackTranslationRangeM,
+} from './poseSafety.js';
 
 export { loadPoseMap } from './aircraftPoseCore.js';
 
@@ -336,6 +342,37 @@ export function createPoseDriver(model, poseMap, options = {}) {
           deg: Number(restAngle.toFixed(1)),
         });
         continue;
+      }
+      // R7：扰流板和起落架的源轨道也可能绑到整块翼面/舱门/起落架支架上。
+      // 不只看旋转，还要看相对首帧的最大平移；越界节点整条丢弃，宁可不动，
+      // 也不让扰流板掀起整块机翼、起落架拖着舱门偏转。
+      const travelDeg = maxTrackRotationDeg(nd.tracks);
+      const travelM = trackTranslationRangeM(nd.tracks);
+      if (isSpoilerChannel(name)) {
+        const verdict = spoilerNodeSafety(travelDeg, travelM);
+        if (!verdict.safe) {
+          poseDropped.push({
+            anim: name,
+            node: nodeName,
+            reason: 'spoiler-' + verdict.reason,
+            deg: Number(travelDeg.toFixed(1)),
+            translateM: Number(travelM.toFixed(2)),
+          });
+          continue;
+        }
+      }
+      if (isGearChannel(name)) {
+        const verdict = gearNodeSafety(travelDeg, travelM, restAngle);
+        if (!verdict.safe) {
+          poseDropped.push({
+            anim: name,
+            node: nodeName,
+            reason: 'gear-' + verdict.reason,
+            deg: Number(travelDeg.toFixed(1)),
+            translateM: Number(travelM.toFixed(2)),
+          });
+          continue;
+        }
       }
       nodes.push(
         rebaseToTarget(

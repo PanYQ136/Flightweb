@@ -44,6 +44,21 @@ export function liftNodeSafety(kind, travelDeg, restDeltaDeg = 0) {
   return { safe: true, reason: null };
 }
 
+/** 扰动/起落架模块的平移行程：相对首帧的最大 3D 位移（米）。 */
+export function trackTranslationRangeM(tracks) {
+  const tr = tracks && tracks.translation;
+  if (!tr || !tr.keys || tr.keys.length < 2) return 0;
+  const k0 = tr.keys[0];
+  let max = 0;
+  for (const k of tr.keys) {
+    const dx = (Number(k[1]) || 0) - (Number(k0[1]) || 0);
+    const dy = (Number(k[2]) || 0) - (Number(k0[2]) || 0);
+    const dz = (Number(k[3]) || 0) - (Number(k0[3]) || 0);
+    max = Math.max(max, Math.hypot(dx, dy, dz));
+  }
+  return max;
+}
+
 /** 扰流板/减速板：真实全展约 60°，超过 120° 或平移 >1.2 m 判为绑错件。 */
 export function spoilerNodeSafety(travelDeg, translateM = 0) {
   if (!Number.isFinite(travelDeg) || travelDeg > 120) {

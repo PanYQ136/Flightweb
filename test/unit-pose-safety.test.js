@@ -5,6 +5,7 @@ import {
   liftNodeSafety,
   spoilerNodeSafety,
   gearNodeSafety,
+  trackTranslationRangeM,
 } from '../src/layers/flights/poseSafety.js';
 
 test('lift channel classifier distinguishes flaps, slats and non-lift channels', () => {
@@ -51,4 +52,19 @@ test('spoiler and gear gates allow normal travel but reject gross translation', 
   assert.equal(gearNodeSafety(190, 2.5, 0).safe, true);
   assert.equal(gearNodeSafety(190, 5, 0).reason, 'translate');
   assert.equal(gearNodeSafety(250, 1, 0).reason, 'travel');
+});
+
+test('track translation range measures max displacement from the first key', () => {
+  const tracks = {
+    translation: {
+      keys: [
+        [0, 0, 0, 0],
+        [1, 0.3, -0.4, 0],
+        [2, 0, 0, 0.5],
+      ],
+    },
+  };
+  assert.equal(trackTranslationRangeM(tracks), 0.5);
+  assert.equal(trackTranslationRangeM({}), 0);
+  assert.equal(trackTranslationRangeM(null), 0);
 });
