@@ -40,7 +40,9 @@ function showcaseAirlines() {
     const hit = FSLTL_TEXTURES.find((name) => {
       if (!name.startsWith(prefix) || !name.endsWith('.png')) return false;
       const code = name.slice(prefix.length, -4);
-      return !code.includes('_') || /_(NC|VA)$/.test(code);
+      // 呼号解析只认 3 个字母开头的航司码；9AFLY 这类数字开头会解析
+      // 失败，验收机就会退回白模。
+      return /^[A-Z]{3}/.test(code) && (!code.includes('_') || /_(NC|VA)$/.test(code));
     });
     if (hit) {
       const code = hit.slice(prefix.length, -4);

@@ -240,6 +240,16 @@ test('near spec never keeps a foreign single-node far livery shell', () => {
   assert.equal(b744.nearFamily, 'b744');
   assert.equal(b744.url, '/models/fsltl/official/B744.glb');
   assert.equal(b744.liveryTex, '/models/fsltl/tex/b744_DLH.png');
+
+  // A320 wide 的机翼 UV/蒙皮在 Cesium 下会出现红色三角破面，
+  // 官方底模几何和涂装正常；这是为几何正确性牺牲 B2 铰链的例外。
+  const a320 = nearModelSpec(
+    { geometryKey: 'a320', modelKey: 'a320', livery: false },
+    { typeCode: 'A320', airlineIcao: 'AAL', callsign: 'AAL003' },
+  );
+  assert.equal(a320.nearFamily, 'a320');
+  assert.equal(a320.url, '/models/fsltl/official/A320.glb');
+  assert.equal(a320.liveryTex, '/models/fsltl/tex/a320_AAL.png');
 });
 
 test('registration participates in livery selection before airline fallback', () => {

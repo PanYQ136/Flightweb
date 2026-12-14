@@ -405,6 +405,12 @@ export function nearLiveryTexUrl(family, airline, registration) {
 }
 
 /**
+ * 铰链族里宽体成品件蒙皮/UV 破损、但官方底模几何完整的机型。
+ * 这些机型宁可失去 B2 铰链驱动，也不能把破面渲染给用户。
+ */
+const OFFICIAL_GEOMETRY_OVERRIDES = new Set(['b744', 'a320']);
+
+/**
  * 已烘好的整机涂装 GLB：`/models/fsltl/baked/<TYPE>_<CODE>.glb`。
  *
  * 这些文件是 `out/fsltl-baked` 里按 FSLTL 源模型 + 同源图集烘出的整机，
@@ -419,11 +425,11 @@ export function nearOfficialBaseUrl(family) {
   const type = NEAR_MODULE.types[family];
   if (!type) return null;
   // B2 铰链族的 pivot/翼面父节点只存在于 wide 成品件；官方底模是另一套
-  // 节点编号，切回官方会丢失铰链驱动。这 22 族继续用 wide 底模。
+  // 节点编号，切回官方会丢失铰链驱动。破损严重的机型单独放行。
   if (HINGE_FLAP_FAMILIES.has(String(family || '').toLowerCase())) {
-    // B744 的 wide 版本在 Cesium 下机翼/尾翼蒙皮缺失；官方 B744 底模
-    // 几何完整，允许它单独回退到官方底模，姿态通道按语义重定向。
-    if (String(family || '').toLowerCase() !== 'b744') return null;
+    if (!OFFICIAL_GEOMETRY_OVERRIDES.has(String(family || '').toLowerCase())) {
+      return null;
+    }
   }
   const code = String(type.family || family).toUpperCase();
   return OFFICIAL_BASE_TYPES.includes(code)
