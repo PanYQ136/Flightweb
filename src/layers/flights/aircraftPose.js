@@ -40,6 +40,7 @@ import {
   liftNodeSafety,
   spoilerNodeSafety,
   trackRotationAxis,
+  trackStartDeltaDeg,
   trackTranslationRangeM,
 } from './poseSafety.js';
 
@@ -351,6 +352,16 @@ export function createPoseDriver(model, poseMap, options = {}) {
       const travelDeg = maxTrackRotationDeg(nd.tracks);
       const travelM = trackTranslationRangeM(nd.tracks);
       if (isSpoilerChannel(name)) {
+        const startDelta = trackStartDeltaDeg(nd.tracks, nd.rest?.r);
+        if (startDelta != null && startDelta > 10) {
+          poseDropped.push({
+            anim: name,
+            node: nodeName,
+            reason: 'spoiler-start',
+            deg: Number(startDelta.toFixed(1)),
+          });
+          continue;
+        }
         const verdict = spoilerNodeSafety(travelDeg, travelM);
         if (!verdict.safe) {
           poseDropped.push({

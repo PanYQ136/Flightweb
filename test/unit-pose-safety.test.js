@@ -7,6 +7,7 @@ import {
   gearNodeSafety,
   gearAxisSafety,
   trackRotationAxis,
+  trackStartDeltaDeg,
   trackTranslationRangeM,
 } from '../src/layers/flights/poseSafety.js';
 
@@ -47,10 +48,34 @@ test('lift node gate rejects rest-orientation mismatch before animation', () => 
   assert.equal(liftNodeSafety('slats', 25, 12).safe, true);
 });
 
+test('spoiler start pose gate catches channels that begin deployed', () => {
+  const rest = [0, 0, 0, 1];
+  const half22 = Math.SQRT1_2;
+  const q45 = [Math.sin(Math.PI / 8), 0, 0, Math.cos(Math.PI / 8)];
+  assert.ok(
+    Math.abs(
+      trackStartDeltaDeg({ rotation: { keys: [[0, ...q45]] } }, rest) - 45,
+    ) < 1e-6,
+  );
+  assert.equal(
+    trackStartDeltaDeg({ rotation: { keys: [[0, ...rest]] } }, rest),
+    0,
+  );
+  assert.equal(trackStartDeltaDeg({ rotation: { keys: [] } }, rest), null);
+  assert.equal(trackStartDeltaDeg(null, rest), null);
+  // e170/e190 的实测起点在 45–57°，远高于 10° 门限。
+  assert.ok(
+    trackStartDeltaDeg(
+      { rotation: { keys: [[0, half22, 0, half22, 0.5]] } },
+      rest,
+    ) > 10,
+  );
+});
+
 test('spoiler and gear gates allow normal travel but reject gross translation', () => {
   assert.equal(spoilerNodeSafety(60, 0.1).safe, true);
-  assert.equal(spoilerNodeSafety(130, 0).reason, 'travel');
-  assert.equal(spoilerNodeSafety(60, 2).reason, 'translate');
+  assert.equal(spoilerNodeSafety(100, 0).reason, 'travel');
+  assert.equal(spoilerNodeSafety(60, 0.6).reason, 'translate');
   assert.equal(gearNodeSafety(190, 2.5, 0).safe, true);
   assert.equal(gearNodeSafety(190, 5, 0).reason, 'translate');
   assert.equal(gearNodeSafety(250, 1, 0).reason, 'travel');

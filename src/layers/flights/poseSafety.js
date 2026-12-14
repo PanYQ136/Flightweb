@@ -59,12 +59,38 @@ export function trackTranslationRangeM(tracks) {
   return max;
 }
 
-/** 扰流板/减速板：真实全展约 60°，超过 120° 或平移 >1.2 m 判为绑错件。 */
+/** 扰流板/减速板的物理上限。真实全展约 55–70°；90° 已经接近竖直，
+ *  超过就不是扰流板；平移 0.55 m 足够覆盖作动筒行程，再大说明绑到了舱门/
+ *  翼梁等别的构件。 */
+export const SPOILER_MAX_SAFE_DEG = 90;
+export const SPOILER_MAX_SAFE_TRANSLATE_M = 0.55;
+
+/** 轨道第一帧与 rest 朝向的夹角。FSLTL 部分通道的 t=0 不是静止姿态：
+ *  e170/e190 的 spoilers 起点高 45–57°，直接驱动 0 会让减速板常驻翘起。 */
+export function trackStartDeltaDeg(tracks, restQuat) {
+  const k = tracks && tracks.rotation && tracks.rotation.keys?.[0];
+  if (!k || !Array.isArray(restQuat) || restQuat.length < 4) return null;
+  const dot = Math.min(
+    1,
+    Math.abs(
+      k[1] * restQuat[0] +
+        k[2] * restQuat[1] +
+        k[3] * restQuat[2] +
+        k[4] * restQuat[3],
+    ),
+  );
+  return (2 * Math.acos(dot) * 180) / Math.PI;
+}
+
+/** 扰流板/减速板：真实全展约 60°，超过 90° 或平移 >0.55 m 判为绑错件。 */
 export function spoilerNodeSafety(travelDeg, translateM = 0) {
-  if (!Number.isFinite(travelDeg) || travelDeg > 120) {
+  if (!Number.isFinite(travelDeg) || travelDeg > SPOILER_MAX_SAFE_DEG) {
     return { safe: false, reason: 'travel' };
   }
-  if (!Number.isFinite(translateM) || translateM > 1.2) {
+  if (
+    !Number.isFinite(translateM) ||
+    translateM > SPOILER_MAX_SAFE_TRANSLATE_M
+  ) {
     return { safe: false, reason: 'translate' };
   }
   return { safe: true, reason: null };

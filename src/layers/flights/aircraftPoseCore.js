@@ -494,8 +494,9 @@ function isReverserChannel(name) {
   );
 }
 
-// e170 的 spoilers 轨道起点就比静止姿态偏 45–57°，驱动 0 会常驻翘起——整族不接。
-const SPOILER_FAMILY_BLOCKLIST = new Set(['e170']);
+// e170/e190 的 spoilers 轨道起点比静止姿态偏 45–57°，驱动 0 会常驻翘起——整族不接。
+// 运行时另有 trackStartDeltaDeg>10° 的逐节点门禁，这里提前跳过省绑定。
+const SPOILER_FAMILY_BLOCKLIST = new Set(['e170', 'e190']);
 
 function classifySpinner(animName, nodeName) {
   const node = nodeName || '';
