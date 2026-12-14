@@ -19,7 +19,7 @@ import {
   TRAIL_BODY_MAX_POINTS,
 } from '../../render/trailPath.js';
 import { trailColorAt } from '../../render/trailColor.js';
-import { nearestFixMetadata } from './trailScrubCore.js';
+import { interpolateFixMetadata } from './trailScrubCore.js';
 import { createTrailScrub } from './trailScrub.js';
 import { RENDER_DELAY_SEC, TRAIL_COLOR, TRAIL_MAX_POINTS } from './policy.js';
 
@@ -56,6 +56,9 @@ export function createTrackingTrail({ flightState, parts, services }) {
     services.terrain.groundFloor;
   /** Reusable Cartesian3 pool for the per-frame head CallbackProperty (zero GC). */
   const headPool = [];
+  /** Separate pool for the scrub path curve (never shared with the draw path). */
+  const scrubHeadPool = [];
+  const scrubHeadStart = new Cesium.Cartesian3();
 
   /**
    * Append one real fix to the tracked aircraft's trail accumulation. The
@@ -129,7 +132,7 @@ export function createTrackingTrail({ flightState, parts, services }) {
     flightState.tracking.trail.setPositions(built.positions, built.heights);
     flightState.tracking.trailPathPositions = built.positions;
     flightState.tracking.trailPathHeights = built.heights;
-    const meta = nearestFixMetadata(
+    const meta = interpolateFixMetadata(
       built.positions,
       flightState.tracking.trailFixes.slice(0, built.endIndex + 1),
     );
@@ -561,19 +564,100 @@ export function createTrackingTrail({ flightState, parts, services }) {
     const head =
       parts.motion._trackedTrailCached?.() ||
       parts.motion._trackedDisplayPosition?.(tracking.icao);
-    if (head) {
-      const last = positions[positions.length - 1];
-      if (!last || Cesium.Cartesian3.distanceSquared(last, head) > 0.25) {
-        positions.push(Cesium.Cartesian3.clone(head));
-        heights.push(trailHeight(head));
-        times.push(Date.now() / 1000);
-        const velocity = flightState.store.records.data.get(
-          tracking.icao,
-        )?.velocity;
-        speeds.push(Number.isFinite(velocity) ? velocity : null);
+    const endFix = tracking.trailBodyEndFix;
+    const velocity = flightState.store.records.data.get(tracking.icao)?.velocity;
+    if (head && endFix) {
+      // Appending the head as ONE straight chord (the old behaviour) meant the
+      // clickable line left the drawn curve exactly where users aim most: the
+      // last 30 s behind the aircraft. Rebuild the same Hermite head the
+      // renderer draws, with the same sampling parameters, so the scrub path
+      // and the visible line are the same geometry.
+      const from = trailHeadStart(
+        endFix.position,
+        head,
+        parts.motion._trackedModelCenterWorld?.(),
+        parts.motion._trackedModelEnvelopeM?.(),
+        scrubHeadStart,
+      );
+      if (from) {
+        const cameraPosition = flightState._viewer?.camera?.positionWC;
+        const cameraDistanceM = cameraPosition
+          ? Cesium.Cartesian3.distance(cameraPosition, head)
+          : null;
+        const sampling = headSamplingForDistance(cameraDistanceM);
+        const courseDeg =
+          parts.motion._trackedDisplayCourse?.() ?? endFix.trackDeg;
+        const curve = buildTrailHead(from, head, {
+          startTrackDeg: endFix.trackDeg,
+          endTrackDeg: courseDeg,
+          verticalRateMps: endFix.verticalRateMps,
+          spacingM: sampling.spacingM,
+          maxPoints: sampling.maxPoints,
+          out: scrubHeadPool,
+        });
+        appendScrubHead(curve, endFix, velocity, {
+          positions,
+          heights,
+          times,
+          speeds,
+        });
       }
     }
     return { positions, heights, times, speeds };
+  }
+
+  /**
+   * Append the live head curve with a continuous clock.
+   *
+   * The aircraft is rendered at `now − RENDER_DELAY_SEC`, so the head END is
+   * the display time, not wall-clock now: the old `Date.now()` timestamp made
+   * the right end of the scrub bar read 30 s ahead of the aircraft. Time and
+   * speed are distributed by arc length between the last real fix and the
+   * displayed anchor; heights come from each curve vertex itself.
+   */
+  function appendScrubHead(curve, endFix, velocity, out) {
+    if (!Array.isArray(curve) || curve.length < 2 || !out) return;
+    const { positions, heights, times, speeds } = out;
+    const last = positions[positions.length - 1];
+    // Skip a duplicate start vertex; a trimmed (parked-envelope) start still
+    // needs to be appended so the clickable line begins where the drawn head
+    // begins.
+    const firstIndex =
+      last && Cesium.Cartesian3.distanceSquared(last, curve[0]) < 0.0025
+        ? 1
+        : 0;
+    if (firstIndex >= curve.length) return;
+    const cumulative = new Array(curve.length);
+    cumulative[0] = 0;
+    for (let i = 1; i < curve.length; i += 1) {
+      cumulative[i] =
+        cumulative[i - 1] +
+        Cesium.Cartesian3.distance(curve[i - 1], curve[i]);
+    }
+    const total = cumulative[curve.length - 1];
+    const startTimeSec = Number.isFinite(endFix?.timeSec)
+      ? endFix.timeSec
+      : null;
+    const endTimeSec = displayTimeSec();
+    const startSpeedMps = Number.isFinite(endFix?.speedMps)
+      ? endFix.speedMps
+      : null;
+    const endSpeedMps = Number.isFinite(velocity) ? velocity : null;
+    for (let i = firstIndex; i < curve.length; i += 1) {
+      const fraction = total > 1e-6 ? cumulative[i] / total : i / (curve.length - 1);
+      positions.push(Cesium.Cartesian3.clone(curve[i]));
+      heights.push(trailHeight(curve[i]));
+      times.push(
+        startTimeSec != null && endTimeSec != null
+          ? startTimeSec + (endTimeSec - startTimeSec) * fraction
+          : (endTimeSec ?? startTimeSec),
+      );
+      speeds.push(
+        startSpeedMps != null && endSpeedMps != null
+          ? startSpeedMps + (endSpeedMps - startSpeedMps) * fraction
+          : (endSpeedMps ?? startSpeedMps),
+      );
+    }
   }
 
   function trailHeight(position) {

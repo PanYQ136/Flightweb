@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  clampOffsetElevation,
   easeInOutCubic,
   formatFixTime,
+  interpolateFixMetadata,
   interpolateOffset,
   nearestFixMetadata,
   projectToPolyline,
   projectWithin,
+  simplifyScreenPolyline,
   valueAlongPath,
 } from '../src/layers/flights/trailScrubCore.js';
 
@@ -105,6 +108,57 @@ test('easeInOutCubic is clamped and symmetric around the midpoint', () => {
   assert.equal(easeInOutCubic(2), 1);
   assert.equal(easeInOutCubic(0.5), 0.5);
   assert.ok(Math.abs(easeInOutCubic(0.25) + easeInOutCubic(0.75) - 1) < 1e-9);
+});
+
+test('interpolateFixMetadata spreads time and speed along the path', () => {
+  const fixes = [
+    { position: { x: 0, y: 0, z: 0 }, timeSec: 100, speedMps: 0 },
+    { position: { x: 10, y: 0, z: 0 }, timeSec: 110, speedMps: 40 },
+    { position: { x: 30, y: 0, z: 0 }, timeSec: 130, speedMps: 80 },
+  ];
+  const positions = [
+    { x: 0, y: 0, z: 0 },
+    { x: 4, y: 0, z: 0 },
+    { x: 10, y: 0, z: 0 },
+    { x: 20, y: 0, z: 0 },
+    { x: 30, y: 0, z: 0 },
+  ];
+  const meta = interpolateFixMetadata(positions, fixes);
+  assert.deepEqual(meta.times, [100, 104, 110, 120, 130]);
+  assert.deepEqual(meta.speeds, [0, 16, 40, 60, 80]);
+  assert.deepEqual(interpolateFixMetadata([], fixes), {
+    times: [],
+    speeds: [],
+  });
+});
+
+test('clampOffsetElevation preserves range and azimuth', () => {
+  const inBand = clampOffsetElevation({ x: 0, y: -100, z: 0 }, -0.1, 1.4);
+  assert.equal(inBand.clamped, false);
+  assert.equal(inBand.elevationRad, 0);
+  const high = clampOffsetElevation({ x: 30, y: -40, z: 400 }, -0.1, 1.43);
+  assert.equal(high.clamped, true);
+  const before = Math.hypot(30, -40, 400);
+  const after = Math.hypot(high.x, high.y, high.z);
+  assert.ok(Math.abs(before - after) < 1e-9);
+  assert.ok(Math.abs(Math.atan2(high.y, high.x) - Math.atan2(-40, 30)) < 1e-9);
+  assert.ok(Math.abs(high.elevationRad - 1.43) < 1e-9);
+  assert.equal(clampOffsetElevation({ x: 0, y: 0, z: 10 }, -0.1, 1.4), null);
+});
+
+test('simplifyScreenPolyline keeps visible vertices and the tail', () => {
+  const points = [
+    { x: 0, y: 0, index: 0 },
+    { x: 0.5, y: 0, index: 1 },
+    { x: 10, y: 0, index: 2 },
+    { x: 10.4, y: 0, index: 3 },
+  ];
+  const simplified = simplifyScreenPolyline(points, 1.5);
+  assert.deepEqual(
+    simplified.map((point) => point.index),
+    [0, 2, 3],
+  );
+  assert.deepEqual(simplifyScreenPolyline([], 1.5), []);
 });
 
 test('formatFixTime renders UTC and rejects missing values', () => {

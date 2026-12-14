@@ -21,15 +21,35 @@ import {
   formatFixTime,
   interpolateOffset,
   projectToPolyline,
+  simplifyScreenPolyline,
   valueAlongPath,
 } from './trailScrubCore.js';
 
-const HIT_RADIUS_PX = 8;
+/**
+ * Hover/click band, in CSS pixels. Cesium's ScreenSpaceEventHandler reports
+ * `clientX - rect.left` and `cartesianToCanvasCoordinates` projects through
+ * `canvas.clientWidth`, so both sides are already CSS pixels — the band does
+ * not need (and must not apply) a device-pixel-ratio multiplier.
+ */
+const HIT_RADIUS_CSS_PX = 8;
 const HOVER_ENTER_MS = 500;
 const CAMERA_TRANSITION_MS = 900;
 const DRAG_CLICK_MAX_PX = 4;
-const SCREEN_CACHE_MS = 80;
-const MAX_SCREEN_SAMPLES = 1800;
+/**
+ * One frame. The old 80 ms window was also keyed only by the path tail, not by
+ * the camera, so a rotation could leave 5 frames of stale screen coordinates.
+ */
+const SCREEN_CACHE_MS = 16;
+/** Screen-space thinning tolerance for the clickable polyline. */
+const SCREEN_SIMPLIFY_PX = 1.5;
+/** Hard safety cap; screen thinning normally lands well below this. */
+const MAX_SCREEN_SAMPLES = 12000;
+const MIN_ORBIT_ELEVATION_RAD = Cesium.Math.toRadians(-6);
+const MAX_ORBIT_ELEVATION_RAD = Cesium.Math.toRadians(82);
+/** Orbit sensitivity; ~0.26°/px keeps a 350 px drag near a quarter turn. */
+const ORBIT_RAD_PER_PX = 0.0045;
+const ORBIT_MIN_RANGE_M = 8;
+const ORBIT_MAX_RANGE_M = 2_000_000;
 
 const YELLOW = Cesium.Color.fromCssColorString('#ffd45a');
 const MARKER_OUTLINE = Cesium.Color.fromCssColorString('#0b141b');
@@ -59,17 +79,18 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
       active: false,
       animating: false,
       dragging: false,
+      orbit: null,
+      orbitDragging: false,
     });
   const scratchTransform = new Cesium.Matrix4();
   const scratchInverse = new Cesium.Matrix4();
   const scratchOffset = new Cesium.Cartesian3();
   const scratchPosition = new Cesium.Cartesian3();
   const scratchWorld = new Cesium.Cartesian3();
+  const scratchScreen = new Cesium.Cartesian2();
 
   /** @type {Cesium.Entity|null} */
   let focusEntity = null;
-  /** @type {(() => void)|null} */
-  let focusFrameStop = null;
   /** @type {(() => void)|null} */
   let transitionRemove = null;
   /** @type {Cesium.ScreenSpaceEventHandler|null} */
@@ -80,14 +101,20 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
   let hoverTimer = null;
   let pendingHit = null;
   let downWasActive = false;
-  let downStartedAt = 0;
   let downMoved = false;
   let downX = 0;
   let downY = 0;
   let downPointerId = null;
   let previousEnableInputs = true;
+  let orbitDownX = 0;
+  let orbitDownY = 0;
+  /** @type {(() => void)|null} */
+  let orbitRenderRemove = null;
+  let savedCursor = null;
+  let cursorOwner = false;
+  let savedUserSelect = null;
 
-  let screenCache = { at: 0, key: '', points: [] };
+  let screenCache = { at: 0, key: '', points: [], path: null };
 
   function viewer() {
     return flightState._viewer;
@@ -115,11 +142,32 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
       scratchTransform,
     );
     const inverse = Cesium.Matrix4.inverse(transform, scratchInverse);
-    return Cesium.Matrix4.multiplyByPointAsVector(
+    // multiplyByPoint (not ...AsVector): camera.positionWC is a world POINT, so
+    // the ENU origin must be subtracted. Treating it as a direction returned a
+    // ~Earth-radius vector and flung the camera thousands of km away on entry.
+    return Cesium.Matrix4.multiplyByPoint(
       inverse,
       viewer().camera.positionWC,
       scratchOffset,
     );
+  }
+
+  /** Camera pose fingerprint; any orbit/zoom invalidates the hit polyline. */
+  function cameraKey() {
+    const camera = viewer()?.camera;
+    if (!camera) return '';
+    const round = (value) => Math.round(Number(value) * 1000) / 1000;
+    return [
+      round(camera.positionWC.x),
+      round(camera.positionWC.y),
+      round(camera.positionWC.z),
+      round(camera.directionWC.x),
+      round(camera.directionWC.y),
+      round(camera.directionWC.z),
+      round(camera.upWC.x),
+      round(camera.upWC.y),
+      round(camera.upWC.z),
+    ].join(',');
   }
 
   function screenPath() {
@@ -129,7 +177,7 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     const last = path.positions[path.positions.length - 1];
     const key = `${path.positions.length}:${Math.round(last.x)}:${Math.round(
       last.y,
-    )}:${Math.round(last.z)}`;
+    )}:${Math.round(last.z)}:${cameraKey()}`;
     const at = nowMs();
     if (
       screenCache.key === key &&
@@ -142,36 +190,107 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
       1,
       Math.ceil(path.positions.length / MAX_SCREEN_SAMPLES),
     );
-    const points = [];
+    const projected = [];
     for (let i = 0; i < path.positions.length; i += stride) {
       const screen = viewer().scene.cartesianToCanvasCoordinates(
         path.positions[i],
-        scratchWorld,
+        scratchScreen,
       );
-      if (screen) points.push({ x: screen.x, y: screen.y, index: i });
+      if (screen) projected.push({ x: screen.x, y: screen.y, index: i });
     }
     const lastIndex = path.positions.length - 1;
-    if (points.length === 0 || points[points.length - 1].index !== lastIndex) {
+    if (
+      projected.length === 0 ||
+      projected[projected.length - 1].index !== lastIndex
+    ) {
       const screen = viewer().scene.cartesianToCanvasCoordinates(
         path.positions[lastIndex],
-        scratchWorld,
+        scratchScreen,
       );
-      if (screen) points.push({ x: screen.x, y: screen.y, index: lastIndex });
+      if (screen)
+        projected.push({ x: screen.x, y: screen.y, index: lastIndex });
     }
-    screenCache = { at, key, points };
+    const points = simplifyScreenPolyline(projected, SCREEN_SIMPLIFY_PX);
+    screenCache = { at, key, points, path };
     return points;
   }
 
-  function hitTest(position, maxDistancePx = HIT_RADIUS_PX) {
+  function hitTest(position, maxDistancePx = null) {
     if (!position) return null;
+    const limit =
+      maxDistancePx == null ? HIT_RADIUS_CSS_PX : maxDistancePx;
     const hit = projectToPolyline(position, screenPath());
     if (!hit || !Number.isFinite(hit.distancePx)) return null;
-    if (hit.distancePx > maxDistancePx) return null;
+    if (hit.distancePx > limit) return null;
     return hit;
   }
 
+  /**
+   * Scrub owns the camera while active: a small spherical orbit around the grab
+   * point. Cesium's EntityView keeps its own orbit state and would fight a
+   * post-hoc pitch clamp (the camera stayed pinned at the limit until the
+   * controller unwound), so the scrub drives `lookAtTransform` itself with an
+   * explicit elevation band.
+   */
+  function syncOrbitFromCamera(target) {
+    const offset = cameraOffsetFor(target);
+    if (!offset) return null;
+    const horizontal = Math.hypot(offset.x, offset.y);
+    const rangeM = Cesium.Cartesian3.magnitude(offset);
+    if (!(rangeM > 1e-3)) return null;
+    state.orbit = {
+      azimuthRad: Math.atan2(offset.x, offset.y),
+      elevationRad: Math.atan2(offset.z, horizontal),
+      rangeM,
+    };
+    return state.orbit;
+  }
+
+  function orbitOffset(target = scratchWorld) {
+    const orbit = state.orbit;
+    if (!orbit) return null;
+    const cosElevation = Math.cos(orbit.elevationRad);
+    return Cesium.Cartesian3.fromElements(
+      orbit.rangeM * cosElevation * Math.sin(orbit.azimuthRad),
+      orbit.rangeM * cosElevation * Math.cos(orbit.azimuthRad),
+      orbit.rangeM * Math.sin(orbit.elevationRad),
+      target,
+    );
+  }
+
+  function applyOrbitOffset() {
+    if (!state.active || state.animating || state.exiting || !state.orbit)
+      return;
+    const entity = focusEntity;
+    if (!entity) return;
+    const v = viewer();
+    const target = entity.position?.getValue(
+      v.clock.currentTime,
+      scratchPosition,
+    );
+    if (!target) return;
+    const transform = Cesium.Transforms.eastNorthUpToFixedFrame(
+      target,
+      Cesium.Ellipsoid.WGS84,
+      scratchTransform,
+    );
+    v.camera.lookAtTransform(transform, orbitOffset(scratchWorld));
+  }
+
+  function clampOrbitElevation() {
+    const orbit = state.orbit;
+    if (!orbit) return;
+    orbit.elevationRad = Math.min(
+      MAX_ORBIT_ELEVATION_RAD,
+      Math.max(MIN_ORBIT_ELEVATION_RAD, orbit.elevationRad),
+    );
+  }
+
   function pathPointAt(index, t, nextIndex = null) {
-    const path = getPath();
+    // Resolve against the SAME path snapshot the hit test used. Re-reading
+    // getPath() here could shift indices when the live head grew between the
+    // two calls, which moved the grab point by a vertex.
+    const path = screenCache.path || getPath();
     if (!path || !Array.isArray(path.positions) || path.positions.length < 2)
       return null;
     const i = Math.max(
@@ -196,6 +315,48 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     const heightM = valueAlongPath(i, t, path.heights, j);
     const speedMps = valueAlongPath(i, t, path.speeds, j);
     return { world, timeSec, heightM, speedMps, index: i, t: clamp01(t) };
+  }
+
+  /**
+   * Scrub owns the canvas cursor only while it is hovered/active; the previous
+   * inline value is restored on leave so other picking states are untouched.
+   */
+  function setCursor(kind) {
+    const canvas = viewer()?.scene?.canvas;
+    if (!canvas) return;
+    if (!cursorOwner) {
+      savedCursor = canvas.style.cursor;
+      cursorOwner = true;
+    }
+    const next = kind || '';
+    if (canvas.style.cursor !== next) canvas.style.cursor = next;
+  }
+
+  function restoreCursor() {
+    if (!cursorOwner) return;
+    cursorOwner = false;
+    const canvas = viewer()?.scene?.canvas;
+    if (canvas) canvas.style.cursor = savedCursor ?? '';
+    savedCursor = null;
+  }
+
+  /**
+   * Dragging off the line orbits the camera, but the same drag also selects
+   * page text under the overlays (toolbar, detail card) because the pointer
+   * leaves the canvas. The scrub owns the gesture while active, so suppress
+   * selection for exactly that window.
+   */
+  function lockTextSelection() {
+    if (savedUserSelect !== null) return;
+    const root = document.documentElement;
+    savedUserSelect = root.style.userSelect ?? '';
+    root.style.userSelect = 'none';
+  }
+
+  function unlockTextSelection() {
+    if (savedUserSelect === null) return;
+    document.documentElement.style.userSelect = savedUserSelect;
+    savedUserSelect = null;
   }
 
   function ensureMarker() {
@@ -232,10 +393,13 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
   function labelFor(point) {
     const timeText = formatFixTime(point.timeSec);
     const altitudeText = formatAltitude(point.heightM);
-    const speedText = Number.isFinite(point.speedMps)
-      ? `${Math.round(point.speedMps * 3.6)} km/h`
-      : '--- km/h';
-    return `${timeText} · ${altitudeText} · ${speedText}`;
+    // Old fixes often have no speed sample; showing "--- km/h" there reads as a
+    // broken value. Time + altitude are the required readout, so omit speed
+    // when it is genuinely unknown.
+    if (!Number.isFinite(point.speedMps)) return `${timeText} · ${altitudeText}`;
+    return `${timeText} · ${altitudeText} · ${Math.round(
+      point.speedMps * 3.6,
+    )} km/h`;
   }
 
   function updateGrab(hit) {
@@ -251,20 +415,16 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
 
   function attachFocusFrame() {
     if (!state.active || !focusEntity) return;
-    const v = viewer();
-    const offset = state.entryOffset;
-    if (!offset) return;
-    focusEntity.viewFrom = Cesium.Cartesian3.clone(
-      offset,
-      new Cesium.Cartesian3(),
+    // The scrub now owns the camera directly (see applyOrbitOffset), so the
+    // hand-off is just seeding the spherical orbit from the pose the transition
+    // ended on. No retained EntityView state is involved.
+    syncOrbitFromCamera(
+      focusEntity.position?.getValue(
+        viewer().clock.currentTime,
+        scratchPosition,
+      ),
     );
-    v.trackedEntity = focusEntity;
-    focusFrameStop =
-      services.camera.applyTrackedCameraFrame(
-        v,
-        focusEntity,
-        focusEntity.viewFrom,
-      ) || null;
+    applyOrbitOffset();
   }
 
   function stopTransition() {
@@ -354,12 +514,26 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     state.source = source;
     state.entryIcao = flightState.tracking.icao;
     state.entryOffset = Cesium.Cartesian3.clone(offset);
+    state.entryRangeM = Cesium.Cartesian3.distance(v.camera.positionWC, target);
+    state.entryPitchDeg = Cesium.Math.toDegrees(
+      Math.atan2(
+        offset.z,
+        Math.hypot(offset.x, offset.y),
+      ),
+    );
     state.suppressClickUntil = nowMs() + 600;
     clearHover();
+    setCursor('grab');
+    lockTextSelection();
+    state.orbit = null;
+    state.orbitDragging = false;
 
     flightState.tracking.cameraFrameStop?.();
     flightState.tracking.cameraFrameStop = null;
     v.trackedEntity = undefined;
+    // Scrub owns every camera gesture while active; Cesium must not also write
+    // the camera or its orbit state diverges from the clamped spherical orbit.
+    disableCameraInputs();
 
     const focusTarget = () => {
       if (!focusEntity?.position) return null;
@@ -389,10 +563,9 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     state.suppressClickUntil = nowMs() + 700;
     clearHover();
     stopTransition();
-    focusFrameStop?.();
-    focusFrameStop = null;
     v.trackedEntity = undefined;
     if (focusEntity) focusEntity.show = false;
+    state.orbitDragging = false;
     const aircraftTarget = () => trackedPosition();
     const endOffset =
       state.entryOffset || Cesium.Cartesian3.clone(aircraft.viewFrom);
@@ -411,6 +584,7 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
         new Cesium.Cartesian3(),
       );
       v.trackedEntity = entity;
+      restoreCameraInputs();
       flightState.tracking.cameraFrameStop =
         services.camera.applyTrackedCameraFrame(v, entity, entity.viewFrom) ||
         null;
@@ -425,39 +599,81 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     state.exiting = false;
     state.animating = false;
     state.dragging = false;
+    state.orbitDragging = false;
+    state.orbit = null;
     state.grab = null;
     state.entryOffset = null;
     state.entryIcao = null;
     state.source = null;
     if (focusEntity) focusEntity.show = false;
-    screenCache = { at: 0, key: '', points: [] };
+    screenCache = { at: 0, key: '', points: [], path: null };
     downWasActive = false;
-    downStartedAt = 0;
     downMoved = false;
     downPointerId = null;
+    restoreCameraInputs();
+    unlockTextSelection();
+    restoreCursor();
+  }
+
+  function disableCameraInputs() {
+    const controller = viewer()?.scene?.screenSpaceCameraController;
+    if (!controller) return;
+    if (controller.enableInputs !== false) previousEnableInputs = true;
+    controller.enableInputs = false;
   }
 
   function restoreCameraInputs() {
-    if (downPointerId == null) return;
-    downPointerId = null;
     const controller = viewer()?.scene?.screenSpaceCameraController;
     if (controller) controller.enableInputs = previousEnableInputs;
   }
 
   function beginDrag(position) {
-    const controller = viewer()?.scene?.screenSpaceCameraController;
-    if (controller) {
-      previousEnableInputs = controller.enableInputs !== false;
-      controller.enableInputs = false;
-    }
+    disableCameraInputs();
     state.dragging = true;
     downMoved = false;
-    downStartedAt = nowMs();
+    setCursor('grabbing');
   }
 
   function endDrag() {
     state.dragging = false;
-    restoreCameraInputs();
+    if (state.active) setCursor('grab');
+    else restoreCursor();
+  }
+
+  function beginOrbit(position) {
+    state.orbitDragging = true;
+    orbitDownX = Number(position?.x) || 0;
+    orbitDownY = Number(position?.y) || 0;
+    setCursor('grabbing');
+  }
+
+  function endOrbit() {
+    state.orbitDragging = false;
+    if (state.active) setCursor('grab');
+  }
+
+  /** Pointer drag OFF the line: orbit the grab point inside the pitch band. */
+  function orbitBy(dx, dy) {
+    const orbit = state.orbit;
+    if (!orbit) return;
+    orbit.azimuthRad -= dx * ORBIT_RAD_PER_PX;
+    orbit.elevationRad -= dy * ORBIT_RAD_PER_PX;
+    clampOrbitElevation();
+    applyOrbitOffset();
+  }
+
+  /** Wheel: change range while keeping the grab point centred. */
+  function onWheel(delta) {
+    if (!state.active || state.animating || state.exiting) return;
+    const orbit = state.orbit;
+    if (!orbit) return;
+    const step = Number(delta) || 0;
+    if (!step) return;
+    orbit.rangeM = Math.min(
+      ORBIT_MAX_RANGE_M,
+      Math.max(ORBIT_MIN_RANGE_M, orbit.rangeM * Math.exp(-step * 0.0015)),
+    );
+    applyOrbitOffset();
   }
 
   /** Cesium ScreenSpaceEventHandler LEFT_DOWN. */
@@ -465,20 +681,26 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     if (!viewer() || !flightState.tracking.icao || state.exiting) return;
     const hit = hitTest(position);
     const wasActive = state.active;
-    if (!hit) return; // click off the line: normal selection/camera behavior
+    if (!hit) {
+      // Off the line while scrubbing: the gesture orbits the grab point, it
+      // never moves the grab point and never exits.
+      if (wasActive && !state.animating) beginOrbit(position);
+      return;
+    }
     downWasActive = wasActive;
     downX = Number(position?.x) || 0;
     downY = Number(position?.y) || 0;
     downMoved = false;
-    downStartedAt = nowMs();
     downPointerId = 1;
     if (!wasActive) {
       if (!enter(hit, 'click')) return;
       // The pointerdown that entered must not be read as an exit click.
       state.suppressClickUntil = nowMs() + 600;
-    } else {
-      updateGrab(hit);
     }
+    // Deliberately do NOT move the grab point here. A stationary click is the
+    // exit gesture, and moving first made the marker (and camera) jump to the
+    // click before the return animation started. The grab follows the pointer
+    // once the gesture is classified as a drag.
     beginDrag(position);
   }
 
@@ -488,22 +710,41 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
       clearHover();
       return;
     }
+    if (state.orbitDragging) {
+      if (!position) return;
+      const dx = (Number(position.x) || 0) - orbitDownX;
+      const dy = (Number(position.y) || 0) - orbitDownY;
+      orbitDownX = Number(position.x) || 0;
+      orbitDownY = Number(position.y) || 0;
+      orbitBy(dx, dy);
+      return;
+    }
     if (state.dragging) {
       if (!position) return;
       const moved =
         Math.abs((Number(position.x) || 0) - downX) +
         Math.abs((Number(position.y) || 0) - downY);
       if (moved > DRAG_CLICK_MAX_PX) downMoved = true;
-      const hit = hitTest(position, Infinity);
-      if (hit) updateGrab(hit);
+      if (downMoved) {
+        const hit = hitTest(position, Infinity);
+        if (hit) {
+          updateGrab(hit);
+          applyOrbitOffset();
+        }
+      }
       return;
     }
-    if (state.active) return;
+    if (state.active) {
+      setCursor('grab');
+      return;
+    }
     const hit = hitTest(position);
     if (!hit) {
       clearHover();
+      restoreCursor();
       return;
     }
+    setCursor('pointer');
     pendingHit = hit;
     if (hoverTimer != null) return;
     hoverTimer = setTimeout(() => {
@@ -516,12 +757,17 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
 
   /** Cesium ScreenSpaceEventHandler LEFT_UP. */
   function onLeftUp(position) {
+    if (state.orbitDragging) {
+      endOrbit();
+      return;
+    }
     if (downPointerId == null) return;
     const wasDragging = state.dragging;
-    const clicked = !downMoved && nowMs() - downStartedAt <= 500;
+    // A stationary click on the line exits, no matter how long it was held.
+    // The old extra 500 ms gate meant a slow click silently did nothing.
+    const clicked = !downMoved;
     endDrag();
     if (wasDragging && downWasActive && clicked) {
-      // A stationary click on the line exits; a drag stays in scrub mode.
       exit('line-click');
     }
   }
@@ -564,10 +810,23 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     removeWindowPointerUp = () => onLeftUp(null);
     window.addEventListener('pointerup', removeWindowPointerUp, true);
     window.addEventListener('blur', removeWindowPointerUp, true);
+    handler.setInputAction(
+      (delta) => onWheel(delta),
+      Cesium.ScreenSpaceEventType.WHEEL,
+    );
+    if (!orbitRenderRemove && v.scene?.preRender) {
+      // Sole camera writer while active; guarded internally by state flags.
+      orbitRenderRemove = v.scene.preRender.addEventListener(applyOrbitOffset);
+    }
   }
 
   function detachInput() {
     clearHover();
+    restoreCursor();
+    if (orbitRenderRemove) {
+      orbitRenderRemove();
+      orbitRenderRemove = null;
+    }
     if (handler) {
       handler.destroy();
       handler = null;
@@ -584,14 +843,10 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     stopTransition();
     clearHover();
     endDrag();
-    focusFrameStop?.();
-    focusFrameStop = null;
+    endOrbit();
     detachInput();
     if (focusEntity) {
       focusEntity.show = false;
-    }
-    if (viewer() && state.entryIcao && viewer().trackedEntity === focusEntity) {
-      viewer().trackedEntity = undefined;
     }
     reset();
   }

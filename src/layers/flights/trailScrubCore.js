@@ -182,6 +182,181 @@ export function nearestFixMetadata(positions, fixes) {
   return { times, speeds };
 }
 
+/**
+ * Interpolate per-vertex fix time/speed ALONG the path instead of snapping each
+ * vertex to its nearest fix.
+ *
+ * `nearestFixMetadata` is a step function: every densified vertex copies one
+ * fix's timestamp, so the scrub readout jumps a whole poll interval (30 s) at
+ * each boundary. The grab point moves continuously, so its clock should too.
+ * This walks each consecutive fix pair, finds the vertex each fix anchors to,
+ * and distributes the time by arc length between the two anchors.
+ *
+ * @param {Array<{x: number, y: number, z: number}>} positions
+ * @param {Array<{position: {x: number, y: number, z: number}, timeSec: number,
+ *   speedMps?: number|null}>} fixes
+ * @returns {{times: Array<number|null>, speeds: Array<number|null>}}
+ */
+export function interpolateFixMetadata(positions, fixes) {
+  const n = Array.isArray(positions) ? positions.length : 0;
+  const times = new Array(n).fill(null);
+  const speeds = new Array(n).fill(null);
+  if (n === 0 || !Array.isArray(fixes) || fixes.length === 0)
+    return { times, speeds };
+
+  const cumulative = new Array(n);
+  cumulative[0] = 0;
+  for (let i = 1; i < n; i += 1) {
+    const a = positions[i - 1];
+    const b = positions[i];
+    cumulative[i] =
+      cumulative[i - 1] +
+      (a && b ? Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) : 0);
+  }
+
+  const distanceSq = (point, target) => {
+    if (!point || !target) return Number.POSITIVE_INFINITY;
+    return (
+      (point.x - target.x) ** 2 +
+      (point.y - target.y) ** 2 +
+      (point.z - target.z) ** 2
+    );
+  };
+  const finite = (value) =>
+    typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+  // Nearest vertex for each fix, walked monotonically so long paths stay
+  // O(points + fixes). Two fixes may land on the same vertex; the segment
+  // between equal anchors is simply skipped.
+  const anchors = [];
+  let cursor = 0;
+  for (let f = 0; f < fixes.length; f += 1) {
+    const fix = fixes[f];
+    if (!fix?.position) continue;
+    while (cursor < n - 1) {
+      const current = distanceSq(positions[cursor], fix.position);
+      const next = distanceSq(positions[cursor + 1], fix.position);
+      if (!(next < current)) break;
+      cursor += 1;
+    }
+    anchors.push({
+      index: cursor,
+      timeSec: finite(fix.timeSec),
+      speedMps: finite(fix.speedMps),
+    });
+  }
+  if (anchors.length === 0) return { times, speeds };
+
+  const writeRange = (from, to, start, end) => {
+    const span = cumulative[end.index] - cumulative[start.index];
+    for (let i = from; i <= to; i += 1) {
+      const fraction =
+        span > 1e-9
+          ? (cumulative[i] - cumulative[start.index]) / span
+          : (i - start.index) / (end.index - start.index);
+      const a = start.timeSec;
+      const b = end.timeSec;
+      times[i] = a != null && b != null ? a + (b - a) * fraction : (a ?? b);
+      const sa = start.speedMps;
+      const sb = end.speedMps;
+      speeds[i] =
+        sa != null && sb != null ? sa + (sb - sa) * fraction : (sa ?? sb);
+    }
+  };
+
+  const first = anchors[0];
+  for (let i = 0; i <= first.index; i += 1) {
+    times[i] = first.timeSec;
+    speeds[i] = first.speedMps;
+  }
+  for (let a = 0; a < anchors.length - 1; a += 1) {
+    const start = anchors[a];
+    const end = anchors[a + 1];
+    if (end.index <= start.index) continue;
+    writeRange(start.index + 1, end.index, start, end);
+  }
+  const last = anchors[anchors.length - 1];
+  for (let i = last.index + 1; i < n; i += 1) {
+    times[i] = last.timeSec;
+    speeds[i] = last.speedMps;
+  }
+  return { times, speeds };
+}
+
+/**
+ * Clamp a camera offset's elevation while keeping its azimuth and range.
+ *
+ * Scrub orbit uses Cesium's EntityView, which has no project-side pitch limit:
+ * dragging can push the camera under the horizon and eventually flip over the
+ * target. This returns a corrected offset (or the original, `clamped: false`)
+ * so the caller can re-apply it through `camera.lookAtTransform`.
+ *
+ * @param {{x: number, y: number, z: number}} offset ENU offset to the camera.
+ * @param {number} minRad Lowest allowed elevation (negative = below horizon).
+ * @param {number} maxRad Highest allowed elevation.
+ * @returns {{x: number, y: number, z: number, clamped: boolean,
+ *   elevationRad: number}|null} Null when the offset is degenerate/vertical.
+ */
+export function clampOffsetElevation(offset, minRad, maxRad) {
+  const x = Number(offset?.x) || 0;
+  const y = Number(offset?.y) || 0;
+  const z = Number(offset?.z) || 0;
+  const horizontal = Math.hypot(x, y);
+  const range = Math.hypot(horizontal, z);
+  if (!(horizontal > 1e-6) || !(range > 1e-6)) return null;
+  const min = Math.min(Number(minRad), Number(maxRad));
+  const max = Math.max(Number(minRad), Number(maxRad));
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
+  const elevation = Math.atan2(z, horizontal);
+  if (elevation >= min && elevation <= max) {
+    return { x, y, z, clamped: false, elevationRad: elevation };
+  }
+  const target = Math.min(max, Math.max(min, elevation));
+  const nextHorizontal = range * Math.cos(target);
+  const scale = nextHorizontal / horizontal;
+  return {
+    x: x * scale,
+    y: y * scale,
+    z: range * Math.sin(target),
+    clamped: true,
+    elevationRad: target,
+  };
+}
+
+/**
+ * Thin a projected polyline by screen distance only.
+ *
+ * The old path test projected at a fixed stride (`ceil(n / 1800)`), which on a
+ * long flight skipped several kilometres per sample and made the clickable
+ * polyline drift away from the drawn one at turns. Screen-distance thinning
+ * keeps every vertex that moves the line by a visible amount and drops only
+ * sub-pixel duplicates, so the hit path follows the rendered path.
+ *
+ * @param {Array<{x: number, y: number, index: number}>} points
+ * @param {number} [minDistancePx=1.5]
+ * @returns {Array<{x: number, y: number, index: number}>}
+ */
+export function simplifyScreenPolyline(points, minDistancePx = 1.5) {
+  if (!Array.isArray(points) || points.length === 0) return [];
+  const min = Number.isFinite(minDistancePx) ? Math.max(0, minDistancePx) : 0;
+  const out = [];
+  for (const point of points) {
+    if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y)) continue;
+    const last = out[out.length - 1];
+    if (!last || Math.hypot(point.x - last.x, point.y - last.y) >= min)
+      out.push(point);
+  }
+  const tail = points[points.length - 1];
+  if (
+    tail &&
+    Number.isFinite(tail.x) &&
+    Number.isFinite(tail.y) &&
+    out[out.length - 1] !== tail
+  )
+    out.push(tail);
+  return out;
+}
+
 /** Cubic ease-in-out; matches the 0.6–1 s camera transition. */
 export function easeInOutCubic(t) {
   const u = Math.min(1, Math.max(0, Number(t) || 0));

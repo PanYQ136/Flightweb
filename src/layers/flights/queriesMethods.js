@@ -471,8 +471,49 @@ export function createQueryMethods({
               timeSec: scrub.grab.timeSec ?? null,
               heightM: scrub.grab.heightM ?? null,
               speedMps: scrub.grab.speedMps ?? null,
+              // Screen position of the grab marker, in the same CSS pixels the
+              // pointer events use. Verify-only readout; null when off-camera.
+              screen:
+                viewer && scrub.grab.world
+                  ? (() => {
+                      const point =
+                        viewer.scene.cartesianToCanvasCoordinates(
+                          scrub.grab.world,
+                          new Cesium.Cartesian2(),
+                        );
+                      return point ? { x: point.x, y: point.y } : null;
+                    })()
+                  : null,
+              ...(() => {
+                if (!viewer || !scrub.grab.world) return {};
+                const transform = Cesium.Transforms.eastNorthUpToFixedFrame(
+                  scrub.grab.world,
+                  Cesium.Ellipsoid.WGS84,
+                  new Cesium.Matrix4(),
+                );
+                const offset = Cesium.Matrix4.multiplyByPoint(
+                  Cesium.Matrix4.inverse(transform, new Cesium.Matrix4()),
+                  viewer.camera.positionWC,
+                  new Cesium.Cartesian3(),
+                );
+                return {
+                  cameraRangeM: Math.round(
+                    Cesium.Cartesian3.magnitude(offset) * 10,
+                  ) / 10,
+                  cameraPitchDeg:
+                    Math.round(
+                      Cesium.Math.toDegrees(
+                        Math.atan2(offset.z, Math.hypot(offset.x, offset.y)),
+                      ) * 100,
+                    ) / 100,
+                };
+              })(),
             }
           : null,
+        entryRangeM:
+          Number.isFinite(scrub?.entryRangeM) ? scrub.entryRangeM : null,
+        entryPitchDeg:
+          Number.isFinite(scrub?.entryPitchDeg) ? scrub.entryPitchDeg : null,
       };
     },
 
