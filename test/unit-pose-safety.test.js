@@ -5,6 +5,8 @@ import {
   liftNodeSafety,
   spoilerNodeSafety,
   gearNodeSafety,
+  gearAxisSafety,
+  trackRotationAxis,
   trackTranslationRangeM,
 } from '../src/layers/flights/poseSafety.js';
 
@@ -67,4 +69,52 @@ test('track translation range measures max displacement from the first key', () 
   assert.equal(trackTranslationRangeM(tracks), 0.5);
   assert.equal(trackTranslationRangeM({}), 0);
   assert.equal(trackTranslationRangeM(null), 0);
+});
+
+test('gear axis gate rejects yaw/roll swings but allows lateral retraction', () => {
+  // 90° 绕 X（横向）：真起落架收放
+  const lateral = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+  const axis = trackRotationAxis({
+    rotation: {
+      keys: [
+        [0, 0, 0, 0, 1],
+        [1, ...lateral],
+      ],
+    },
+  });
+  assert.ok(Math.abs(axis[0] - 1) < 1e-6);
+  assert.deepEqual(gearAxisSafety(axis, 90, false), {
+    safe: true,
+    reason: null,
+  });
+  // 90° 绕 Y（垂直）：腿会横扫机身
+  const yaw = trackRotationAxis({
+    rotation: {
+      keys: [
+        [0, 0, 0, 0, 1],
+        [1, 0, Math.SQRT1_2, 0, Math.SQRT1_2],
+      ],
+    },
+  });
+  assert.deepEqual(gearAxisSafety(yaw, 90, false), {
+    safe: false,
+    reason: 'axis-yaw',
+  });
+  // 90° 绕 Z（前后）：腿像螺旋桨一样滚
+  const roll = trackRotationAxis({
+    rotation: {
+      keys: [
+        [0, 0, 0, 0, 1],
+        [1, 0, 0, Math.SQRT1_2, Math.SQRT1_2],
+      ],
+    },
+  });
+  assert.deepEqual(gearAxisSafety(roll, 90, false), {
+    safe: false,
+    reason: 'axis-roll',
+  });
+  // 舱门允许任意轴；微小调整不判轴
+  assert.equal(gearAxisSafety(yaw, 90, true).safe, true);
+  assert.equal(gearAxisSafety(yaw, 10, false).safe, true);
+  assert.equal(gearAxisSafety(null, 90, false).reason, 'axis-unknown');
 });
