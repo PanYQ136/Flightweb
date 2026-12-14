@@ -34,12 +34,10 @@ import {
 } from './aircraftPoseCore.js';
 import { modelNodeName, modelNodeTransformToRoot } from './cesiumModelNodes.js';
 import {
-  gearAxisSafety,
   gearNodeSafety,
   liftKindOfChannel,
   liftNodeSafety,
   spoilerNodeSafety,
-  trackRotationAxis,
   trackStartDeltaDeg,
   trackTranslationRangeM,
 } from './poseSafety.js';
@@ -375,22 +373,6 @@ export function createPoseDriver(model, poseMap, options = {}) {
         }
       }
       if (isGearChannel(name)) {
-        const isDoor = /door/i.test(nodeName) || /door/i.test(name);
-        const axisVerdict = gearAxisSafety(
-          trackRotationAxis(nd.tracks),
-          travelDeg,
-          isDoor,
-        );
-        if (!axisVerdict.safe) {
-          poseDropped.push({
-            anim: name,
-            node: nodeName,
-            reason: 'gear-' + axisVerdict.reason,
-            deg: Number(travelDeg.toFixed(1)),
-            translateM: Number(travelM.toFixed(2)),
-          });
-          continue;
-        }
         const verdict = gearNodeSafety(travelDeg, travelM, restAngle);
         if (!verdict.safe) {
           poseDropped.push({
