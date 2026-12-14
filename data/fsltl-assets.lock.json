@@ -7,15 +7,15 @@
       "id": "public-fsltl",
       "archivePrefix": "01-运行核心/flight-web/public/models/fsltl",
       "localDir": "01-运行核心/flight-web/public/models/fsltl",
-      "fileCount": 3348,
-      "bytes": 2891463711
+      "fileCount": 3347,
+      "bytes": 3038330859
     },
     {
       "id": "fsltl-baked",
       "archivePrefix": "02-成品资产/out/fsltl-baked",
       "localDir": "02-成品资产/out/fsltl-baked",
-      "fileCount": 1002,
-      "bytes": 1457121635
+      "fileCount": 993,
+      "bytes": 1128310831
     }
   ],
   "files": [
@@ -24,12 +24,6 @@
       "path": "README.md",
       "bytes": 2868,
       "sha256": "af64d9e42fdb2232c3eb7535ed91dc6e18dc7a24d60112ed8cc0f8356dc1a4f5"
-    },
-    {
-      "root": "public-fsltl",
-      "path": "_base/a320-base.glb",
-      "bytes": 1054824,
-      "sha256": "0e3492f96c975f496f915bc187d53e58dfdfcd7c93f0873317ccbaa357b5e78b"
     },
     {
       "root": "public-fsltl",
@@ -286,8 +280,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/AAR.glb",
-      "bytes": 433812,
-      "sha256": "9b335f8d93d96f744f75328eea6b35a4bf492a661dbe03a1f26039c0d14f59e6"
+      "bytes": 430328,
+      "sha256": "ef4fcc7a745cf6955b123da75075fd872aa40b318a10b90d3cbc9db53d66bee5"
     },
     {
       "root": "public-fsltl",
@@ -298,8 +292,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/AFR.glb",
-      "bytes": 433812,
-      "sha256": "1742a65ccbfa9e0a240bde9ba9d7dd25825fa5ef668547cf15de5f2efce84f48"
+      "bytes": 430328,
+      "sha256": "5bb3ce0d0fdb20b6896440c36e574317d94ef36290d09f6276ba9c97e3a20eec"
     },
     {
       "root": "public-fsltl",
@@ -310,8 +304,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/ANA_KAI.glb",
-      "bytes": 433816,
-      "sha256": "3f52988ad3ce10062f2a71a04289712151355c5a3663823cd956f2343734c65f"
+      "bytes": 430332,
+      "sha256": "ad29ef27a756bf20228a78d87bd0bb6554db6bff079f0e99bcee3ce444b0b54d"
     },
     {
       "root": "public-fsltl",
@@ -322,8 +316,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/ANA_LANI.glb",
-      "bytes": 433820,
-      "sha256": "bac03b9430f7aab05d470dadf834dab310944ee8bdfe4f2f3ac41ccde5d59294"
+      "bytes": 430332,
+      "sha256": "7300bdfa2a033686a25be044e47da78bb31a4557d40d3b89ef4714a096cfb967"
     },
     {
       "root": "public-fsltl",
@@ -334,8 +328,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/BAW.glb",
-      "bytes": 433812,
-      "sha256": "d769bd4513d55482c77df428e6f7edc19d05c19d3250b87819fa06ba21359309"
+      "bytes": 430328,
+      "sha256": "443ebee92d2737cda2772a7001b493e18abe53973afea536c654fd97383a59c5"
     },
     {
       "root": "public-fsltl",
@@ -346,8 +340,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/BON_VA.glb",
-      "bytes": 433816,
-      "sha256": "8ebc58c60f11e99aa6a5f882d4a47ca032cf1f2db0484c91979d333103420bbb"
+      "bytes": 430332,
+      "sha256": "664d3ab0fdbfe20bc1bd0d47a604e3febcde0865112d98febe7ac8e98064a3fa"
     },
     {
       "root": "public-fsltl",
@@ -358,8 +352,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/BVX_VA.glb",
-      "bytes": 433816,
-      "sha256": "549f039dce59b084d430424170ffd6a9cff3c32e473759c80780efdcb5843498"
+      "bytes": 430332,
+      "sha256": "c71610472164a07d5902df2bdbdac8edd49a0637d74226f4f78844f1c1f476c2"
     },
     {
       "root": "public-fsltl",
@@ -370,8 +364,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/DLH_NC.glb",
-      "bytes": 433816,
-      "sha256": "ab18affa796b64ec3a4d94f09ee55fc828e6f6d8a830d82ad1a7167f59aea6ab"
+      "bytes": 430332,
+      "sha256": "4b4ea9a9f1857d0881c4209dac5113b1dc41ed103182e40d1e8192d7fbedb5d0"
     },
     {
       "root": "public-fsltl",
@@ -382,8 +376,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/DLH_OC.glb",
-      "bytes": 433816,
-      "sha256": "5af64c373535222a66ce70de0c5e09bbdcb67a3190398bb5e20a59c1351476a7"
+      "bytes": 430332,
+      "sha256": "1baa7880db85c2d5c5a619a794b1bbdeaa2e924fe7adcb48e39d82f00880453c"
     },
     {
       "root": "public-fsltl",
@@ -394,8 +388,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/EAG_VA.glb",
-      "bytes": 433816,
-      "sha256": "9b27373b84d391d4d746641b23c8cf0813a39cd1929764380aaa4154d88fd9fe"
+      "bytes": 430332,
+      "sha256": "75ed27366cee1e23a59984623d0cd63ad54ffb2875d6d335136e9cb24ee9d9d1"
     },
     {
       "root": "public-fsltl",
@@ -406,8 +400,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/ETD.glb",
-      "bytes": 433812,
-      "sha256": "c0f7d1aab1dd1976d90c88d0e547e533f6ca087ce30bef9afeb7ff7aa2858774"
+      "bytes": 430328,
+      "sha256": "c839bcb9679bab0a65b6f340506de1b44ed98e67cddf06bf29847655b28d4df2"
     },
     {
       "root": "public-fsltl",
@@ -418,8 +412,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/FWV_VA.glb",
-      "bytes": 433816,
-      "sha256": "89c3f6cee3248feb74180bd1da9808a4a97c8228c8468326b51da7c670df0cc8"
+      "bytes": 430332,
+      "sha256": "7a40123181dbb52e3953e619db52b7a437b4279e8fac0332ae6696c624bd0a04"
     },
     {
       "root": "public-fsltl",
@@ -430,8 +424,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/HFM_VTSM.glb",
-      "bytes": 433820,
-      "sha256": "ac0d67ba85c44f2b256b29b06708778291a98278b6866603496a84b208a7f3f8"
+      "bytes": 430332,
+      "sha256": "ecdca2208eca00382fa58d60388d8d242ae024f98a9c16fd40e82074fdf7726b"
     },
     {
       "root": "public-fsltl",
@@ -442,8 +436,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/HFY_VTSM.glb",
-      "bytes": 433820,
-      "sha256": "850ea12464df6f7790041f196ef167bae12bae413f714c4286602d5e31787d52"
+      "bytes": 430332,
+      "sha256": "1bd36634d7301843375dd2a98e2cf745745976b670428bd64d48801122ed6440"
     },
     {
       "root": "public-fsltl",
@@ -454,8 +448,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/KAL.glb",
-      "bytes": 433812,
-      "sha256": "696b82efc21addbf9a1be4b925c208b284ec44be2524583dd7d1973a7ee451b7"
+      "bytes": 430328,
+      "sha256": "ce68033645eb6ad0990e10ff3636a49f4e2ec7abffb21e9bf0f320fa1ee2dd42"
     },
     {
       "root": "public-fsltl",
@@ -466,8 +460,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/KAL_NC.glb",
-      "bytes": 433816,
-      "sha256": "ed02fd80a47778de9488e5d3de21edc9cbb1cb3e16c32194e8fe6e3a3da8c4c8"
+      "bytes": 430332,
+      "sha256": "7c0cd3b986f714846c720029bf08b6ce422f4b3d42fd89d294cd31fd5e245202"
     },
     {
       "root": "public-fsltl",
@@ -478,8 +472,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/MQT_VA.glb",
-      "bytes": 433816,
-      "sha256": "31bce8f8e494a6de6b6eb8370c226e59629b4e0039b516ac0be89a4faa91886b"
+      "bytes": 430332,
+      "sha256": "3933bdf1cb134ee995aab5b2fc025315f4fac81da4918b1ce9d03e5c664d61d9"
     },
     {
       "root": "public-fsltl",
@@ -490,8 +484,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/MUC_VA.glb",
-      "bytes": 433816,
-      "sha256": "24bfdb1b0eb851da70d8b866dfb9ec58e4d98f4b4b04b7b938849272491d5b95"
+      "bytes": 430332,
+      "sha256": "0588900d3fcc850c1498996c791d976e52e9488cb00362e2b42e8ae583b1d847"
     },
     {
       "root": "public-fsltl",
@@ -502,8 +496,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/MXB_VA.glb",
-      "bytes": 433816,
-      "sha256": "4bfd7a4399bcb562aa4ecbfb1eadf3ba4e3e63fefb5f5c13b077051a4e3d8106"
+      "bytes": 430332,
+      "sha256": "44c44fa6b90057f9936ed9127d544670cc3446229ceda412a6645429c7f0a8b1"
     },
     {
       "root": "public-fsltl",
@@ -514,8 +508,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/NDF_VA.glb",
-      "bytes": 433816,
-      "sha256": "ffc4c17c95102fcf39f964815a2afc1245c0e51cb6b0a8509a82e7a32211949f"
+      "bytes": 430332,
+      "sha256": "07db0725c7e5cb43eb7d7d85b31adb7f0f119c245e5843dcd573343391350c2a"
     },
     {
       "root": "public-fsltl",
@@ -526,8 +520,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/QFA.glb",
-      "bytes": 433812,
-      "sha256": "7f2379b53e5fe2c71363b62bf1450847c27e0b7507a3ec55ab855c8e0797bfbc"
+      "bytes": 430328,
+      "sha256": "42e26623188614a60dc0df638c2e31fe469cea4101965b4171f776bac8d30a5b"
     },
     {
       "root": "public-fsltl",
@@ -538,8 +532,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/QTR.glb",
-      "bytes": 433812,
-      "sha256": "b2d570bda17542c9383ecdb5aa87d306f3f5aea23660f6043e0359ec54180db3"
+      "bytes": 430328,
+      "sha256": "4b624ea72df80c9f9705038607b188e481c745d07e778f1f3a1b968fd0a26f54"
     },
     {
       "root": "public-fsltl",
@@ -550,8 +544,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/SCO_VA.glb",
-      "bytes": 433816,
-      "sha256": "c3d051cfd6498f651e5991263711a05e36c9b82bffce1fe417211c3a27f54554"
+      "bytes": 430332,
+      "sha256": "361c3b1d374043fef07bea6f7046427c1754f8bbba710d83351ca6c99a591446"
     },
     {
       "root": "public-fsltl",
@@ -562,8 +556,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/SIA.glb",
-      "bytes": 433812,
-      "sha256": "7c72b9d8cd6aed5c2df15554635ffa839944c5b4a5db0e18702638f2bdfbaafe"
+      "bytes": 430328,
+      "sha256": "1cbd480dc1452c8bc1e97a51ea773ea344a26aadebf6913e7349df3b34b1f585"
     },
     {
       "root": "public-fsltl",
@@ -574,8 +568,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/TEJ_VA.glb",
-      "bytes": 433816,
-      "sha256": "ea2f822972e76458b7ee3a81743ed4cbcb7a4c2173cae074d1956dd9dbc578fe"
+      "bytes": 430332,
+      "sha256": "a6dc54d81b98f0c4828c1d519a36fa0a3dc414d35349f8d1ba59ab9db2b0560a"
     },
     {
       "root": "public-fsltl",
@@ -586,8 +580,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/THA_VTSM.glb",
-      "bytes": 433820,
-      "sha256": "71eec81033e194fc3a36ffc6ab8883c9c20ed23b02729d193198b0527b1453a8"
+      "bytes": 430332,
+      "sha256": "aaa6a5937555402d013ec9eb3cbc269a803427866c013d0cd8221f3593402392"
     },
     {
       "root": "public-fsltl",
@@ -598,8 +592,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/UAE.glb",
-      "bytes": 433812,
-      "sha256": "1f848bc74eea8ceff36c0a6ecebfe08635ca1b5c62d042aa16a023e8c750d80a"
+      "bytes": 430328,
+      "sha256": "946d60a4ac6603d609a0c68a5dcd8844172c47a754a43c161f5e560d1b878e6c"
     },
     {
       "root": "public-fsltl",
@@ -610,8 +604,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/UAE_NC.glb",
-      "bytes": 433816,
-      "sha256": "ccad430e3b35cf6a8be95836c5970d66aaa5f015a7d9114a17f9c60fb07af7bb"
+      "bytes": 430332,
+      "sha256": "e33fc629b95b929aeae3b3898920c18e7fa69f2dcf2418cd898f4e0afc1329ba"
     },
     {
       "root": "public-fsltl",
@@ -622,8 +616,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/UKV_VA.glb",
-      "bytes": 433816,
-      "sha256": "d32fbdc04907a1a68286f467b67ae3906772509052b4b3011a294cdbed32fa58"
+      "bytes": 430332,
+      "sha256": "219557e125325b26fd10467f3bdf5ccf7ce26a51807b169b9a32fe78e2daadea"
     },
     {
       "root": "public-fsltl",
@@ -634,8 +628,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/WAT_VA.glb",
-      "bytes": 433816,
-      "sha256": "d49773cac212f773a8c3ab63dbe2d94d2ca0165b88ae8108d8deb9b73f19cbc8"
+      "bytes": 430332,
+      "sha256": "336438abed53631872da852f2c9b416dbfa365b6fc5612e9e524e961bd721b42"
     },
     {
       "root": "public-fsltl",
@@ -646,8 +640,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/WTB_VA.glb",
-      "bytes": 433816,
-      "sha256": "b2058e0ed81bcda4f5411557053d4a0d1339c8f16e90df7ee3f58b2f7a6daa1c"
+      "bytes": 430332,
+      "sha256": "00af9347094d69e55f86766afb9081b095b7f7f8c43d227b589fc707621da890"
     },
     {
       "root": "public-fsltl",
@@ -658,8 +652,8 @@
     {
       "root": "public-fsltl",
       "path": "a388/liveries/XNO_VA.glb",
-      "bytes": 433816,
-      "sha256": "8ab484a6b057a6a2ceb8ba65c776e3e5dc9f344eb4dd97148f44f56036d37ba0"
+      "bytes": 430332,
+      "sha256": "6ab54527a680921f3319ffe5318ea9d6ad1a29d4bed65aceed370ca2db189a13"
     },
     {
       "root": "public-fsltl",
@@ -1018,566 +1012,566 @@
     {
       "root": "public-fsltl",
       "path": "b789/liveries/AAL.glb",
-      "bytes": 442048,
-      "sha256": "5ae8d47e7d14c3adae13c968ef819aed645b660d365f6bf0aeff4244c257a15c"
+      "bytes": 1931300,
+      "sha256": "7775fe8f703a68d9868daf83a3ded619c6f748577308d460075daa03b2c07cd4"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/AAN_VA.glb",
-      "bytes": 442048,
-      "sha256": "252ffdd7ea41391c48088b6e2855ae2afef3a0124d98826cc267a0d83a8dd455"
+      "bytes": 1982788,
+      "sha256": "fe3ec33f426368d2aa383f9ee11fa85f21925298c8cb1558603f92eae0ff19b7"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/ACA.glb",
-      "bytes": 442048,
-      "sha256": "404023437bc81e4b571233d9e4ec759d5bf8176f575184fc1afb9d4b6b8059ed"
+      "bytes": 1892640,
+      "sha256": "ecc7f40aaa51251894c045f88a7a2c3f089d77502cee471b65dba1d48602c9b2"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/ADH_VA.glb",
-      "bytes": 442048,
-      "sha256": "727a27991bdea195d1456e74dd640438a7e5c18ed554c3145458a1909c2d51ef"
+      "bytes": 2030660,
+      "sha256": "d1b8af9b3315cf9ac14210f226da7726a3be901669dec7020c3e5033e112e98a"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/AEA.glb",
-      "bytes": 442048,
-      "sha256": "b082715014df9cdc3a1af606351b7cc4c96646ea92b89b8c27f9cddecb733da3"
+      "bytes": 2075176,
+      "sha256": "177b8713966ea3fe1855f89c3e64f6ea25edae8baabc7cde0d2879a5f558842c"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/AFL_VTSM.glb",
-      "bytes": 442048,
-      "sha256": "8263162e7c41f07c89c411114c3af56213583cd71486043d718320ff5a467a02"
+      "bytes": 2015308,
+      "sha256": "e95b2187cdb1566a28179e6054752a23d18845237301a5b1bfad50eb1c0735df"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/AFR.glb",
-      "bytes": 442048,
-      "sha256": "283d552a2883119f2fba9af3401ae5fd9df1bdc34422eaf0c81d0edbdb4ea017"
+      "bytes": 2058392,
+      "sha256": "13336646b2f2d7e63df7c2254ec328821425e6ad20cf5d389b47fda69ceee6db"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/AIC.glb",
-      "bytes": 442048,
-      "sha256": "8559e71e1742945b5eed18f22a088e93126752fe9f02e2ec4b12835f5b47a236"
+      "bytes": 1996508,
+      "sha256": "032cb5bc838d218e74fd22eb4f8c0a1616898d4f6d77e18fe24d62d87faccc76"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/AIC_VTI.glb",
-      "bytes": 442048,
-      "sha256": "1cc0d13190a7f0da30c09ffe7831af50493f9e339ed676f24920e771fac3a03b"
+      "bytes": 2021112,
+      "sha256": "29409bf1f55f23bd4bade9c857b016e85f2ce6e7115d6a9cc2930406092d9b69"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/ALA_VA.glb",
-      "bytes": 442048,
-      "sha256": "ed08cc5b39f7ac1f076ebcc9aac50e8ac0d7b7badae1e3ca3c329f816087b1ac"
+      "bytes": 2216464,
+      "sha256": "cffd2ec4c9d1b0d42a77227709a870a35677553dd44295b853316764b94dedf6"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/AMX.glb",
-      "bytes": 442048,
-      "sha256": "dc0ed8183eadf9f994baebe95af4198af224ee1a654015480b35125b06965416"
+      "bytes": 1961292,
+      "sha256": "814f22ec941376165b492229ae19994dee3d4c018879effbe3c89b9dd55d682a"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/ANA.glb",
-      "bytes": 442048,
-      "sha256": "f7e7f903a3ab9716a089a7fed70154ec62d32f17ce7860e0f7b1146b2308eca7"
+      "bytes": 1973240,
+      "sha256": "6bab376a744137374081d1e81047c604590f86615af32fe9f2af76f8e26775ce"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/ANZ.glb",
-      "bytes": 442048,
-      "sha256": "e7dd24221b5a0c05eddec6e5607972eadcfe870f967a2e7a558497a8b7c7d6c6"
+      "bytes": 2058040,
+      "sha256": "f61dda41f80e9196d26be3a1ea113147b35c44f6fe533ce442a8b072654df3eb"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/ANZ_BL.glb",
-      "bytes": 442048,
-      "sha256": "ddb4f580f800419dcbd2c04b7218e5c377bf5819328c631eaacb6820401ccdbd"
+      "bytes": 1993200,
+      "sha256": "713aeb7382bb9ac93ee820a319536c84ad2e9c209be00501bba2ab04a4df0240"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/APZ.glb",
-      "bytes": 442048,
-      "sha256": "a695258ba92fc07f6cf6149d0326d7d6e5dc77df3b8f3e58bcb4744c734e0cf4"
+      "bytes": 1937772,
+      "sha256": "55ad0604730431f0a68624946c6b1728c31e7fa6c9cc4fd04f6d3804c0bc389e"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/ASA.glb",
-      "bytes": 442048,
-      "sha256": "f6e328a00f8fc20e3b3907cffc7d2d8da0e448a198182792b915babcff783612"
+      "bytes": 2051196,
+      "sha256": "adf14f562585b9bd07e6bc0722587a3792612e3251bf041a356e15d5da470662"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/AUA.glb",
-      "bytes": 442048,
-      "sha256": "8fc6e98e4c033e16836dac8941075601bfc9fa10d44342e5fe2da3c5f5cb8c8e"
+      "bytes": 1959964,
+      "sha256": "8be7e9764fb30786b78aba2dbea838bc5847034dff6c7b7c90e0be4d14bdc498"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/AVA.glb",
-      "bytes": 442048,
-      "sha256": "97456d44927ca078a607266eea88c076fc1b5d5690d5cc22f23547785420f1b4"
+      "bytes": 1952704,
+      "sha256": "128d2c15d86a8f76564126cc72591854865754a5ecc20259259cdda919c445f0"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/BAV.glb",
-      "bytes": 442048,
-      "sha256": "b082715014df9cdc3a1af606351b7cc4c96646ea92b89b8c27f9cddecb733da3"
+      "bytes": 1932640,
+      "sha256": "4b18b33ab417461359fbc8f7ba4bce4ec8287413d6093c030321a2857b50bb35"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/BAW.glb",
-      "bytes": 442048,
-      "sha256": "1d73221feb066c24ff91eba343d35ceadd7e1d7b06ab9a15138a204e080af188"
+      "bytes": 2032564,
+      "sha256": "c8d2a0b76c0dd725c0b5bd094fd87a2d183b37d1641e6e6f3dbc0b0f57e7d16b"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/BBC.glb",
-      "bytes": 442048,
-      "sha256": "9870af9c52ed33045d42fe6403f3c4ed9f211ad5b72bd209cfec0273147ec5a7"
+      "bytes": 2004544,
+      "sha256": "49938412ed67567b5c7c1ba87e429a616427831bd2d42cca6683b73917da286d"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/BLX.glb",
-      "bytes": 442048,
-      "sha256": "12e3b43e96842e523828098d202d25e49cd1c9e10a3633e62240c0c7b4760103"
+      "bytes": 2075924,
+      "sha256": "0296b6a13bcfd94fbd0b97811b88e61745e690ce98deebb03b07d685001fe1f5"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/BVX_VA.glb",
-      "bytes": 442048,
-      "sha256": "8d3597a97286a3dc85a002401df6ec44deb8da524b08bda74039524a997f7d56"
+      "bytes": 1992464,
+      "sha256": "f113872105d784c9bb9df0a236b0915a3a29c81b13ddcff5473564ccd81a8f51"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/CAL.glb",
-      "bytes": 442048,
-      "sha256": "4b8cc319c18c3ad155f0d8a944a3ef549e32b9e258296b07555bd94fb8b1cfaa"
+      "bytes": 1992356,
+      "sha256": "5dfd991394d2d7a91b6b019e5ace44cae84afd0a8e23f6b486bcf621750e9808"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/CCA.glb",
-      "bytes": 442048,
-      "sha256": "9575427e79a6455ace95fb7634cbc08a1ec70dbf32de3020bf8958f0a12fcedc"
+      "bytes": 1910080,
+      "sha256": "6503971bb3e9c38c6d82eba18629b6c56d02662629a1f6e7bad53db749a097ba"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/CES.glb",
-      "bytes": 442048,
-      "sha256": "d3f9c676765c1f52d14459e3c0d8eb1be81c97ac897628a03f54feb9b8943398"
+      "bytes": 1902628,
+      "sha256": "d1cf9dc3161027244cff8bdcc61d0cede0bb05c4805be1f0b1e73188fe9c8417"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/CHH.glb",
-      "bytes": 442048,
-      "sha256": "1e04d8b5ef7a8e665c1dec9d0f61f1aa88bcc7d4d176c4c480d9d3f3d5baabed"
+      "bytes": 2014820,
+      "sha256": "9174bc9e6294265f2e0e410f21e68c672072263304dbc82fb7a1eda7418436df"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/CSH.glb",
-      "bytes": 442048,
-      "sha256": "8559e71e1742945b5eed18f22a088e93126752fe9f02e2ec4b12835f5b47a236"
+      "bytes": 1986660,
+      "sha256": "45c519cba0f5d9fbbccffc26f380227b1aa07282f44158d007e459567fe84bad"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/CSN.glb",
-      "bytes": 442048,
-      "sha256": "d9500bfd47c23090be7a589bd50148849ecebf4f5cfbf0bcbbb02dcef756f7a5"
+      "bytes": 1967868,
+      "sha256": "7b06b6c0cc2a78f8c28d8058be7c7badc45a30d962802b42be9ef845dc1bd97a"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/CXA.glb",
-      "bytes": 442048,
-      "sha256": "6411379f13add36cb9d822a246ae152fad7c457c3f1a34e065bde5e85fa588e0"
+      "bytes": 1972368,
+      "sha256": "fc5894db057cfe56bc6f1764fb00e949584100999689fc65a2a103a8553726d4"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/DKH.glb",
-      "bytes": 442048,
-      "sha256": "f4a5e95c1e287c83ce6f4686dbfaac717a2108f98d44c8e6c6d79d54abe69ef3"
+      "bytes": 2090116,
+      "sha256": "251ee0b72e8b02172d696d087939141821fe0bb8e0b24aaf8265f277b5b4795f"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/DLH.glb",
-      "bytes": 442048,
-      "sha256": "5baf364c89501fbcb8338ed4066cc7bc9cec9e44a2d2524d0ac99f105de3d2fb"
+      "bytes": 1959400,
+      "sha256": "1d58968376ba7d6239cf2babe5f7d946a658087ebec0d6f7252fe1f959093c52"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/EAG_VA.glb",
-      "bytes": 442048,
-      "sha256": "6023d7a9f86ff368fa264bb0f395f1a6317a5cb7bdb1adf9afe83cbc74494ac2"
+      "bytes": 2092616,
+      "sha256": "b2f30eb0c00dcab83583aff260bba5ed2caa9bbd14c925ece844433d84f6d12e"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/ELY.glb",
-      "bytes": 442048,
-      "sha256": "875e1aeaf1ddfe67fd3e77001db4132787e65452a1841752001dd20f20ac6bef"
+      "bytes": 1975520,
+      "sha256": "a7db56720bfe94c6b887088979d179e2b378b7b7a5b5b0cb689ef1f97559971a"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/ETD.glb",
-      "bytes": 442048,
-      "sha256": "34cb380a3ae21aef59c6f146dc7c3a6f83643f727849b8447335ef2fee6f10f3"
+      "bytes": 2115360,
+      "sha256": "874a4debd36407991fd65e016510ebd4fa66f73b88bc79dbf2257357bd3075fe"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/ETH.glb",
-      "bytes": 442048,
-      "sha256": "1888a510d3fa3cc0b141a2369356c5734ce308f59916323d7719e4c16737b3ca"
+      "bytes": 1982652,
+      "sha256": "36e51cd9fb584b5127c54d2488a3842d19d0fde119fdcdf3ee6a6cad881903d2"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/EVA.glb",
-      "bytes": 442048,
-      "sha256": "fcdfa5b3272f354afae3334ba5ec86aef447d4853ae7e2ec7a9da4d4402fee69"
+      "bytes": 2001568,
+      "sha256": "0bb916eb763d4ecfefe36a464dba7bebda33849ee2725c0af12d0041af4e2c79"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/FBV_VA.glb",
-      "bytes": 442048,
-      "sha256": "ad1ae6b55573405c0e83e632955aee2ef160ad6694b6341717cd22edab894ce5"
+      "bytes": 1942128,
+      "sha256": "063555a9f889c0253708a4aa919c14c6ecf79718b867e47067596549782a6634"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/GFA.glb",
-      "bytes": 442048,
-      "sha256": "5d33a4b52e521f8e212b2b9d8111eeaa60eddfa3756ba424f5a834d395d80156"
+      "bytes": 2071260,
+      "sha256": "c10af7e3cc205f1c317891d98927d3443970d77c0f5cec51d9924f18a8574873"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/HAL_VTSM.glb",
-      "bytes": 442048,
-      "sha256": "839d95a994cfd7c6b966935765237efba07b801657bba8cc7c6105f454688b1a"
+      "bytes": 2057652,
+      "sha256": "37511b0dcf224000ff82b3b351008460ebea986aff3810e0c140ab7b3ec5f5a6"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/HVN.glb",
-      "bytes": 442048,
-      "sha256": "a2dfab634b06d9e248e53467ea6aac8e1ab76dd70756e814fc2d38065a0fd937"
+      "bytes": 1949656,
+      "sha256": "8c325a7a274fe309545ec63cda168ddfa868b0c3386de7f93e67a211c1493907"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/IGO.glb",
-      "bytes": 442048,
-      "sha256": "f97329b0ccaa0a229daf3ebe89409fab3cf2c96f0ba0208ea6ac34cf5ceb95eb"
+      "bytes": 1978044,
+      "sha256": "bedffd030b6b0b1425ffabaa1b6ead9fe238069ec9dae0104d1edd4d57a63a46"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/JAL.glb",
-      "bytes": 442048,
-      "sha256": "29bad44b83d2cb2c49b55e406dba474231be4430bab24283d0544f1fea7c8712"
+      "bytes": 1945184,
+      "sha256": "1af5f14859bd956a57d497dab36d1be991341fddd98da27fbe9956652e8539bd"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/KAL.glb",
-      "bytes": 442048,
-      "sha256": "d5c664f5119166776ce55dd11942dd2832fc4966e2a5790ebd180ab777e1a903"
+      "bytes": 1974276,
+      "sha256": "b350313d76ff465797b6343c5a216cdc85f61cf0be0e1953b238e4bb1346453d"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/KLM.glb",
-      "bytes": 442048,
-      "sha256": "ae0e4824f3449b060fab69891db37f12bb29085a22131dfe01b60bf6898817ad"
+      "bytes": 2057952,
+      "sha256": "1e16036e8c6b4b10956e6995645647ab8ace79df362b9df1d39411385096b90c"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/KZR.glb",
-      "bytes": 442048,
-      "sha256": "e787361e5a4689d14c964766c291d2128217e1ba21daafa0ccedd8f1bc764a70"
+      "bytes": 1945008,
+      "sha256": "19870fa34f47582cc45b233001cd05609c5faf1611b1b08a59e0075121e5b73f"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/LAN.glb",
-      "bytes": 442048,
-      "sha256": "dc0ed8183eadf9f994baebe95af4198af224ee1a654015480b35125b06965416"
+      "bytes": 1968352,
+      "sha256": "378d928b9d76697038fe115f79c03b7d91261e6ced46164fb189315712f24100"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/LHA_VA.glb",
-      "bytes": 442048,
-      "sha256": "083b05e84417d145652f9a23e0d1266c82ef958a080807b4642166ce2bac6f3b"
+      "bytes": 2087936,
+      "sha256": "2447eb5dba17f0e420bcc3c665a41b36a22f56844ca66e3a82d7e80466eba1ae"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/LIC_VA.glb",
-      "bytes": 442048,
-      "sha256": "6c374f482daa74a347a1185587d8201353958bc7ea2ca682002e58b9e53ef047"
+      "bytes": 2059732,
+      "sha256": "3f611f83062cf1487b05ca8c02e1c70413cc690c210565ec9d1c85449e122133"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/LNR_VA.glb",
-      "bytes": 442048,
-      "sha256": "7b86f6c2a9bdca3229a8e7f0a716ed1af51ff69ba0d6dbf38d6a3d9ccbdf3179"
+      "bytes": 2025492,
+      "sha256": "0bef63c980a1087af5447f066d02a2df7689d6424a1ea5eb8d89c4dfbeb87649"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/LOT.glb",
-      "bytes": 442048,
-      "sha256": "35d3f763e27f415c9a9ba00c0598d759374c7d3066bac60059fb0e50fd543af5"
+      "bytes": 1984992,
+      "sha256": "06cf8ae5f96b9bb3d0259aebaa4e9a5f4f3621cc658bb8447ca71b62ca42ee72"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/LOT_INDEPENDENCE.glb",
-      "bytes": 442048,
-      "sha256": "16dc8a7f12989a590d12361a1fd5a22c6661fb3fce2fafd5d262a858df2c23bf"
+      "bytes": 2168308,
+      "sha256": "8e2a3901dadba8b4a9d8155e6b0c7e21277b2fbf3d4a9b9e7664b80b9b5561f5"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/MET_VA.glb",
-      "bytes": 442048,
-      "sha256": "129ffafa75fbef8447e835357a06018f256ebe6b4042c7ff0bdacd8382722d81"
+      "bytes": 1936748,
+      "sha256": "5e5fcff31ef742f4534f15c0f23238959c257db8a0dab41ac0ebffa964ac823d"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/MGL.glb",
-      "bytes": 442048,
-      "sha256": "90a5ded841f29d28b5f91c36916aa02475bdd37077109d806023285512261d46"
+      "bytes": 1974312,
+      "sha256": "ab8cfe1fdcfae269a9edf207a87d4212018ab796212e69c96e7e5ea8e71e63a9"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/MQT_VA.glb",
-      "bytes": 442048,
-      "sha256": "cd8ab7352819e1561c2efe244b287355965d07475c81ad66462d2ff89d1a12bb"
+      "bytes": 2095572,
+      "sha256": "79a3748249cf1c44e3bc9e74e45d1beda9827dc22e8ef8d91ba1aa34dcb670e5"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/MSE_VA.glb",
-      "bytes": 442048,
-      "sha256": "b55f1af0a0e344cd1bb49c3d6f82b02234f850f231c8419a486ce0d67c86f153"
+      "bytes": 2028044,
+      "sha256": "4febaaa846cdd49b30525923f858366ca22ac35850c6729d3cd9343a2175ed2e"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/MSR.glb",
-      "bytes": 442048,
-      "sha256": "35d3f763e27f415c9a9ba00c0598d759374c7d3066bac60059fb0e50fd543af5"
+      "bytes": 2050900,
+      "sha256": "125d448f5daff00860beac2c3374510b860b37fc3318de9680653772921e3f45"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/MXB_VA.glb",
-      "bytes": 442048,
-      "sha256": "48f33813b1e4bff6368e59f3f221065d082cbeb16911184cfde1db6235fe72fd"
+      "bytes": 2101252,
+      "sha256": "5271a51a8d571b980d5280a7b9c8a7c1f73eabc6849e1ee25b770c3be120bc56"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/NAX_FREDDIE_VTSM.glb",
-      "bytes": 442048,
-      "sha256": "81c644be8bd3f3069b32460c17b63abf5d819607ac959cb4960f71b845e08137"
+      "bytes": 1906820,
+      "sha256": "0be3b94a5c1bc1894e60fde512d7ab93cc4b78681c180e02bb5a2d530ec27523"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/NBT.glb",
-      "bytes": 442048,
-      "sha256": "8559e71e1742945b5eed18f22a088e93126752fe9f02e2ec4b12835f5b47a236"
+      "bytes": 1939720,
+      "sha256": "4551cf44db2a9d0eb208448ac448957f8a80c3aa30b98db99a16ad707de859be"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/NDF_VA.glb",
-      "bytes": 442048,
-      "sha256": "adecb32c77671111863c88532bf2983adf84aed9b7062641fcca8c14f6b740bf"
+      "bytes": 1890420,
+      "sha256": "5751b236a5e359c2fe8f310517a0b40fd1c3f96d246cec99197d5ebdfe6f642a"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/NLH_VTSM.glb",
-      "bytes": 442048,
-      "sha256": "81c644be8bd3f3069b32460c17b63abf5d819607ac959cb4960f71b845e08137"
+      "bytes": 1906820,
+      "sha256": "0be3b94a5c1bc1894e60fde512d7ab93cc4b78681c180e02bb5a2d530ec27523"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/NOS.glb",
-      "bytes": 442048,
-      "sha256": "115a5ddf66616a0221f299661954f6b93ddad3553fa62bbacd18b60c47035c08"
+      "bytes": 1949852,
+      "sha256": "126aad2bc5e9b445f8eda1883356173c98873c2594f4edc8ab9e66ef8e1c8393"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/NRS_VTSM.glb",
-      "bytes": 442048,
-      "sha256": "81c644be8bd3f3069b32460c17b63abf5d819607ac959cb4960f71b845e08137"
+      "bytes": 2019240,
+      "sha256": "44852ab75cd3e31ec00773e2ef4ed59dcddf6d7ba709f134850242c38a0800e5"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/NSW.glb",
-      "bytes": 442048,
-      "sha256": "81c644be8bd3f3069b32460c17b63abf5d819607ac959cb4960f71b845e08137"
+      "bytes": 1907940,
+      "sha256": "62ce096a7ddad3d98c469c26142c5aea1066e12d81a1a20d37ed147234536c1a"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/NTL_VA.glb",
-      "bytes": 442048,
-      "sha256": "a94dc53f507bdc089491911a4cbf77f7f35da244811ea17c95a3c0a1d68a4ad9"
+      "bytes": 1950160,
+      "sha256": "e90f13253b368affb117df0c258b37b45df75926892ebc0c88ebbaa68fe55cde"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/OAL_VA.glb",
-      "bytes": 442048,
-      "sha256": "20800dcd9c7f376cdfb9efe2f1228550734cf558b23e550583efc4be039a2c04"
+      "bytes": 2105308,
+      "sha256": "19a587f001a5b00b78b3c5ed584adf34b95fd3d6bcc3f85e3e6f06ce104544fb"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/OMA.glb",
-      "bytes": 442048,
-      "sha256": "14ccde06ea98d9f4aadc9d06182feeb8e09d919a8be0275ad4fdd749ee601f78"
+      "bytes": 1963460,
+      "sha256": "d483f8216478be9f754ecc59f8f9966bfe933457f151312943998008a1fdf89a"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/OVO_VA.glb",
-      "bytes": 442048,
-      "sha256": "c0a8e492013bfda04e358c8a69c7cd427ab066cbe198445a47a60d2048d1134d"
+      "bytes": 1988512,
+      "sha256": "bec51e3d780439e203b87ad1cbdf670ac179bdc2fad2a097819d4f38c46bc7a1"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/PFF_VA.glb",
-      "bytes": 442048,
-      "sha256": "ddb4f580f800419dcbd2c04b7218e5c377bf5819328c631eaacb6820401ccdbd"
+      "bytes": 2451968,
+      "sha256": "36da942842645eba61325f36d8867a3a54bac9aafc724ba9475a2af13e0d0319"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/QFA.glb",
-      "bytes": 442048,
-      "sha256": "81e6c15467316f24c3290d063dc860fb3bd8bf0f0dd3b8b6d51873fdba31d4c0"
+      "bytes": 2086844,
+      "sha256": "3b23adf110ebfe02e739d4283cce93bb2cf48db5cd7d4e9ca288498068668dea"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/QFA_100.glb",
-      "bytes": 442048,
-      "sha256": "cc0a22675dcb423d16a06fe84ffe01d197daac783d4b44190250abd14aac264c"
+      "bytes": 2116968,
+      "sha256": "2938f6df89414584c62f11c65180610a26c928de7fe413336c432125099e42d4"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/QFA_2.glb",
-      "bytes": 442048,
-      "sha256": "ba5997f73e1555280c9ee09704d9069e78ba941d67ac12f668097b470c93b1ab"
+      "bytes": 2473736,
+      "sha256": "a9310736200cdc814cb75dc302d2a8dbb56654db2b62ee88e153a2396255b1bc"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/QTR.glb",
-      "bytes": 442048,
-      "sha256": "53d45ee550480dfc78b403d0e2a6545914ef5a52051e69170dc9c571d37fc8c9"
+      "bytes": 2080544,
+      "sha256": "412213bf2f097371beacf12e72142de9e51485cfc3a2ccaf8c29bf6d3ef0738d"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/RAM.glb",
-      "bytes": 442048,
-      "sha256": "97456d44927ca078a607266eea88c076fc1b5d5690d5cc22f23547785420f1b4"
+      "bytes": 1992488,
+      "sha256": "bdc65a9a564c551a6e0413b537c93738663f9f8f70f42afdaeb9335b449fb206"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/RJA_NC.glb",
-      "bytes": 442048,
-      "sha256": "4b9151bc1c56332571b48c8e269cfe88f28bb775a87425e6d3bdfdba0089bc99"
+      "bytes": 1973624,
+      "sha256": "70c844ef1e6c1f0903428b7cd7782785f256bec052ba7c51d0b4e4d6d043672e"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/RXI.glb",
-      "bytes": 442048,
-      "sha256": "52b2d186c82da8876aa68cd7e64310b03ab499312f643009e23f4d9034032a48"
+      "bytes": 2077628,
+      "sha256": "70149451228726237f18cbfdf6a14a1188a5da34d6f7afc09c1ff3ee72c4e5e7"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/RXI_INDIGO.glb",
-      "bytes": 442048,
-      "sha256": "85a1c674e6ac15c34a06b3f5a744dc2ee3d1e371ada83cb1534c91f169a04071"
+      "bytes": 2089044,
+      "sha256": "f68dc14942d05299c85a762e0c6b4e511290b867042dde0b709f7ffb4b853459"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/SVA.glb",
-      "bytes": 442048,
-      "sha256": "97bb9e94043128f48d7119730080c340b57890bb97b64f879fc3713bc67d43cb"
+      "bytes": 1959948,
+      "sha256": "09d7dd732e7069e4ddf10ead710420a547ac57d81db4da37fdc4ac38d115b1da"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/TAM.glb",
-      "bytes": 442048,
-      "sha256": "97456d44927ca078a607266eea88c076fc1b5d5690d5cc22f23547785420f1b4"
+      "bytes": 1956208,
+      "sha256": "b243e7f028b741f6533a125200c54b294813cf1df98d56c5283ab010da2dea56"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/TGW.glb",
-      "bytes": 442048,
-      "sha256": "e4c6c52736e43973d10aa5ba4c7712856387fb4951bd301c2df84293b21dbb47"
+      "bytes": 2049396,
+      "sha256": "21ead3a741d393c825fdb0d21af6f521d4dcb0b90f2492e916d164456c6d0448"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/THA.glb",
-      "bytes": 442048,
-      "sha256": "3fb3842c3521404561fa050953d673e90e96827bda5aaca7e882e37994cdbc9f"
+      "bytes": 2017136,
+      "sha256": "8704b9f5be6576c502ab2fcb6a7ca445076b2ae7c913e745fb57ffc9b46ea7e3"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/THT.glb",
-      "bytes": 442048,
-      "sha256": "7f2e957863e9c407bc27322f2f90a2c16bd1d7887ff2d2d3f080573a65b904b6"
+      "bytes": 2029684,
+      "sha256": "f96a787112e40e22683472104eae734143ccaaf3203f70299078b7c168969d0f"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/THY.glb",
-      "bytes": 442048,
-      "sha256": "8559e71e1742945b5eed18f22a088e93126752fe9f02e2ec4b12835f5b47a236"
+      "bytes": 1918556,
+      "sha256": "20be94689e1b7c775458ff7bf119231cf57d9ac577c914c4e15bb770cad834f7"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/TKY_VA.glb",
-      "bytes": 442048,
-      "sha256": "2090efc06cc9d295a3584272bb09c78a0ac4d5df22084d163cb77f7b05a0d168"
+      "bytes": 1922236,
+      "sha256": "0caf9ef19ade30e40de067c1caa9b199957a8797585914108d719412ef24df14"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/TOM.glb",
-      "bytes": 442048,
-      "sha256": "8559e71e1742945b5eed18f22a088e93126752fe9f02e2ec4b12835f5b47a236"
+      "bytes": 2074192,
+      "sha256": "76b6523864a4a8baf4ea6e40c9c8b0940be8e2dbd4f77ffaab054cae7fd4b33f"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/UAL_NC.glb",
-      "bytes": 442048,
-      "sha256": "8322a8b056259be6b86a0be9ab1ba1ade9947431eea72e36b21da7b97c390e78"
+      "bytes": 2057720,
+      "sha256": "a01d967501e98b0b00d4b0c5b5d2039d5f166913dc2ca2287541b4809efbb942"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/UBT.glb",
-      "bytes": 442048,
-      "sha256": "4d20eaa5b1ff2c1ea9adbaa885d1b46ba609a4bd9528b0900cb8456023a9e75f"
+      "bytes": 1946248,
+      "sha256": "9257404cf9f9702adf8666478ffd91f130b5b2c8512bdc4e7a0b24a7fe03488d"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/UKV_VA.glb",
-      "bytes": 442048,
-      "sha256": "e1ba0c6ba7dbd228f70488135c71342b2d56a11ed4756bcc393bae091e642aa0"
+      "bytes": 2171876,
+      "sha256": "db32163f7815ee34999154efbfd97400ecd8666a38346b549da3f12437603141"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/VIR.glb",
-      "bytes": 442048,
-      "sha256": "8559e71e1742945b5eed18f22a088e93126752fe9f02e2ec4b12835f5b47a236"
+      "bytes": 2085680,
+      "sha256": "f89b249aa0a91ad24f4dc936de1c8fff6df2679efdad7bbfd53b593455e3a9ae"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/VSP_VA.glb",
-      "bytes": 442048,
-      "sha256": "8f842a758dd15fa5eb2cc672dcc3e4f4d6d2d646d95c0e70365f538c218807f6"
+      "bytes": 2080340,
+      "sha256": "c74ec319ebb8257cbbd8549df8e6fbaa1c1c865745dc7f4010f05e9cee2d8c90"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/WAT_VA.glb",
-      "bytes": 442048,
-      "sha256": "9327f97d36bb326f989407dcec66bf4fb9ee35b4e0a83dfb1686d0a0ebfb2354"
+      "bytes": 1915588,
+      "sha256": "981665a2089d8c9939672d530189461e5b310266f64793accc9e58ef22f44929"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/WJA.glb",
-      "bytes": 442048,
-      "sha256": "730e003c691bdcfd666274500b5b95f6a78956a9dc0c30a481fc117df2b63842"
+      "bytes": 1972028,
+      "sha256": "189dc408e48098ccb175750b50db725e9452f394399620ffdaff9d08b4cd895d"
     },
     {
       "root": "public-fsltl",
       "path": "b789/liveries/XNO_VA.glb",
-      "bytes": 442048,
-      "sha256": "5262f024a3f4869e11368b010eb880267f7f856ec9a79960a268c823ad5f386f"
+      "bytes": 2045352,
+      "sha256": "b435d66515a5df33481b286817e34ccc3bda3959652bdd60ee9bc1681377a505"
     },
     {
       "root": "public-fsltl",
@@ -25479,60 +25473,6 @@
     },
     {
       "root": "fsltl-baked",
-      "path": "su95-official/AFL_VTSM.glb",
-      "bytes": 36534540,
-      "sha256": "c92b5f6f57b9fb8e9f88b547a4d1e22d380083b8d73aa539db1e5640adc6d8af"
-    },
-    {
-      "root": "fsltl-baked",
-      "path": "su95-official/AZO.glb",
-      "bytes": 36534532,
-      "sha256": "b64e1e9440dc2a227918402d48035d8ecb33d0565cf5cf5783521f1fce87e7d0"
-    },
-    {
-      "root": "fsltl-baked",
-      "path": "su95-official/GZP.glb",
-      "bytes": 36534532,
-      "sha256": "5f440b699e14b7a688813f3786847240f458b8532aa5cac101caa4548ec5dbb5"
-    },
-    {
-      "root": "fsltl-baked",
-      "path": "su95-official/IAE.glb",
-      "bytes": 36534528,
-      "sha256": "deaa7092e08330550e0492159708ed20dd8c4021e72ed4961bec423ffe6db46a"
-    },
-    {
-      "root": "fsltl-baked",
-      "path": "su95-official/LLM.glb",
-      "bytes": 36534532,
-      "sha256": "d8bf4040b32494cc5e88649e7888cd640ae2ef4752eacd414348e6cf79720599"
-    },
-    {
-      "root": "fsltl-baked",
-      "path": "su95-official/RWZ.glb",
-      "bytes": 36534532,
-      "sha256": "d27e946a55c34d24de0c443c28083580273dd754ad4afe4fcb20e54cee095e9f"
-    },
-    {
-      "root": "fsltl-baked",
-      "path": "su95-official/SDM.glb",
-      "bytes": 36534532,
-      "sha256": "491e087e8b8356bf8833aea34f2380507fc4c2ccbee57df2e0f0f035b3a22622"
-    },
-    {
-      "root": "fsltl-baked",
-      "path": "su95-official/SYL_BLUE.glb",
-      "bytes": 36534540,
-      "sha256": "8986255b48844c2b3da44665f748fed5a3a3501e6093dedd006afd38b3363b7f"
-    },
-    {
-      "root": "fsltl-baked",
-      "path": "su95-official/WAT_VA.glb",
-      "bytes": 36534536,
-      "sha256": "e63a5f50f68535f2bb8d098d051aa6c7b2a41d1f19abbea3e5121449d42a17e4"
-    },
-    {
-      "root": "fsltl-baked",
       "path": "verify-new/a388_AAR.png",
       "bytes": 135145,
       "sha256": "d9533c19508b1e52de0a24c5e68164e4ebbf5f2fdf2c17774a3c4226ba09e849"
@@ -26120,15 +26060,5 @@
       "sha256": "8f759ee20280b93262638179ae3bee86fcb7e472ead1af9e7967a60c5bc00386"
     }
   ],
-  "packs": [
-    {
-      "id": "flightweb-fsltl-assets",
-      "file": "02-成品资产/packages/flightweb-fsltl-assets-20261211.7z",
-      "bytes": 3075667856,
-      "sha256": "7b7cd1eb5b62b2d8f61a81b5a2cc7073fbcf149bcbedcebadf79285a21ffc059",
-      "format": "7z",
-      "extractRoot": ".",
-      "createdAt": "2026-12-11T06:04:15.440Z"
-    }
-  ]
+  "packs": []
 }

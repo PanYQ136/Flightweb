@@ -56,7 +56,7 @@ const B789 = Object.freeze({
   anim: `${NEAR_ROOT}b789/b789-anim.glb`,
   /** 实测锚点（GLB bbox）：腹部离原点 4.43 m，包围球半径 47.4 m */
   anchors: Object.freeze({ bellyM: 4.43, radiusM: 47.4 }),
-  /** 涂装：源 glTF UV 已损坏不可靠，改走顶点色几何喷绘（见 涂装接入与UV问题.md），已可用 */
+  /** 涂装：每套整机 GLB 由 official/B789.glb（369 节点）+ 对应 1024 图集重烘，贴图内嵌 */
   liveryReady: true,
   /** 姿态烘焙表：nodeNN_anim_* → simvar 映射 */
   poses: `${NEAR_ROOT}b789/b789.poses.json`,

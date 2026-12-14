@@ -555,7 +555,7 @@ export function nearModelSpec(farSpec, meta) {
     };
   }
 
-  // 整机 FSLTL 涂装（A388/SU95 带原生贴图，B789 带顶点色）自成一体，
+  // 整机 FSLTL 涂装（A388/SU95/B789 均带内嵌贴图）自成一体，
   // 不受远景 CSL 涂装影响：这些包保留 300+ 个可驱动节点与襟翼/起落架
   // 姿态通道，是近景唯一能保证「模型完整 + 涂装正确」的版本。远景 CSL
   // 多为单节点静态壳（a380/ANA.glb 仅 1 mesh / 1 node），一旦被它顶掉，
@@ -587,11 +587,7 @@ export function nearModelSpec(farSpec, meta) {
   if (mode === 'shader') {
     const palette = paletteFor(airline) || DEFAULT_PALETTE;
     const officialBase = nearOfficialBaseUrl(family) || baseUrl;
-    const liveryTex = nearLiveryTexUrl(
-      family,
-      airline,
-      meta?.registration,
-    );
+    const liveryTex = nearLiveryTexUrl(family, airline, meta?.registration);
     return {
       ...common,
       url: officialBase,

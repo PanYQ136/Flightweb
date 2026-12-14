@@ -1,7 +1,8 @@
 /**
  * 近景 FSLTL B789 涂装清单（自动生成，勿手改）。
  * 生成器：tools\build-livery-set.ps1 + tools\extract-livery-palette.mjs
- * 口径：全部来自 FSLTL-Liveries 1.7.0 的同名涂装；顶点色喷绘，不跨模块借资产。
+ * 口径：全部来自 FSLTL-Liveries 1.7.0 的同名涂装；以 official/B789.glb 的
+ * 369 节点底模重烘，1024 涂装图集内嵌，不再使用顶点色喷绘。
  */
 export const B789_LIVERIES = Object.freeze({
   CSN: '/models/fsltl/b789/liveries/CSN.glb',
