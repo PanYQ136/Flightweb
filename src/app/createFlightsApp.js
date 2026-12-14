@@ -144,6 +144,10 @@ export function createFlightsApp({
     resumePumpInFlight: false,
     realtime: null,
     lastRealtimePumpMs: 0,
+    // R5：快照过期看门狗（连续 stale 计数 / 自动换源冷却）。
+    feedStaleStreak: 0,
+    lastFeedFailoverAt: 0,
+    onFeedStale: null,
   };
 
   const readout = createAppReadout({
@@ -175,6 +179,8 @@ export function createFlightsApp({
     onLayerDestroy,
     onModeChange,
   });
+  // polling 只上报判定，换源动作由 switching 持有，避免轮询模块依赖切换器。
+  ctx.onFeedStale = switching.handleStaleFeed;
   const { setReadoutError } = readout;
   const { pump, ensureTimer, startRealtime } = polling;
   const { switchMode, switchSource } = switching;

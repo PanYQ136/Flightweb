@@ -9,6 +9,8 @@
  */
 import { t } from '../../i18n/index.js';
 import { isFatalStatus } from '../failurePolicy.js';
+import { FEED_FAILOVER_COOLDOWN_MS } from '../../state/feedFreshness.js';
+import { fallbackChain } from '../../state/feedChain.js';
 
 export function createAppSwitching({
   ctx,
@@ -185,5 +187,31 @@ export function createAppSwitching({
     });
   };
 
-  return { switchMode, switchSource, toggleMode };
+  /**
+   * R5：快照过期后的自动换源。只由 polling 的连续 stale 判定调用；同一源
+   * 一次切换失败后由冷却时间兜底，避免每个 30 s 拍都重建图层。
+   */
+  const handleStaleFeed = async (freshness) => {
+    if (ctx.mode !== 'live' || ctx.switching) return false;
+    const now = Date.now();
+    if (now - (ctx.lastFeedFailoverAt || 0) < FEED_FAILOVER_COOLDOWN_MS)
+      return false;
+    const current = ctx.feed;
+    const next = fallbackChain(current)[0];
+    if (!next || next === current) return false;
+    ctx.lastFeedFailoverAt = now;
+    const minutes = Math.max(1, Math.round((freshness?.ageMs || 0) / 60_000));
+    console.warn(
+      `[Data:Flights] ${current} snapshot ${minutes} min old; failing over to ${next}`,
+    );
+    const ok = await switchSource(next);
+    if (!ok) return false;
+    statusBar.showBanner({
+      key: 'Live feed expired ({minutes} min old) · switched to {source}',
+      params: { minutes, source: next },
+    });
+    return true;
+  };
+
+  return { switchMode, switchSource, toggleMode, handleStaleFeed };
 }

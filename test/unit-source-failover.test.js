@@ -23,6 +23,12 @@ import {
   normalizeOpenSkyFlight,
   utcDayWindow,
 } from '../server/providers/aircraft/flightHistory.js';
+import {
+  assessFeedFreshness,
+  FEED_AGING_MS,
+  FEED_STALE_MS,
+  FEED_STALE_STREAK,
+} from '../src/state/feedFreshness.js';
 
 function fakeRes() {
   return {
@@ -228,4 +234,46 @@ test('OpenSky flight row: lowercases hex and trims callsign, drops malformed hex
   );
   assert.equal(normalizeOpenSkyFlight({ icao24: 'xyz' }), null);
   assert.equal(normalizeOpenSkyFlight(null), null);
+});
+
+test('feed freshness: fresh and aging never fail over', () => {
+  const now = Date.UTC(2026, 11, 14, 10, 0, 0);
+  const fresh = assessFeedFreshness(now - 10_000, now, 0);
+  assert.equal(fresh.level, 'fresh');
+  assert.equal(fresh.shouldFailover, false);
+  assert.equal(fresh.staleStreak, 0);
+  const aging = assessFeedFreshness(now - FEED_AGING_MS - 1, now, 5);
+  assert.equal(aging.level, 'aging');
+  assert.equal(aging.staleStreak, 0);
+  assert.equal(aging.shouldFailover, false);
+});
+
+test('feed freshness: requires consecutive stale polls before failover', () => {
+  const now = Date.UTC(2026, 11, 14, 10, 0, 0);
+  const old = now - FEED_STALE_MS - 60_000;
+  let streak = 0;
+  for (let i = 0; i < FEED_STALE_STREAK - 1; i += 1) {
+    const step = assessFeedFreshness(old, now, streak);
+    assert.equal(step.level, 'stale');
+    assert.equal(step.shouldFailover, false);
+    streak = step.staleStreak;
+  }
+  const final = assessFeedFreshness(old, now, streak);
+  assert.equal(final.staleStreak, FEED_STALE_STREAK);
+  assert.equal(final.shouldFailover, true);
+});
+
+test('feed freshness: unknown or absent timestamp is neutral', () => {
+  const result = assessFeedFreshness(null, Date.now(), 3);
+  assert.equal(result.level, 'unknown');
+  assert.equal(result.ageMs, null);
+  assert.equal(result.staleStreak, 0);
+  assert.equal(result.shouldFailover, false);
+});
+
+test('feed freshness: age cannot go negative when clocks disagree', () => {
+  const now = Date.UTC(2026, 11, 14, 10, 0, 0);
+  const result = assessFeedFreshness(now + 60_000, now, 0);
+  assert.equal(result.ageMs, 0);
+  assert.equal(result.level, 'fresh');
 });

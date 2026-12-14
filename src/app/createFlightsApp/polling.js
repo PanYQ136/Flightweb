@@ -4,6 +4,7 @@
  * 原闭包变量改经共享 ctx 对象读写。
  */
 import { t } from '../../i18n/index.js';
+import { assessFeedFreshness } from '../../state/feedFreshness.js';
 import { ensureTimerOnce } from '../ensureTimer.js';
 import { createRealtimeClient, shouldUseRealtime } from '../realtimeClient.js';
 
@@ -69,6 +70,18 @@ export function createAppPolling({
     renderReadout({ clearError: true });
     if (ctx.mode !== 'live') return true;
     const stats = flights.getStats?.() ?? {};
+    // R5：过期看门狗。HTTP 200 但快照时间不前进（上游缓存冻结）时，连续两拍
+    // 判定 stale 就交给宿主换源；健康时清零，避免一次抖动触发切换。
+    const freshness = assessFeedFreshness(
+      stats.lastUpdate,
+      Date.now(),
+      ctx.feedStaleStreak,
+    );
+    ctx.feedStaleStreak = freshness.staleStreak;
+    if (freshness.shouldFailover) {
+      ctx.feedStaleStreak = 0;
+      void ctx.onFeedStale?.(freshness);
+    }
     if (!stats.error) {
       ctx.failureStreak = 0;
       statusBar.hideBanner();
