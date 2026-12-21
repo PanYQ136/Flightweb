@@ -548,10 +548,7 @@ export function nearModelSpec(farSpec, meta) {
   // A359 贴图不覆盖），不能在 shader 族里一刀切。保留 baked 优先，只有
   // 自带整机涂装的 textured 族（B789/A388/SU95）改用原生 livery + 姿态表，
   // 以及注册号特殊涂装仍走 baked。
-  const specialBaked = nearSpecialBakedLiveryUrl(
-    family,
-    meta?.registration,
-  );
+  const specialBaked = nearSpecialBakedLiveryUrl(family, meta?.registration);
   const nativeLivery =
     mode !== 'shader' && nearLiveryReady(family, airline, meta?.registration)
       ? nearLiveryUrl(family, airline, meta?.registration)
@@ -607,8 +604,7 @@ export function nearModelSpec(farSpec, meta) {
   if (mode === 'shader') {
     const palette = paletteFor(airline) || DEFAULT_PALETTE;
     const officialBase = nearOfficialBaseUrl(family) || baseUrl;
-    const liveryTex =
-      nearLiveryTexUrl(family, airline, meta?.registration);
+    const liveryTex = nearLiveryTexUrl(family, airline, meta?.registration);
     return {
       ...common,
       url: officialBase,
