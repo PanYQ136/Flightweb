@@ -2,12 +2,12 @@
 
 基于 CesiumJS 的实时航班可视化网页：三维地球、飞机模型与涂装、实时航迹、跟随/座舱视角、历史回放、机场大屏、航班详情与气象信息。前后端同源，开发、预览和生产共用一套 API 代理与 4325 端口。
 
-> **使用边界**：本项目是钰强本机自用工程，不用于商业用途。工程内含 Bluebell 受限涂装贴图，**禁止再分发，禁止 push 到任何远端仓库**；`.git/hooks/pre-push` 会拒绝一切 push，不得删除或绕过。详见[资产与授权](#资产与授权)。
+> **使用边界**：本项目是钰强本机自用工程，不用于商业用途。工程内的 Bluebell 受限涂装贴图只保留在本机，**不入库、不推送**（由 `.gitignore` 排除）；GitHub 仓库只包含源码与普通素材，源码改动正常推送。详见[资产与授权](#资产与授权)。
 
 ## 功能
 
 - **实时航班**：OpenSky 快照为主源，adsb.fi 区域回退；状态栏显示实际来源与快照新鲜度。
-- **三维呈现**：CesiumJS 地球、14 个基础机型 + 61 个 CSL 类型模型、航司涂装、尾迹、标签分级与远近缩放。
+- **三维呈现**：CesiumJS 地球、94 个机型家族远景模型（`data/model-assets.json`）+ 63 个 FSLTL 官方近景底模与 192 个 baked 整机涂装、航司涂装、尾迹、标签分级与远近缩放。
 - **跟随与近景**：点击选中、相机跟随、座舱视角、TR-3B 入口；近景按真实机体比例显示，不按像素缩模型。
 - **历史与回放**：本地 SQLite 航迹、OpenSky 轨迹回填、24 小时回放与时间轴。
 - **信息面板**：航班详情卡、机场进离港大屏、飞常准执飞链/客舱（可选）、METAR/TAF/实时天气。
@@ -186,7 +186,7 @@ data/model-assets.json      机型家族注册表（唯一源，生成 modelAsse
 ## 质量门禁
 
 ```powershell
-npm run test:unit        # node:test；当前 411 项
+npm run test:unit        # node:test；当前 537 项（纯源码检出时 3 项资产依赖测试自动 skip）
 npm run verify:static    # ESLint strict + tsc + i18n keys
 npm run build            # Vite 生产构建
 npm run format:check     # Prettier
@@ -194,13 +194,13 @@ npm run verify:demo      # ego 浏览器：断网/黄条/切 demo
 npm run verify:ego       # 全量 ego 验收（较重，按需）
 ```
 
-本次（2026-12-12）已通过：`test:unit` 411/411、`verify:static`、`build`；网页抽检 342 个演示实体、默认 Esri、天地图模式瓦片请求 200。
+本次（2026-12-21）纯源码检出门禁：`verify:static`、`format:check`、`test:unit`（534 通过 / 3 项受限资产测试自动 skip）、`test:unit:perf`、`build:api`、`build` 全部通过；`check:model-assets:files` 在无 `public/models` 时明确跳过（资产机正常执行）；航迹回看浏览器验收 `verify:trail-scrub` 32/32 通过。
 
 ## 资产与授权
 
 - 基础机型与 CSL 模型见 `public/models/README.md`，逐个标注来源与许可；CSL 几何为 Bluebell CC0。
 - 当前清单为 94 个机型家族、4,711 套涂装（`src/domain/liveryManifest.js`，由 `public/models/liveries/` 生成）；**涂装贴图**来自 Bluebell，授权不允许再分发。
-- 按 2026-11-19 用户裁决：本工程为**本机自用副本**，涂装随工程保留，**禁止再分发、禁止 push 到任何远端仓库（含 GitHub）**。`.git/hooks/pre-push` 是硬门禁，Agent 不得删除或绕过。
+- 按用户裁决：Bluebell **受限涂装贴图一律不入库、不推送**（`public/models/liveries/`、`public/models/fsltl/tex/`、`public/models/fsltl/official/` 已写入 `.gitignore`，推送源码快照时显式剔除）；**源码与普通素材正常推送 GitHub**。
 - 航司 logo 仅用于本地识别展示，商标权利归各航空公司所有。
 - 上游数据与模型仍受各自服务条款约束；本项目不提供商业授权。
 
@@ -223,7 +223,7 @@ npm run verify:ego       # 全量 ego 验收（较重，按需）
 | `src/`                   | 前端源码，按 app / layers / domain / geo / render / view / state / maps / sources / ui 分层 |
 | `server/` + `server.mjs` | 同源 API 代理与生产静态服务                                                                 |
 | `public/models/`         | 基础机型、CSL 类型、涂装与 FSLTL 近景包                                                     |
-| `data/`                  | SQLite 航迹库与机型注册表                                                                   |
+| `data/`                  | 只读 SQLite 航迹历史库（`tracks.db`，随仓库分发，31,140 行）与机型注册表                    |
 | `test/`                  | `node:test` 单测与 fixture                                                                  |
 | `scripts/`               | 构建、验收、ego harness、诊断脚本                                                           |
 | `tools/`                 | 资产构建、涂装/模型管线、FSLTL 工具                                                         |
