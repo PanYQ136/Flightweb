@@ -1,3 +1,4 @@
+// @ts-check
 import { createTerrainHeights } from '../services/terrainHeights.js';
 import { applicationServices } from '../services/application.js';
 const terrainHeights = createTerrainHeights({

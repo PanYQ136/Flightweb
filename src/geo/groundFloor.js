@@ -1,3 +1,4 @@
+// @ts-check
 import { createGroundFloor } from '../services/groundFloor.js';
 import * as terrain from '../state/terrainHeights.js';
 const groundFloor = createGroundFloor({ terrain });

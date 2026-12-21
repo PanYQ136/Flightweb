@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * R1：数据源选择与降级链的单一事实来源（客户端与服务端共用）。
  * 手动可选四源：opensky / adsblol / adsbfi / demo。

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Shared axis-aligned rectangle intersection test with an EXPLICIT padding.
  *

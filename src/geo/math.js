@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Shared scalar math helpers for the view/render/geo trees.
  *

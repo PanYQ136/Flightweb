@@ -1,3 +1,4 @@
+// @ts-check
 import { createMeshFloorSampler } from '../services/meshFloorSampler.js';
 import * as groundFloor from './groundFloor.js';
 const meshFloorSampler = createMeshFloorSampler({

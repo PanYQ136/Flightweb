@@ -1,3 +1,4 @@
+// @ts-check
 // src/domain/aircraftMeta.js
 /**
  * Sticky per-aircraft metadata merge: once a field has resolved for an

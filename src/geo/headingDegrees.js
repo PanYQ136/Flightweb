@@ -1,3 +1,4 @@
+// @ts-check
 /** Normalize a heading into the [0, 360) range; 0 when it is not finite. */
 export function normalizeHeading(value) {
   if (!Number.isFinite(value)) return 0;

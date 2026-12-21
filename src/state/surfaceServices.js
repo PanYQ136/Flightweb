@@ -1,3 +1,4 @@
+// @ts-check
 import * as terrain from './terrainHeights.js';
 import * as groundFloor from '../geo/groundFloor.js';
 import * as meshFloor from '../geo/meshFloorSampler.js';
