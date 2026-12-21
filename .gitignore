@@ -14,7 +14,8 @@ _logs/
 temp/
 data/open/
 
-# SQLite 运行时文件（tracks.db 的 WAL / 共享内存，随进程产生）
+# SQLite 旁路文件：data/tracks.db 是随仓库分发的只读 30 天历史库（31,140 行），
+# 代码只读不写；若本机其它 SQLite 工具打开时产生 WAL / 共享内存，不入库。
 data/*.db-wal
 data/*.db-shm
 

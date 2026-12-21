@@ -2,9 +2,13 @@ name: flightweb-ci
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: flightweb-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   quality:
@@ -25,7 +29,9 @@ jobs:
         run: npm run format:check
       - name: Unit tests
         run: npm run test:unit
-      - name: Model registry (94 GLB headers)
+      - name: View performance tests
+        run: npm run test:unit:perf
+      - name: Model registry (94 GLB headers; self-skips without public/models)
         run: npm run check:model-assets:files
       - name: API build
         run: npm run build:api
