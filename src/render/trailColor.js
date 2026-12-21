@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * @module trailColor
  * @description Altitude-based trail colour ramp (2026-12-13).

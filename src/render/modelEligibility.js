@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Shared 3D-model eligibility for the aircraft layers.
  *

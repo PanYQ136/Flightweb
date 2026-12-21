@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Lazily create the shared white contact pip used by aircraft layers while the
  * first-person cockpit is active. Cesium multiplies this white texture by the

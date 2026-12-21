@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Who owns the pointer over the globe.
  *

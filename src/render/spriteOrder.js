@@ -1,3 +1,4 @@
+// @ts-check
 /** Bottom-to-top order for near-plane-clamped contact sprite collections. */
 const SPRITE_LAYER_ORDER = Object.freeze([
   'cctv',
@@ -39,7 +40,7 @@ export function unregisterSpriteCollection(layerId, collection) {
  * Reassert deterministic sprite stacking after any layer enable/init.
  * Cesium's stable translucent sort otherwise preserves first-enable primitive
  * order. Raising bottom-to-top makes flights the final/top collection.
- * @param {Cesium.Viewer|Object} viewer - Active viewer.
+ * @param {import('cesium').Viewer|Object} viewer - Active viewer.
  * @returns {void}
  */
 export function restoreSpriteOrder(viewer) {
@@ -62,7 +63,7 @@ export function restoreSpriteOrder(viewer) {
  * restorer by default; tests inject a spy to pin each enable path without
  * constructing a WebGL viewer.
  * @param {string} layerId - Sprite layer whose enable path is restoring order.
- * @param {Cesium.Viewer|Object} viewer - Active viewer.
+ * @param {import('cesium').Viewer|Object} viewer - Active viewer.
  * @param {(viewer: Object) => void} [restore=restoreSpriteOrder] - Test seam.
  * @returns {void}
  */

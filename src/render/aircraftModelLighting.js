@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Lighting options shared by every aircraft 3D model (Flights, Local ADS-B).
  *

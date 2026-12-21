@@ -1,3 +1,4 @@
+// @ts-check
 const MAX_SWITCHES_LENGTH = 256;
 const ENTRY = /^([a-z][a-z0-9-]*)-([01])$/;
 
