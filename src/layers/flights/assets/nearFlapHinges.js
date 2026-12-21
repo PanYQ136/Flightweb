@@ -29,6 +29,9 @@ export const HINGE_FLAP_FAMILIES = new Set([
   // 2026-12-15 已给 B744 官方底模叠加 4 块独立后缘襟翼 pivot
   // （FLAP_PIVOT_B744_R_IN/R_OUT/L_IN/L_OUT），由 flap-hinges.json 驱动。
   'b744',
+  // 2026-12-21 B744F 官方底模 + B744F_CAL/CPA 两套 baked 同步叠加
+  // B744 同款 4 块 pivot 襟翼（node4 翼面与 B744 node18 几何一致）。
+  'b744f',
   'b748',
   'b763',
   'b772',
@@ -37,7 +40,7 @@ export const HINGE_FLAP_FAMILIES = new Set([
   'dh8c',
 ]);
 
-const HINGE_REVISION = '20261215-flap2';
+const HINGE_REVISION = '20261221-b744f';
 
 /** 加载 23 族铰链面板表（public/models/fsltl/flap-hinges.json）。 */
 export function loadNearFlapHinges() {

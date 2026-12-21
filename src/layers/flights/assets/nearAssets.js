@@ -202,6 +202,15 @@ const ALIAS_POSES = Object.freeze({
  * 只需把语义接回 flaps/slats，不能再用 onGround 整组驱动。
  */
 export const LIFT_POSE_GROUPS = Object.freeze({
+  // 2026-12-21 A20N：不在 HINGE_FLAP_FAMILIES（铰链表只覆盖 3 块面板，45%
+  // 时露锯齿黑缝），此前两个升力通道都没映射 → 襟翼永远收上。a20n.poses.json
+  // 里 ON_GROUND_05 是 10 节点 38°/0.41m 的 Fowler 襟翼（与 A21N 同源），
+  // 映射为 flaps 走姿态驱动（liftNodeSafety 逐节点门禁仍生效）；缝翼通道
+  // ON_GROUND_06 拆成主组 4 节点 + 6 条单节点变体，暂不映射，避免误驱动。
+  a20n: {
+    flaps: ['custom_anim_SIM_ON_GROUND_05'],
+    slats: [],
+  },
   a321f: {
     flaps: ['custom_anim_SIM_ON_GROUND_05'],
     slats: ['custom_anim_SIM_ON_GROUND_09'],
@@ -408,7 +417,7 @@ export function nearLiveryTexUrl(family, airline, registration) {
  * 铰链族里宽体成品件蒙皮/UV 破损、但官方底模几何完整的机型。
  * 这些机型宁可失去 B2 铰链驱动，也不能把破面渲染给用户。
  */
-const OFFICIAL_GEOMETRY_OVERRIDES = new Set(['b744', 'a320']);
+const OFFICIAL_GEOMETRY_OVERRIDES = new Set(['b744', 'b744f', 'a320']);
 
 /**
  * 官方底模缓存版本：文件同 URL 时浏览器会按 max-age 缓存一小时，重烘后
