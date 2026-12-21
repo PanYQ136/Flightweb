@@ -425,6 +425,8 @@ const OFFICIAL_GEOMETRY_OVERRIDES = new Set(['b744', 'b744f', 'a320']);
  */
 const OFFICIAL_BASE_REVISION = Object.freeze({
   B744: '20261215-flap2',
+  // 2026-12-21 AT76 官方底模补 4 块 pivot 襟翼（FLAP_PIVOT_AT76_*）
+  AT76: '20261221-flap',
 });
 
 /**

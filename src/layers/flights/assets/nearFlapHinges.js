@@ -18,6 +18,9 @@ export const HINGE_FLAP_FAMILIES = new Set([
   'a333',
   'a343',
   'a346',
+  // 2026-12-21 AT76：4 块后缘襟翼原在 custom_anim_SIM_ON_GROUND_08（node22/23/36/37_anim），
+  // 原父节点原点不在铰链上；底模 + AT76_MDA baked + official 已重挂到 FLAP_PIVOT_AT76_*。
+  'at76',
   'b733',
   'b734',
   'b737',
@@ -40,7 +43,7 @@ export const HINGE_FLAP_FAMILIES = new Set([
   'dh8c',
 ]);
 
-const HINGE_REVISION = '20261221-b744f';
+const HINGE_REVISION = '20261221-pivot5';
 
 /** 加载 23 族铰链面板表（public/models/fsltl/flap-hinges.json）。 */
 export function loadNearFlapHinges() {
