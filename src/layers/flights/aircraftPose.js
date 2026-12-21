@@ -1115,12 +1115,20 @@ export function createBuiltinAnimDriver(model, options = {}) {
     get flapChannels() {
       return this.liftChannels
         .filter((c) => isFlapChannel(c.name))
-        .map((c) => ({ name: c.name, nodes: nodesOf(c.name), target: c.target }));
+        .map((c) => ({
+          name: c.name,
+          nodes: nodesOf(c.name),
+          target: c.target,
+        }));
     },
     get slatChannels() {
       return this.liftChannels
         .filter((c) => isSlatChannel(c.name))
-        .map((c) => ({ name: c.name, nodes: nodesOf(c.name), target: c.target }));
+        .map((c) => ({
+          name: c.name,
+          nodes: nodesOf(c.name),
+          target: c.target,
+        }));
     },
     get flapBound() {
       return this.flapChannels.length;
