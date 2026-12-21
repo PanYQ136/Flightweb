@@ -565,7 +565,9 @@ export function createTrackingTrail({ flightState, parts, services }) {
       parts.motion._trackedTrailCached?.() ||
       parts.motion._trackedDisplayPosition?.(tracking.icao);
     const endFix = tracking.trailBodyEndFix;
-    const velocity = flightState.store.records.data.get(tracking.icao)?.velocity;
+    const velocity = flightState.store.records.data.get(
+      tracking.icao,
+    )?.velocity;
     if (head && endFix) {
       // Appending the head as ONE straight chord (the old behaviour) meant the
       // clickable line left the drawn curve exactly where users aim most: the
@@ -631,8 +633,7 @@ export function createTrackingTrail({ flightState, parts, services }) {
     cumulative[0] = 0;
     for (let i = 1; i < curve.length; i += 1) {
       cumulative[i] =
-        cumulative[i - 1] +
-        Cesium.Cartesian3.distance(curve[i - 1], curve[i]);
+        cumulative[i - 1] + Cesium.Cartesian3.distance(curve[i - 1], curve[i]);
     }
     const total = cumulative[curve.length - 1];
     const startTimeSec = Number.isFinite(endFix?.timeSec)
@@ -644,7 +645,8 @@ export function createTrackingTrail({ flightState, parts, services }) {
       : null;
     const endSpeedMps = Number.isFinite(velocity) ? velocity : null;
     for (let i = firstIndex; i < curve.length; i += 1) {
-      const fraction = total > 1e-6 ? cumulative[i] / total : i / (curve.length - 1);
+      const fraction =
+        total > 1e-6 ? cumulative[i] / total : i / (curve.length - 1);
       positions.push(Cesium.Cartesian3.clone(curve[i]));
       heights.push(trailHeight(curve[i]));
       times.push(
