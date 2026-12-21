@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Airport ground-prop layout for the scene layer.
  *
@@ -68,10 +69,10 @@ function degreesOffset(eastM, latDeg) {
 /**
  * Build the renderer-independent airport prop plan.
  *
- * @param {{code?:string, lat:number, lon:number, elevFt?:number, type?:string}} airport
+ * @param {{code?:string, icao?:string, lat?:number, lon?:number, elevFt?:number, type?:string}} [airport]
  * @returns {Array<{key:string, code:string, url:string, lat:number, lon:number,
  *   elevM:number, liftM:number, headingDeg:number, eastM:number, northM:number,
- *   dimsM:number[], label:string, author:string, license:string, source:string}>}
+ *   dimsM:readonly number[], label:string, author:string, license:string, source:string}>}
  */
 export function buildAirportScenePlan(airport = {}) {
   const lat = Number(airport.lat);

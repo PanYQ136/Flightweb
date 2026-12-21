@@ -1,8 +1,9 @@
+// @ts-check
 // src/domain/routePlausible.js
 /**
  * Is an adsbdb scheduled route consistent with where the plane actually is and
  * what it is doing? adsbdb returns the scheduled route for a callsign, which
- * is sometimes the wrong leg — reject a route rather than display a wrong one.
+ * is sometimes the wrong leg: reject a route rather than display a wrong one.
  * Adapted from skylight (MIT) web/src/display/renderer.ts routePlausible(),
  * with the vertical-trend check made observer-free (skylight anchors it to a
  * fixed ground station; GEV has no observer, so the check is anchored to the
@@ -53,9 +54,10 @@ const LOCAL_AIRPORT_KM = 150;
 
 /**
  * @param {object} p
- * @param {number} p.latDeg / p.lonDeg — plane's current position
+ * @param {number} p.latDeg: plane's current latitude
+ * @param {number} p.lonDeg: plane's current longitude
  * @param {number|null} [p.altitudeM]
- * @param {number|null} [p.verticalRateMps] — positive = climbing
+ * @param {number|null} [p.verticalRateMps]: positive = climbing
  * @param {{lat:number|null, lon:number|null}|null} [p.origin]
  * @param {{lat:number|null, lon:number|null}|null} [p.destination]
  * @returns {boolean} false ONLY when the route is confidently wrong.
