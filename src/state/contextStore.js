@@ -1,3 +1,4 @@
+// @ts-check
 const STORE_KEY = '__gevContextStore';
 
 function createStore() {
@@ -170,6 +171,8 @@ export function clearSelectedEntityContextForLayer(
 /**
  * Remove obsolete context records when a viewport-scoped layer refreshes.
  * Optional retainIds keeps surviving records and their current selection intact.
+ * @param {string} layerId
+ * @param {{retainIds?: Set<string>}} [options]
  */
 export function removeEntityContextsForLayer(layerId, { retainIds } = {}) {
   const store = getContextStore();

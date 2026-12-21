@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Feed freshness watchdog (R5).
  *
@@ -134,13 +135,13 @@ export function isNearCameraHeight(height) {
  * 结果写回 ctx 和触发一次换源。
  *
  * @param {object} input
- * @param {number|null} input.lastUpdate
- * @param {number|null} input.count
- * @param {number} input.nowMs
- * @param {string|null} input.error 非空表示本拍是失败响应，不看时间/数量
- * @param {number} input.staleStreak
- * @param {number} input.emptyStreak
- * @param {number|null} input.baseline
+ * @param {number|null} [input.lastUpdate]
+ * @param {number|null} [input.count]
+ * @param {number} [input.nowMs]
+ * @param {string|null} [input.error] 非空表示本拍是失败响应，不看时间/数量
+ * @param {number} [input.staleStreak]
+ * @param {number} [input.emptyStreak]
+ * @param {number|null} [input.baseline]
  * @returns {{skip:boolean, reason:null|'stale'|'empty',
  *   freshness:object|null, volume:object|null, shouldFailover:boolean,
  *   staleStreak:number, emptyStreak:number, baseline:number|null}}

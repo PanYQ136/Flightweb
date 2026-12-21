@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Shared icon-orientation + horizon helpers. Orientation and culling serve the
  * moving-entity layers (commercial flights, AIS vessels).
@@ -118,7 +119,10 @@ export function stabilizeScreenRotation(
   return Math.abs(delta) < Math.max(0, deadbandRad) ? previous : next;
 }
 
-const _occluder = new Cesium.EllipsoidalOccluder(
+// Cesium 运行时导出 EllipsoidalOccluder，但官方 TS 声明未列出该成员；
+// 这里用局部 any 别名保留运行行为，同时让本文件能通过 // @ts-check。
+const EllipsoidalOccluder = /** @type {any} */ (Cesium).EllipsoidalOccluder;
+const _occluder = new EllipsoidalOccluder(
   Cesium.Ellipsoid.WGS84,
   new Cesium.Cartesian3(),
 );
@@ -130,7 +134,7 @@ const _occluder = new Cesium.EllipsoidalOccluder(
  * Call once per tick, then test points with occluder.isPointVisible(pos).
  *
  * @param {Cesium.Camera} camera - The scene camera.
- * @returns {Cesium.EllipsoidalOccluder}
+ * @returns {any}
  */
 export function horizonOccluder(camera) {
   _occluder.cameraPosition = camera.positionWC;

@@ -1,3 +1,4 @@
+// @ts-check
 // src/geo/geoid.js — bundled EGM96 geoid-undulation lookup.
 //
 // h = H + N: the globe (Cesium ellipsoid) needs ELLIPSOIDAL height (h);
@@ -46,7 +47,8 @@ const IDLE_TIMEOUT_MS = 2000;
 function whenStartupRevealed() {
   if (typeof window === 'undefined' || typeof document === 'undefined')
     return Promise.resolve();
-  if (window.__gevStartupRevealed === true) return Promise.resolve();
+  if (/** @type {any} */ (window).__gevStartupRevealed === true)
+    return Promise.resolve();
   const cover = document.getElementById?.('loading-screen');
   // No cover, or it is already on its way out: nothing to yield to.
   if (!cover || cover.classList?.contains('hidden')) return Promise.resolve();
