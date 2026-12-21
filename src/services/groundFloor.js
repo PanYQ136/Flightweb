@@ -1,4 +1,7 @@
 /** Construct an instance-owned groundFloor service with explicit dependencies. */
+/**
+ * @param {{terrain: any, signal?: AbortSignal}} deps
+ */
 export function createGroundFloor({ terrain, signal }) {
   const { cachedRealEllipsoidalGround, resolveEllipsoidalGround } = terrain;
   signal?.throwIfAborted();
