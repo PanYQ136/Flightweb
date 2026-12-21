@@ -139,6 +139,20 @@ function inspect(url, model) {
   };
 }
 
+if (!fs.existsSync(path.join(PUBLIC, 'models'))) {
+  if (process.env.FLIGHTWEB_REQUIRE_MODEL_ASSETS === '1') {
+    console.error(
+      '❌ public/models 缺失：FLIGHTWEB_REQUIRE_MODEL_ASSETS=1 要求本机具备受限模型资产',
+    );
+    process.exit(1);
+  }
+  console.log(
+    '模型资产：public/models 不在源码仓库（受限模型不入库），跳过 GLB 头校验；' +
+      '在本地资产机（D:\\FlightWeb）或资产包恢复后正常执行。',
+  );
+  process.exit(0);
+}
+
 const doc = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
 const rows = Object.entries(doc.models).map(([key, model]) => {
   const result = inspect(model.url, model);

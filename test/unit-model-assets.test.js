@@ -42,25 +42,45 @@ test('model registry JSON and generated table stay identical', () => {
   assert.ok(Object.isFrozen(MODEL_ASSETS.a320));
 });
 
-test('every registry model resolves to a real GLB with a valid header', () => {
-  const doc = JSON.parse(readFileSync(REGISTRY, 'utf8'));
-  for (const [key, model] of Object.entries(doc.models)) {
-    const file = path.join(ROOT, 'public', model.url.replace(/^\//, ''));
-    assert.ok(existsSync(file), `${key} missing ${model.url}`);
-    const size = statSync(file).size;
-    assert.ok(size > 1024, `${key} file too small (${size}B)`);
-    const fd = openSync(file, 'r');
-    try {
-      const head = Buffer.alloc(12);
-      readSync(fd, head, 0, 12, 0);
-      assert.equal(head.toString('ascii', 0, 4), 'glTF', `${key} bad magic`);
-      assert.equal(head.readUInt32LE(4), 2, `${key} bad glTF version`);
-      assert.equal(head.readUInt32LE(8), size, `${key} header length mismatch`);
-    } finally {
-      closeSync(fd);
+const HAS_MODEL_ASSETS = existsSync(path.join(ROOT, 'public', 'models'));
+const REG_INDEX_FILE = path.join(
+  ROOT,
+  'public',
+  'models',
+  'fsltl',
+  'reg-index.json',
+);
+const HAS_REG_INDEX = existsSync(REG_INDEX_FILE);
+const ABSENT_ASSET_SKIP =
+  'public/models 不在源码仓库（受限模型/贴图；本地 D:\\FlightWeb 或资产包恢复后生效）';
+
+test(
+  'every registry model resolves to a real GLB with a valid header',
+  { skip: HAS_MODEL_ASSETS ? false : ABSENT_ASSET_SKIP },
+  () => {
+    const doc = JSON.parse(readFileSync(REGISTRY, 'utf8'));
+    for (const [key, model] of Object.entries(doc.models)) {
+      const file = path.join(ROOT, 'public', model.url.replace(/^\//, ''));
+      assert.ok(existsSync(file), `${key} missing ${model.url}`);
+      const size = statSync(file).size;
+      assert.ok(size > 1024, `${key} file too small (${size}B)`);
+      const fd = openSync(file, 'r');
+      try {
+        const head = Buffer.alloc(12);
+        readSync(fd, head, 0, 12, 0);
+        assert.equal(head.toString('ascii', 0, 4), 'glTF', `${key} bad magic`);
+        assert.equal(head.readUInt32LE(4), 2, `${key} bad glTF version`);
+        assert.equal(
+          head.readUInt32LE(8),
+          size,
+          `${key} header length mismatch`,
+        );
+      } finally {
+        closeSync(fd);
+      }
     }
-  }
-});
+  },
+);
 
 test('exact type flags never point at an inherited family base', () => {
   const types = Object.entries(AIRCRAFT_TYPES);
@@ -239,7 +259,10 @@ test('near spec never keeps a foreign single-node far livery shell', () => {
   );
   assert.equal(b744.nearFamily, 'b744');
   // B744 底模带 revision 查询参数，用于穿透近景模型缓存；路径必须仍是官方底模。
-  assert.match(b744.url, /^\/models\/fsltl\/official\/B744\.glb(?:\?v=[\w.-]+)?$/);
+  assert.match(
+    b744.url,
+    /^\/models\/fsltl\/official\/B744\.glb(?:\?v=[\w.-]+)?$/,
+  );
   assert.equal(b744.liveryTex, '/models/fsltl/tex/b744_DLH.png');
 
   // A320 wide 的机翼 UV/蒙皮在 Cesium 下会出现红色三角破面，
@@ -253,78 +276,82 @@ test('near spec never keeps a foreign single-node far livery shell', () => {
   assert.equal(a320.liveryTex, '/models/fsltl/tex/a320_AAL.png');
 });
 
-test('registration participates in livery selection before airline fallback', () => {
-  const index = JSON.parse(
-    readFileSync(
-      path.join(ROOT, 'public', 'models', 'fsltl', 'reg-index.json'),
-      'utf8',
-    ),
-  );
-  setRegistrationIndex(index);
-  assert.equal(Object.keys(index.regs).length, 40832);
-  assert.equal(index.special['B-306N'], 'A359:CSC_PANDA');
-  assert.equal(index.special['B-5159'], 'B738F:CXA');
-  const a359 = nearModelSpec(
-    { geometryKey: 'a359', modelKey: 'a359' },
-    { registration: 'B-306N', typeCode: '', callsign: '' },
-  );
-  assert.equal(a359.nearFamily, 'a359');
-  assert.equal(a359.url, '/models/fsltl/baked/A359_CSC_PANDA.glb');
-  assert.equal(a359.livery, true);
-  // 即使 meta 里已有呼号推导的航司码，注册号仍要能命中特殊涂装。
-  const a359Explicit = nearModelSpec(
-    { geometryKey: 'a359', modelKey: 'a359' },
-    {
-      registration: 'B-306N',
-      typeCode: 'A359',
-      airlineIcao: 'CCA',
-      callsign: 'CCA123',
-    },
-  );
-  assert.equal(a359Explicit.url, '/models/fsltl/baked/A359_CSC_PANDA.glb');
-  const b738f = nearModelSpec(
-    { geometryKey: 'b738f', modelKey: 'b738f' },
-    { registration: 'B-5159', typeCode: '', callsign: '' },
-  );
-  assert.equal(b738f.nearFamily, 'b738f');
-  assert.equal(b738f.url, '/models/fsltl/baked/B738F_CXA.glb');
-  // 显式 meta.typeCode 与 UI 标签同源：注册号索引冲突时必须优先 meta，
-  // 否则会出现“标签 B77W、机体 B789”的错配。用注入索引构造真实冲突。
-  const fullIndex = JSON.parse(
-    readFileSync(
-      path.join(ROOT, 'public', 'models', 'fsltl', 'reg-index.json'),
-      'utf8',
-    ),
-  );
-  setRegistrationIndex({ regs: { 'B-TEST': ['CCA', 'B789'] }, special: {} });
-  const explicitTypeWins = nearModelSpec(
-    { geometryKey: 'b77w', modelKey: 'b77w' },
-    {
-      registration: 'B-TEST',
-      typeCode: 'B77W',
-      callsign: 'CCA123',
-      airlineIcao: 'CCA',
-    },
-  );
-  assert.equal(explicitTypeWins.nearFamily, 'b77w');
-  // 有同源贴图时优先官方底模 + PNG；没有贴图才回 baked。两种都必须仍是 B77W。
-  assert.match(
-    explicitTypeWins.url,
-    /^\/models\/fsltl\/(?:official\/B77W|baked\/B77W_CCA)\.glb(?:\?v=[\w.-]+)?$/,
-  );
-  assert.equal(explicitTypeWins.livery, true);
-  setRegistrationIndex(fullIndex);
-  // 注册号反查只在 meta 没有可用机型时兜底，仍能把 737F 认出来。
-  const typeFromReg = nearModelSpec(
-    { geometryKey: 'a320', modelKey: 'a320' },
-    { registration: 'B-5159', typeCode: '', callsign: 'CCA123' },
-  );
-  assert.equal(typeFromReg.nearFamily, 'b738f');
-  // 索引未命中的注册号仍走航司级回退，不误伤旧路径。
-  const fallback = nearModelSpec(
-    { geometryKey: 'a320', modelKey: 'a320' },
-    { registration: 'B-0000', typeCode: 'A320', callsign: 'CCA123' },
-  );
-  assert.equal(fallback.nearFamily, 'a320');
-  assert.ok(fallback.liveryMode);
-});
+test(
+  'registration participates in livery selection before airline fallback',
+  { skip: HAS_REG_INDEX ? false : ABSENT_ASSET_SKIP },
+  () => {
+    const index = JSON.parse(
+      readFileSync(
+        path.join(ROOT, 'public', 'models', 'fsltl', 'reg-index.json'),
+        'utf8',
+      ),
+    );
+    setRegistrationIndex(index);
+    assert.equal(Object.keys(index.regs).length, 40832);
+    assert.equal(index.special['B-306N'], 'A359:CSC_PANDA');
+    assert.equal(index.special['B-5159'], 'B738F:CXA');
+    const a359 = nearModelSpec(
+      { geometryKey: 'a359', modelKey: 'a359' },
+      { registration: 'B-306N', typeCode: '', callsign: '' },
+    );
+    assert.equal(a359.nearFamily, 'a359');
+    assert.equal(a359.url, '/models/fsltl/baked/A359_CSC_PANDA.glb');
+    assert.equal(a359.livery, true);
+    // 即使 meta 里已有呼号推导的航司码，注册号仍要能命中特殊涂装。
+    const a359Explicit = nearModelSpec(
+      { geometryKey: 'a359', modelKey: 'a359' },
+      {
+        registration: 'B-306N',
+        typeCode: 'A359',
+        airlineIcao: 'CCA',
+        callsign: 'CCA123',
+      },
+    );
+    assert.equal(a359Explicit.url, '/models/fsltl/baked/A359_CSC_PANDA.glb');
+    const b738f = nearModelSpec(
+      { geometryKey: 'b738f', modelKey: 'b738f' },
+      { registration: 'B-5159', typeCode: '', callsign: '' },
+    );
+    assert.equal(b738f.nearFamily, 'b738f');
+    assert.equal(b738f.url, '/models/fsltl/baked/B738F_CXA.glb');
+    // 显式 meta.typeCode 与 UI 标签同源：注册号索引冲突时必须优先 meta，
+    // 否则会出现“标签 B77W、机体 B789”的错配。用注入索引构造真实冲突。
+    const fullIndex = JSON.parse(
+      readFileSync(
+        path.join(ROOT, 'public', 'models', 'fsltl', 'reg-index.json'),
+        'utf8',
+      ),
+    );
+    setRegistrationIndex({ regs: { 'B-TEST': ['CCA', 'B789'] }, special: {} });
+    const explicitTypeWins = nearModelSpec(
+      { geometryKey: 'b77w', modelKey: 'b77w' },
+      {
+        registration: 'B-TEST',
+        typeCode: 'B77W',
+        callsign: 'CCA123',
+        airlineIcao: 'CCA',
+      },
+    );
+    assert.equal(explicitTypeWins.nearFamily, 'b77w');
+    // 有同源贴图时优先官方底模 + PNG；没有贴图才回 baked。两种都必须仍是 B77W。
+    assert.match(
+      explicitTypeWins.url,
+      /^\/models\/fsltl\/(?:official\/B77W|baked\/B77W_CCA)\.glb(?:\?v=[\w.-]+)?$/,
+    );
+    assert.equal(explicitTypeWins.livery, true);
+    setRegistrationIndex(fullIndex);
+    // 注册号反查只在 meta 没有可用机型时兜底，仍能把 737F 认出来。
+    const typeFromReg = nearModelSpec(
+      { geometryKey: 'a320', modelKey: 'a320' },
+      { registration: 'B-5159', typeCode: '', callsign: 'CCA123' },
+    );
+    assert.equal(typeFromReg.nearFamily, 'b738f');
+    // 索引未命中的注册号仍走航司级回退，不误伤旧路径。
+    const fallback = nearModelSpec(
+      { geometryKey: 'a320', modelKey: 'a320' },
+      { registration: 'B-0000', typeCode: 'A320', callsign: 'CCA123' },
+    );
+    assert.equal(fallback.nearFamily, 'a320');
+    assert.ok(fallback.liveryMode);
+  },
+);
