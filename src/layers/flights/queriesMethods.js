@@ -431,6 +431,10 @@ export function createQueryMethods({
         ? t.trailPathPositions
         : [];
       const scrub = t.scrub || null;
+      // R26：控制器把运行态放在 `scrub.state` 里，api 上只有 active 是 getter。
+      // 早期这里直接读 `scrub.grab / animating / dragging / entryRangeM`，全部
+      // 是 undefined，导致运行态验收看到的 grab 恒为 null；现统一从 state 读。
+      const state = scrub?.state || null;
       const viewer = flightState._viewer;
       const screenSamples =
         viewer && points.length > 1
@@ -464,31 +468,34 @@ export function createQueryMethods({
             ? Math.round(fixes[fixes.length - 1].timeSec - fixes[0].timeSec)
             : 0,
         active: scrub?.active === true,
-        animating: scrub?.animating === true,
-        dragging: scrub?.dragging === true,
+        animating: state?.animating === true,
+        dragging: state?.dragging === true,
+        exiting: state?.exiting === true,
+        source: state?.source ?? null,
         screenSamples,
-        grab: scrub?.grab
+        grab: state?.grab
           ? {
-              timeSec: scrub.grab.timeSec ?? null,
-              heightM: scrub.grab.heightM ?? null,
-              speedMps: scrub.grab.speedMps ?? null,
+              timeSec: state.grab.timeSec ?? null,
+              heightM: state.grab.heightM ?? null,
+              speedMps: state.grab.speedMps ?? null,
+              pathIndex: state.grab.index ?? null,
+              pathT: state.grab.t ?? null,
               // Screen position of the grab marker, in the same CSS pixels the
               // pointer events use. Verify-only readout; null when off-camera.
               screen:
-                viewer && scrub.grab.world
+                viewer && state.grab.world
                   ? (() => {
-                      const point =
-                        viewer.scene.cartesianToCanvasCoordinates(
-                          scrub.grab.world,
-                          new Cesium.Cartesian2(),
-                        );
+                      const point = viewer.scene.cartesianToCanvasCoordinates(
+                        state.grab.world,
+                        new Cesium.Cartesian2(),
+                      );
                       return point ? { x: point.x, y: point.y } : null;
                     })()
                   : null,
               ...(() => {
-                if (!viewer || !scrub.grab.world) return {};
+                if (!viewer || !state.grab.world) return {};
                 const transform = Cesium.Transforms.eastNorthUpToFixedFrame(
-                  scrub.grab.world,
+                  state.grab.world,
                   Cesium.Ellipsoid.WGS84,
                   new Cesium.Matrix4(),
                 );
@@ -498,9 +505,8 @@ export function createQueryMethods({
                   new Cesium.Cartesian3(),
                 );
                 return {
-                  cameraRangeM: Math.round(
-                    Cesium.Cartesian3.magnitude(offset) * 10,
-                  ) / 10,
+                  cameraRangeM:
+                    Math.round(Cesium.Cartesian3.magnitude(offset) * 10) / 10,
                   cameraPitchDeg:
                     Math.round(
                       Cesium.Math.toDegrees(
@@ -511,10 +517,25 @@ export function createQueryMethods({
               })(),
             }
           : null,
-        entryRangeM:
-          Number.isFinite(scrub?.entryRangeM) ? scrub.entryRangeM : null,
-        entryPitchDeg:
-          Number.isFinite(scrub?.entryPitchDeg) ? scrub.entryPitchDeg : null,
+        entryRangeM: Number.isFinite(state?.entryRangeM)
+          ? state.entryRangeM
+          : null,
+        entryPitchDeg: Number.isFinite(state?.entryPitchDeg)
+          ? state.entryPitchDeg
+          : null,
+        orbit: state?.orbit
+          ? {
+              azimuthDeg:
+                Math.round(
+                  Cesium.Math.toDegrees(state.orbit.azimuthRad) * 100,
+                ) / 100,
+              elevationDeg:
+                Math.round(
+                  Cesium.Math.toDegrees(state.orbit.elevationRad) * 100,
+                ) / 100,
+              rangeM: Math.round(state.orbit.rangeM * 10) / 10,
+            }
+          : null,
       };
     },
 
@@ -794,7 +815,6 @@ export function createQueryMethods({
       return flightState.tracking.poseDriver?.gearNodePositions?.() || [];
     },
 
-    
     /** 验收用：当前铰链面板的节点矩阵快照。 */
     trackedHingeSnapshot() {
       return (
@@ -968,7 +988,7 @@ export function createQueryMethods({
       for (const [icao24, bb] of flightState.fleetView.billboards) {
         if (bb.show === false) continue;
         const pos =
-          typeof bb.position?.getValue === "function"
+          typeof bb.position?.getValue === 'function'
             ? bb.position.getValue(now)
             : bb.position;
         if (!pos) continue;
@@ -1163,6 +1183,3 @@ export function createQueryMethods({
 
   return methods;
 }
-
-
-
