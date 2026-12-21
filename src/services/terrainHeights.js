@@ -8,6 +8,7 @@ export const DEFAULT_MAX_CACHE_ENTRIES = 20_000;
  * `maxCacheEntries` overrides the cache bound; it exists so the bound is
  * testable without minting twenty thousand coordinates, mirroring the injectable
  * `maxBytes` on the GBFS reader.
+ * @param {{source: any, signal?: AbortSignal, maxCacheEntries?: number}} deps
  */
 export function createTerrainHeights({
   source,

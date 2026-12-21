@@ -2,6 +2,9 @@ import * as Cesium from 'cesium';
 import { approxDistanceKm } from '../geo/approxDistance.js';
 
 /** Construct an instance-owned meshFloorSampler service with explicit dependencies. */
+/**
+ * @param {{groundFloor: any, signal?: AbortSignal, eventTarget?: EventTarget|null}} deps
+ */
 export function createMeshFloorSampler({
   groundFloor,
   signal,
