@@ -32,7 +32,12 @@ function readInitialMode() {
   const params = new URLSearchParams(globalThis.location?.search || '');
   const raw = params.get('demo');
   if (raw == null || raw === '0' || raw === 'false') {
-    return { mode: 'live', count: null, showcase: false, showcaseLivery: false };
+    return {
+      mode: 'live',
+      count: null,
+      showcase: false,
+      showcaseLivery: false,
+    };
   }
   const count = Number.parseInt(raw, 10);
   return {

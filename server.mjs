@@ -39,6 +39,7 @@ import { isPathInside, resolveFsltlBakedRoot } from './server/fsltl-baked.mjs';
 import { attachRealtime, internalFlightFetcher } from './server/realtime.js';
 import { admitSameSiteKeyless } from './server/providers/common/same-site.js';
 import { cacheControlFor } from './server/cache-policy.mjs';
+import { applySecurityHeaders } from './server/security-headers.mjs';
 import {
   clientNetworkKey,
   makeRateLimiter,
@@ -461,6 +462,8 @@ function appendBoundedLine(file, line) {
 }
 
 function handleRequest(req, res, url) {
+  // R26：所有响应（静态页 / API / 照片 / 错误 / gpu-tier）先统一挂基础安全头。
+  applySecurityHeaders(res);
   if (applyCors(req, res)) return;
   // 增强 D：客户端 GPU 自动降档取证（有界写入 _logs/gpu-tier.json）。
   if (url.split('?')[0] === '/api/gpu-tier' && req.method === 'POST') {
