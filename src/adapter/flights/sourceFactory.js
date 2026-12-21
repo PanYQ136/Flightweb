@@ -27,7 +27,9 @@ const SHOWCASE_LIVERY_OVERRIDES = Object.freeze({
 function showcaseAirlines(params = null) {
   const out = {};
   const forcedType = String(params?.get?.('liveryType') || '').toUpperCase();
-  const forcedAirline = String(params?.get?.('liveryAirline') || '').toUpperCase();
+  const forcedAirline = String(
+    params?.get?.('liveryAirline') || '',
+  ).toUpperCase();
   if (forcedType && forcedAirline) out[forcedType] = forcedAirline;
   for (const [key, type] of Object.entries(NEAR_MODULE.types)) {
     const typeCode = String(type.family || key).toUpperCase();
@@ -46,7 +48,10 @@ function showcaseAirlines(params = null) {
       const code = name.slice(prefix.length, -4);
       // 呼号解析只认 3 个字母开头的航司码；9AFLY 这类数字开头会解析
       // 失败，验收机就会退回白模。
-      return /^[A-Z]{3}/.test(code) && (!code.includes('_') || /_(NC|VA)$/.test(code));
+      return (
+        /^[A-Z]{3}/.test(code) &&
+        (!code.includes('_') || /_(NC|VA)$/.test(code))
+      );
     });
     if (hit) {
       const code = hit.slice(prefix.length, -4);
@@ -72,14 +77,23 @@ function showcaseAirlines(params = null) {
  */
 export function createSourceFor(
   mode,
-  { count = null, feed = 'opensky', showcase = false, showcaseLivery = false } = {},
+  {
+    count = null,
+    feed = 'opensky',
+    showcase = false,
+    showcaseLivery = false,
+  } = {},
 ) {
   if (mode === 'demo') {
     return createDemoFlightSource({
       ...(Number.isFinite(count) && count > 1 ? { count } : {}),
       ...(showcase ? { showcaseTypes: showcaseTypeCodes() } : {}),
       ...(showcase && showcaseLivery
-        ? { showcaseAirlines: showcaseAirlines(new URLSearchParams(globalThis.location?.search || '')) }
+        ? {
+            showcaseAirlines: showcaseAirlines(
+              new URLSearchParams(globalThis.location?.search || ''),
+            ),
+          }
         : {}),
     });
   }

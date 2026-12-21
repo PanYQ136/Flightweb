@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Transponder emergency status for one aircraft, from the Mode A squawk and
  * the ADS-B emergency/priority field.

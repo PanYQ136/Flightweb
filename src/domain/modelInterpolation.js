@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pure per-frame interpolation helpers for 3D fleet aircraft models.
  *

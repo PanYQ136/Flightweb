@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Single source for geographic point-to-point distance.
  *

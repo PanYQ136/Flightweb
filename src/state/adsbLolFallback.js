@@ -1,3 +1,4 @@
+// @ts-check
 import { readAdsbVerticalRateFpm } from '../sources/adsbFields.js';
 
 const KNOT_TO_MPS = 0.514444;

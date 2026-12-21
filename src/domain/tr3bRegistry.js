@@ -1,3 +1,4 @@
+// @ts-check
 // src/domain/tr3bRegistry.js
 /**
  * @module tr3bRegistry

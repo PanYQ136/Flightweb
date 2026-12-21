@@ -1,3 +1,4 @@
+// @ts-check
 // src/geo/renderAltitude.js — pure priority-chain helper for aircraft render
 // altitude (docs/plans/2026-07-05-entity-height-datum-fix.md Task 6).
 //

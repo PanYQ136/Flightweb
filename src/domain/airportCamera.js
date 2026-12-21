@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pure airport framing math for the Cesium camera.
  *
