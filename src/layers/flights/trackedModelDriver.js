@@ -42,7 +42,10 @@ import {
 import { trackedModelDisplayScale } from '../../view/trackedCamera.js';
 
 // 已完成 B2 铰链改造并通过网页验收的家族：翼面绕真实铰链转，可解除冻结。
-// a388/su95 的 baked 涂装是独立 GLB（节点集与底模不同），未重烘前继续冻结；
+// 2026-12-21 R25：a388 加入。A388 涂装走 createBuiltinAnimDriver（glTF 内置
+// 动画 libxplanemp/controls/flap_ratio / slat_ratio），此前不在集合里导致
+// skipLiftDevices=true 襟翼通道被整组跳过；加入后由内置动画通道驱动升力面。
+// su95 的 baked 涂装是独立 GLB（节点集与底模不同），未重烘前继续冻结；
 // a20n 的铰链表只覆盖 3 个面板组，45% 襟翼会露出后缘黑缝，暂时冻结。
 const LIFT_HINGE_READY = new Set([
   'a306',
@@ -63,6 +66,7 @@ const LIFT_HINGE_READY = new Set([
   'b748',
   'b763',
   'b772',
+  'a388',
   'bcs1',
   'bcs3',
   'dh8c',
@@ -101,8 +105,8 @@ const LIFT_HINGE_READY = new Set([
 const BUILTIN_ANIM_READY = new Set([]);
 
 // 内置动画通道必须保留、但升力面百分比钉在 0 的家族。
-// 当前无家族需要冻结：A388 使用修正后的 rest-rig 资产，静止姿态即完整
-// 机翼；襟翼/缝翼通道已从 GLB 移除，襟翼组不再参与内置动画。
+// 当前无家族需要冻结：A388 自 R25 起在 LIFT_HINGE_READY 内，内置动画的
+// flap_ratio / slat_ratio 通道参与驱动（已在网页运行态验收）。
 const BUILTIN_FREEZE_LIFT = new Set();
 
 export function createTrackedModelDriver({
@@ -306,13 +310,15 @@ export function createTrackedModelDriver({
           // 建驱动器后按航班状态写节点矩阵。不播 glTF 内置动画（转换时已剥离）。
           // 无 poses 表 = 该机型静置，不影响渲染，不熔断。
           if (trackedSpec.tier === 'near' && trackedSpec.nearFamily) {
-            // A388 baked 涂装的节点命名与底模不同，优先用涂装自己的姿态表；
-            // 其余机型仍用族级 poses。
-            const poseUrl =
-              trackedSpec.nearFamily === 'a388'
-                ? liveryPosesUrl(trackedSpec.url) ||
-                  nearPosesUrl(trackedSpec.nearFamily)
-                : nearPosesUrl(trackedSpec.nearFamily);
+            // 涂装 GLB（/liveries/ 下的 baked 涂装）节点命名与底模不同，用涂装
+            // 自己的同名姿态表（GLB→.poses.json）；底模（*-wide.glb 等）必须回落
+            // 族级 poses 表（R25 修复：此前对 A388 底模也拼 a388-wide.poses.json，
+            // 404 导致底模 poseNodes=0、起落架/襟翼全静止）。
+            const isLiveryGlb = /\/liveries\//i.test(trackedSpec.url || '');
+            const poseUrl = isLiveryGlb
+              ? liveryPosesUrl(trackedSpec.url) ||
+                nearPosesUrl(trackedSpec.nearFamily)
+              : nearPosesUrl(trackedSpec.nearFamily);
             m._gevPoseUrl = poseUrl || null;
             const initPose = (driver) => {
               flightState.tracking.poseLastMs = 0;

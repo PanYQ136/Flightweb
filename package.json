@@ -28,6 +28,7 @@
     "check:livery-manifest": "node tools/build-livery-manifest.mjs --check",
     "verify:assets": "node tools/validate-asset-modules.mjs",
     "verify:a388": "node tools/audit-a388-retuck.mjs",
+    "verify:pose-safety": "node tools/audit-pose-safety.mjs",
     "preview": "vite preview",
     "bench": "node tools/serve-bench.mjs",
     "start": "node scripts/start.mjs",

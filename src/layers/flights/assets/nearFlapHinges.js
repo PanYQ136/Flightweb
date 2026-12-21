@@ -7,10 +7,18 @@ let pending = null;
  * R21 验收把 a20n 暂时移出：现有 flap-hinges 只覆盖 3 个面板组，
  * 45% 襟翼时副翼/襟翼整流罩之间会露出锯齿状黑缝，冻结在收上位更稳。
  * 等铰链表补齐 A20N 全部后缘面板后再放回，不在本轮硬猜枢轴。
+ *
+ * 2026-12-21 R25：移出 a306 / a30b / b734 / bcs1 / bcs3。
+ * 这 5 族的 flap-hinges.json 旧条目来自 hinge-map.v2.json（maxDeg 超 60° /
+ * maxTranslate 超 0.8 m，运行时门禁整族冻结），而它们的 FSLTL 原始姿态表
+ * （poses.json）里 FLAPS 通道本身就是带原厂铰链枢轴的旋转/平移轨道，
+ * 且节点名与 official 底模逐位一致（liftHit 100%）。解冻后改回姿态驱动：
+ * shader 路线改走 official/<TYPE>.glb（UV 与姿态表同源），由 poseDriver
+ * 按 flapDriver 之外的 FLAPS 通道驱动；原冻结条目已从 flap-hinges.json 删除。
+ * a388 的旧条目同样已删：它在 2026-12-15 就改用 poses/内置动画驱动，
+ * 不在本集合内，残留条目只是死数据。
  */
 export const HINGE_FLAP_FAMILIES = new Set([
-  'a306',
-  'a30b',
   'a319',
   'a320',
   'a321',
@@ -22,7 +30,6 @@ export const HINGE_FLAP_FAMILIES = new Set([
   // 原父节点原点不在铰链上；底模 + AT76_MDA baked + official 已重挂到 FLAP_PIVOT_AT76_*。
   'at76',
   'b733',
-  'b734',
   'b737',
   'b738',
   'b739',
@@ -38,14 +45,12 @@ export const HINGE_FLAP_FAMILIES = new Set([
   'b748',
   'b763',
   'b772',
-  'bcs1',
-  'bcs3',
   'dh8c',
 ]);
 
-const HINGE_REVISION = '20261221-pivot5';
+const HINGE_REVISION = '20261221-pivot6';
 
-/** 加载 23 族铰链面板表（public/models/fsltl/flap-hinges.json）。 */
+/** 加载 18 族铰链面板表（public/models/fsltl/flap-hinges.json）。 */
 export function loadNearFlapHinges() {
   if (cache) return Promise.resolve(cache);
   if (pending) return pending;
