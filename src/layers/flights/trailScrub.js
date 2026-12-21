@@ -216,8 +216,7 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
 
   function hitTest(position, maxDistancePx = null) {
     if (!position) return null;
-    const limit =
-      maxDistancePx == null ? HIT_RADIUS_CSS_PX : maxDistancePx;
+    const limit = maxDistancePx == null ? HIT_RADIUS_CSS_PX : maxDistancePx;
     const hit = projectToPolyline(position, screenPath());
     if (!hit || !Number.isFinite(hit.distancePx)) return null;
     if (hit.distancePx > limit) return null;
@@ -395,7 +394,8 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     // Old fixes often have no speed sample; showing "--- km/h" there reads as a
     // broken value. Time + altitude are the required readout, so omit speed
     // when it is genuinely unknown.
-    if (!Number.isFinite(point.speedMps)) return `${timeText} · ${altitudeText}`;
+    if (!Number.isFinite(point.speedMps))
+      return `${timeText} · ${altitudeText}`;
     return `${timeText} · ${altitudeText} · ${Math.round(
       point.speedMps * 3.6,
     )} km/h`;
@@ -515,10 +515,7 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     state.entryOffset = Cesium.Cartesian3.clone(offset);
     state.entryRangeM = Cesium.Cartesian3.distance(v.camera.positionWC, target);
     state.entryPitchDeg = Cesium.Math.toDegrees(
-      Math.atan2(
-        offset.z,
-        Math.hypot(offset.x, offset.y),
-      ),
+      Math.atan2(offset.z, Math.hypot(offset.x, offset.y)),
     );
     state.suppressClickUntil = nowMs() + 600;
     clearHover();
