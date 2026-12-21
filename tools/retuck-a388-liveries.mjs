@@ -13,8 +13,12 @@
  * edge stays glued to the wing and only the trailing edge tucks under it.
  *
  * Flap animation channels are removed so the corrected rest pose is what the
- * loader sees. Slats keep their rest pose; the runtime already skips lift
- * device animation for this family.
+ * loader sees. Slats keep their rest pose.
+ *
+ * R25 follow-up: after retuck, run `node tools/relift-a388-liveries.mjs --all`
+ * to rebuild the `flap_ratio` glTF animation (rotation-only, 11 pivots, t=0 =
+ * rest qx(-7°), t=1 = full deflection) so the runtime ModelAnimation path can
+ * drive flaps again on the retucked rig.
  *
  * All 32 liveries share the same Bluebell A388 rig and differ only by their
  * external atlas, so the corrected ANA_KAI backup is used as the geometry
