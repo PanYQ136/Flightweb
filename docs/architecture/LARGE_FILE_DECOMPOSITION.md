@@ -10,17 +10,27 @@
 
 重评硬阈值：三表合并 gzip 超过 **45 KiB**，或 `flightsLayer` raw 逼近 **580 KiB** 时，启动生成器改造评估并记录本文件。
 
-阶段 3 后实测（2026-12-22）：`flightsLayer-*.js` 545.1 KiB raw / 141.7 KiB gzip（拆成同 chunk 静态模块不改变打包体积，仍受硬预算约束）；全部 JS 95 文件 6,578.0 KiB raw / 1,593.8 KiB gzip。
+阶段 4 后实测（2026-12-22，最终基线）：`flightsLayer-*.js` 545.1 KiB raw / 141.7 KiB gzip；全部 JS 95 文件 6,582.1 KiB raw / 1,597.4 KiB gzip。原定 `<500 KiB / <130 KiB` 目标作废：该指标误将 `flightDetailCard`（62.12 KiB raw / 18.89 KiB gzip）归入 `flightsLayer` chunk；阶段 2A 已将详情卡拆为独立动态 chunk，`createFlightsApp-*.js` 从 80.84 KiB 降至 23.10 KiB，`flightsLayer` 从未包含详情卡。阶段 2B/3/4 为同 chunk 静态拆分，只改职责不承诺降体积，+0.6 KiB 属模块入口与组合校验胶水代码。
+
+### 阶段 0–4 完成标准（DoD，2026-12-22）
+
+1. 架构解耦达标：`flightDetailCard` 已从 `createFlightsApp` 独立为动态 chunk（62.12 KiB raw / 18.89 KiB gzip，`createFlightsApp` 降至 23.10 KiB）；`queriesMethods` 与 `opensky.js` 已按职责完成静态拆分。
+2. 体积与预算达标：`flightsLayer` 实测基线为 545.1 KiB raw / 141.7 KiB gzip（原 `<500/130` 预期因归属误判作废）；全部 JS 95 文件 6,582.1 KiB raw / 1,597.4 KiB gzip。硬预算门禁（单 chunk 600/170、总量 8192/2048）全部 PASS。
+3. 质量门禁达标：全部单元测试（555/555）、性能单测、构建、边界检查通过；三张自动生成表维持同步导出（合并 gzip 23.3 KiB）。
+4. 后续重评条件：仅当三张自动生成表合并 gzip > 45 KiB 或 `flightsLayer` raw > 580 KiB 时，重新立项评估分包或异步表加载方案。阶段 5（`aircraftPose.js` / `airportDetail.js`）维持可选，暂不启动。
+5. OpenSky 状态约束：保留 `openSkyPolicyState`（ttl/冷却/策略）与 `openSkySnapshotState`（cache/inFlight）双状态容器；调用方直接访问对象属性，不做顶层解构，避免 ESM 实时绑定丢失和引用快照过期。
 
 ### 首屏大文件与体积基线
 
-| 对象                                   |                 基线（2026-12-22） | 备注                                                       |
-| -------------------------------------- | ---------------------------------: | ---------------------------------------------------------- |
-| `flightsLayer-*.js`                    |     544.5 KiB raw / 141.4 KiB gzip | 硬预算 600 KiB / 170 KiB；首个目标压到 <500 KiB / <130 KiB |
-| 全部 JS（94 文件）                     | 6,573.2 KiB raw / 1,592.0 KiB gzip | 硬预算 8,192 KiB / 2,048 KiB                               |
-| `src/styles/04-settings-panels.css`    |                1,489 行 / 32.4 KiB | 04a–04d 拆分对象                                           |
-| `src/ui/flightDetailCard.js`           |                           1,133 行 | 2A 懒加载门面 + 2B Sources/Panels 拆分                     |
-| `src/layers/flights/queriesMethods.js` |                           1,130 行 | 阶段 3 拆 Params/Tracking/Read                             |
+| 对象                                   |                       基线（2026-12-22） | 备注                                                                                       |
+| -------------------------------------- | ---------------------------------------: | ------------------------------------------------------------------------------------------ |
+| `flightsLayer-*.js`                    |           545.1 KiB raw / 141.7 KiB gzip | 硬预算 600 KiB / 170 KiB；阶段 4 后最终基线；原 `<500/<130` 已作废（归属误判）              |
+| 全部 JS（95 文件）                     |      6,582.1 KiB raw / 1,597.4 KiB gzip | 硬预算 8,192 KiB / 2,048 KiB                                                               |
+| `createFlightsApp-*.js`                |                            23.10 KiB raw | 阶段 2A 懒加载详情卡后从 80.84 KiB 降至 23.10 KiB                                          |
+| `flightDetailCard-*.js`                |            62.12 KiB raw / 18.89 KiB gzip | 阶段 2A 独立动态 chunk（不在 `flightsLayer` 中）                                           |
+| `src/styles/04-settings-panels.css`    |                1,489 行 / 32.4 KiB      | 04a–04d 拆分对象                                                                           |
+| `src/ui/flightDetailCard.js`           |                                 631 行   | 2A 懒加载门面 + 2B Sources（438 行）/ Panels（225 行）拆分                                 |
+| `src/layers/flights/queriesMethods.js` |                                  84 行   | 阶段 3 拆 Params（113 行）/ Tracking（559 行）/ Read（499 行）                             |
 
 `src/app/createFlightsApp.js` 当前静态依赖链（阶段 0 快照）：
 
@@ -51,11 +61,11 @@
 | `src/ui/flightDetailCard.js`           | `flightDetailWeather.js`                                                                                   | METAR/TAF/当前天气请求、按当前机场丢弃过期响应                                              |                                                                                                        同上 |
 | `src/styles/04-settings-panels.css`    | `04a-settings-panels.css` / `04b-airport-card.css` / `04c-airport-fullscreen.css` / `04d-layer-search.css` | 设置/机场/搜索样式按原层叠顺序拆分                                                          |                                                                               1,489 → 四文件按 04a→04d 导入 |
 | `src/ui/flightDetailCard.js`           | `app/lazyFlightDetailCard.js`                                                                              | 阶段 2A 懒加载门面 + verify preload                                                         | 独立 `flightDetailCard-*.js` chunk（62.12 KiB raw / 18.89 gzip）；`createFlightsApp-*.js` 80.84 → 23.10 KiB |
-| `src/ui/flightDetailCard.js`           | `flightDetailCardSources.js` / `flightDetailCardPanels.js`                                                 | 阶段 2B 数据源/请求与绘制面板单向拆分                                                       |                                                                                              1,172 → 632 行 |
+| `src/ui/flightDetailCard.js`           | `flightDetailCardSources.js` / `flightDetailCardPanels.js`                                                 | 阶段 2B 数据源/请求与绘制面板单向拆分                                                       |                                                                                              1,172 → 631 行 |
 | `src/layers/flights/queries.js`        | `queriesInventory.js` / `queriesMethods.js`                                                                | 只读验证面 / 查询方法入口                                                                   |                                                                        1,177 → 原 `queriesMethods.js` 1,130 |
 | `src/layers/flights/queriesMethods.js` | `queriesParams.js` / `queriesTracking.js` / `queriesRead.js`                                               | 阶段 3 参数、跟踪/模型诊断、只读查询三向拆分；入口组合并做重名/保留键校验                   |                                                                    1,130 → 入口 84 行（113 + 559 + 499 行） |
 | `src/layers/flights/motion.js`         | 运动学辅助模块（拆出后职责收敛）                                                                           | 外推/预测状态机                                                                             |                                                                                                 1,153 → 908 |
-| `server/providers/aircraft/opensky.js` | `openskyAuth.js` / `openskyPolicy.js` / `openskySnapshotState.js` / `openskySnapshotRefresh.js`            | 阶段 4 拆凭证与 OAuth、额度/冷却策略、缓存/单飞状态、快照抓取与刷新；入口保留路由与公共导出 |                                                                                       1,042 → 入口约 480 行 |
+| `server/providers/aircraft/opensky.js` | `openskyAuth.js` / `openskyPolicy.js` / `openskySnapshotState.js` / `openskySnapshotRefresh.js`            | 阶段 4 拆凭证与 OAuth、额度/冷却策略、缓存/单飞状态、快照抓取与刷新；入口保留路由与公共导出 |                                                                                       1,069 → 入口 530 行 |
 | `src/data/weatherAirports.js`          | 动态 `import()` in `src/ui/weatherSuite.js`                                                                | 机场天气查表按需加载                                                                        |                                                                                   1,807（已移出首屏静态图） |
 
 `test/unit-module-boundaries.test.js` 边界断言覆盖：新模块不得反向 import 控制器、不得读 `document`、三张自动生成表受控、详情卡懒加载门面、queries 三子模块单向且无 `this`、OpenSky 四模块单向且公共导出门面完整；`test/unit-detail-history.test.js` 覆盖收藏/分享去重、上限、损坏 JSON、存储拒绝。
@@ -68,12 +78,11 @@
 | `src/domain/liveryManifest.js`               |    4,756 | 自动生成查表 | 不手拆；生成器改为输出 JSON + 按家族懒加载，`farAssets.js`/`liveryRegistry.js` 改异步或构建期内联                             |
 | `src/layers/flights/aircraftLightAnchors.js` |    3,672 | 自动生成查表 | 不手拆；由灯光审计脚本生成 JSON，按家族按需加载；当前随 `flightsLayer` 加载，已受体积预算门禁约束                             |
 | `src/data/weatherAirports.js`                |    1,807 | 自动生成查表 | 已动态 import；保持按需加载即可                                                                                               |
-| `src/layers/flights/aircraftPose.js`         |    1,131 | 姿态         | 先补姿态单测，再按读取/滤波/驱动分组                                                                                          |
-| `server/providers/aircraft/opensky.js`       |    1,042 | 服务端代理   | 拆分入口路由与刷新/缓存策略（`openSkySnapshotRefresh.js`），保留现单测                                                        |
-| `src/ui/airportDetail.js`                    |    1,034 | 交互 UI      | 先补 DOM 边界测试再拆渲染/请求                                                                                                |
+| `src/layers/flights/aircraftPose.js`         |    1,131 | 姿态         | 阶段 5 可选：先补姿态单测，再按读取/滤波/驱动分组（暂缓）                                                                    |
+| `src/ui/airportDetail.js`                    |    1,034 | 交互 UI      | 阶段 5 可选：先补 DOM 边界测试再拆渲染/请求（暂缓）                                                                          |
 
 ## 治理约定（R26）
 
 - 自动生成查表（preceded by “自动生成/生成脚本”注释）**禁止手改**，改造必须回到生成脚本。
 - 新增/扩大静态依赖前先看 `docs/performance/BUNDLE_BUDGET.md`；`npm run budget:bundle` 是硬门禁。
-- 拆分顺序：先自动生成表（改生成器 + 懒加载）→ CSS → 交互 UI/服务端；每刀先补边界测试，禁止一次性大重构。
+- 拆分顺序：交互 UI/服务端/CSS 优先（本轮按 CSS → 详情卡 → 查询层 → OpenSky 执行）；三张自动生成表仅在重评阈值触发时再改生成器（异步/分组加载）；每刀先补边界测试，禁止一次性大重构。
