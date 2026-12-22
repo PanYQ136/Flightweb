@@ -7,7 +7,7 @@ import {
 } from '../adapter/flights/sourceFactory.js';
 import { createLifecycleScope } from '../layers/flights/lifecycleScope.js';
 import { createStatusBar } from '../ui/statusBar.js';
-import { createFlightDetailCard } from '../ui/flightDetailCard.js';
+import { createLazyFlightDetailCard } from './lazyFlightDetailCard.js';
 import { isFatalStatus } from './failurePolicy.js';
 import { createAppReadout } from './createFlightsApp/readout.js';
 import { createAppPolling } from './createFlightsApp/polling.js';
@@ -104,19 +104,30 @@ export function createFlightsApp({
   const pageLifecycle = createLifecycleScope();
   // R5：分层详情卡（零定时器；更新只走 renderReadout 的既有驱动点）。
   // 行动行只注入“相机聚焦 / 机场面板”两个副作用入口，卡片本身保持展示层。
-  const detailCard = createFlightDetailCard({
-    getProfileSeries,
-    onFocus:
-      typeof flights.refocusTrackedById === 'function'
-        ? (icao) => flights.refocusTrackedById(icao, { origin: 'user' })
-        : null,
-    onAirport: (code) => globalThis.__variflight?.airport?.(code),
-    onReplay: (icao) => globalThis.__variflight?.replay?.(icao, 24),
-    onSelect: (icao) => flights.trackById?.(icao, { origin: 'user' }) ?? false,
-  });
+  const detailCard = createLazyFlightDetailCard(
+    {
+      getProfileSeries,
+      onFocus:
+        typeof flights.refocusTrackedById === 'function'
+          ? (icao) => flights.refocusTrackedById(icao, { origin: 'user' })
+          : null,
+      onAirport: (code) => globalThis.__variflight?.airport?.(code),
+      onReplay: (icao) => globalThis.__variflight?.replay?.(icao, 24),
+      onSelect: (icao) =>
+        flights.trackById?.(icao, { origin: 'user' }) ?? false,
+    },
+    { preload: Boolean(verifyMode) },
+  );
   pageLifecycle.add(() => detailCard.dispose());
   // 验收专用：允许脚本直接投喂合成描述符，验证详情卡纯展示分支（不触达数据层）。
-  if (verifyMode) globalThis.__flightDetailCard = detailCard;
+  if (verifyMode) {
+    globalThis.__flightDetailCard = detailCard;
+    globalThis.__flightDetailCardReady = detailCard.whenReady().then((inst) => {
+      if (!inst)
+        throw new Error('[verifyMode] flightDetailCard failed to load');
+      return inst;
+    });
+  }
   // R6：详情卡的三态「重试」只发事件，由这里转成数据层的重新排队，
   // 卡片不需要持有 flights 实例（保持 presentation 层无副作用依赖）。
   const onDetailRetry = (event) => {

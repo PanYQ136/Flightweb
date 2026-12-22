@@ -126,6 +126,24 @@ test('groundFloor is one factory with an explicit terrain facade', () => {
   );
 });
 
+test('detail card is loaded through the lazy facade, never directly by app shell', () => {
+  const app = read('src/app/createFlightsApp.js');
+  assert.match(app, /from '\.\/lazyFlightDetailCard\.js'/);
+  assert.doesNotMatch(
+    app,
+    /\b(?:from\s+|import\s*\(\s*)['"]\.\.\/ui\/flightDetailCard(?:\.js)?['"]/,
+  );
+  const facade = read('src/app/lazyFlightDetailCard.js');
+  assert.match(
+    facade,
+    /import\(\s*['"]\.\.\/ui\/flightDetailCard\.js['"]\s*\)/,
+  );
+  assert.doesNotMatch(
+    facade,
+    /^\s*import\s+[^;]+from\s+['"]\.\.\/ui\/flightDetailCard\.js['"]/m,
+  );
+});
+
 test('flights entry is explicit app assembly, not the old data singleton', () => {
   assert.equal(existsSync(path.join(ROOT, 'src/data/flights.js')), false);
   const entry = read('src/app/flightsLayer.js');
