@@ -141,6 +141,45 @@ test('detail-card sources and panels stay one-way and DOM-free', () => {
   );
 });
 
+test('OpenSky provider split keeps modules one-way and facade exports intact', () => {
+  const entry = read('server/providers/aircraft/opensky.js');
+  assert.match(entry, /from '\.\/openskyAuth\.js'/);
+  assert.match(entry, /from '\.\/openskyPolicy\.js'/);
+  assert.match(entry, /from '\.\/openskySnapshotState\.js'/);
+  assert.match(entry, /from '\.\/openskySnapshotRefresh\.js'/);
+  assert.match(entry, /export \{ openSkyClientCredentials, getOpenSkyToken \}/);
+  assert.match(entry, /openSkyBboxForView/);
+  assert.doesNotMatch(entry, /\blet _openskyToken\b/);
+  assert.doesNotMatch(entry, /\basync function fetchOpenSkyStates\b/);
+  assert.doesNotMatch(entry, /\bconst _openskyCache\b/);
+
+  for (const [file, exportPattern] of [
+    ['openskyAuth.js', /export async function getOpenSkyToken/],
+    ['openskyPolicy.js', /export const openSkyPolicyState/],
+    ['openskySnapshotState.js', /export const openSkySnapshotState/],
+    [
+      'openskySnapshotRefresh.js',
+      /export function startOpenSkySnapshotRefresh/,
+    ],
+  ]) {
+    const source = read(`server/providers/aircraft/${file}`);
+    assert.match(source, exportPattern);
+    assert.doesNotMatch(
+      source,
+      /\b(?:from\s+|import\s*\(\s*)['"]\.\/opensky\.js['"]/,
+    );
+  }
+
+  const auth = read('server/providers/aircraft/openskyAuth.js');
+  assert.doesNotMatch(auth, /from '\.\/openskySnapshotRefresh\.js'/);
+  const state = read('server/providers/aircraft/openskySnapshotState.js');
+  assert.doesNotMatch(state, /from '\.\/openskyPolicy\.js'/);
+  const refresh = read('server/providers/aircraft/openskySnapshotRefresh.js');
+  assert.match(refresh, /from '\.\/openskyAuth\.js'/);
+  assert.match(refresh, /from '\.\/openskyPolicy\.js'/);
+  assert.match(refresh, /from '\.\/openskySnapshotState\.js'/);
+});
+
 test('Cesium private node fields stay inside the compatibility adapter', () => {
   const privateAccess = /\._(?:runtimeNodes?|transformToRoot|name)\b/;
   for (const rel of [
