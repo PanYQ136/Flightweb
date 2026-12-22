@@ -205,3 +205,95 @@ test('trail body: maxPoints caps the render array', () => {
     'decimation keeps the real endpoint',
   );
 });
+
+test('trail body: a far-history 90-degree turn gets extra Hermite samples', () => {
+  const a = fix(0, 0, 10000, 0, 90, 200);
+  const b = fix(0, 0.018, 10000, 60, 90, 200); // ~2 km east
+  const c = fix(0.018, 0.018, 10000, 120, 0, 200); // ~2 km north
+  const d = fix(0.018, 0.75, 10000, 180, 90, 200); // ~81 km tail -> turn > 40 km out
+  const body = buildTrailBody([a, b, c, d], 180);
+  assert.ok(body.positions.every((p) => Number.isFinite(p.x)));
+  const midpoint = new Cesium.Cartesian3(
+    (b.position.x + c.position.x) / 2,
+    (b.position.y + c.position.y) / 2,
+    (b.position.z + c.position.z) / 2,
+  );
+  const nearTurn = body.positions.filter((p) => distance(p, midpoint) < 500);
+  assert.ok(
+    nearTurn.length > 0,
+    'old turning segment receives interior samples instead of one chord',
+  );
+});
+
+test('trail body: a backfill turn without trackDeg stays finite and above ground', () => {
+  const fixes = [
+    fix(0, 0, 10000, 0, null, 200),
+    fix(0, 0.018, 10000, 60, null, 200),
+    fix(0.018, 0.018, 10000, 120, null, 200),
+    fix(0.018, 0.75, 10000, 180, null, 200),
+  ];
+  const body = buildTrailBody(fixes, 180);
+  assert.ok(body.positions.length > fixes.length);
+  assert.ok(
+    body.positions.every(
+      (p) =>
+        Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z),
+    ),
+  );
+  assert.ok(
+    body.heights.every((h) => Number.isFinite(h) && h > 0),
+    'long-leg height correction must not dip below ground',
+  );
+});
+
+test('trail body: derived tangents average 350 and 10 toward north, not south', () => {
+  const a = fix(0, 0, 10000, 0, null, 200);
+  const b = fix(0.1, -0.01765, 10000, 600, null, 200);
+  const c = fix(0.2, 0, 10000, 1200, null, 200);
+  const body = buildTrailBody([a, b, c], 1200);
+  let southward = 0;
+  for (let i = 1; i < body.positions.length; i += 1) {
+    const h = headingDeg(body.positions[i - 1], body.positions[i]);
+    const normalized = ((h % 360) + 360) % 360;
+    if (normalized > 120 && normalized < 240) southward += 1;
+  }
+  assert.equal(southward, 0, 'curve must keep progressing north');
+});
+
+test('trail body: decimation preserves endpoints and hard point budget', () => {
+  const fixes = [];
+  for (let i = 0; i < 260; i += 1) {
+    fixes.push(
+      fix(
+        i % 2 === 0 ? 0 : 0.001,
+        i * 0.02,
+        10000,
+        i * 60,
+        i % 2 === 0 ? 0 : 90,
+        200,
+      ),
+    );
+  }
+  const body = buildTrailBody(fixes, 259 * 60, { maxPoints: 200 });
+  assert.ok(body.positions.length <= 200);
+  assert.ok(distance(body.positions[0], fixes[0].position) < 0.01);
+  assert.ok(distance(body.positions.at(-1), fixes.at(-1).position) < 0.01);
+
+  const tiny = buildTrailBody(
+    [
+      fix(0, 0, 10000, 0, 90, 200),
+      fix(0, 0.01, 10000, 60, 90, 200),
+      fix(0, 0.02, 10000, 120, 90, 200),
+    ],
+    120,
+    { maxPoints: 2 },
+  );
+  assert.equal(tiny.positions.length, 2);
+  assert.ok(
+    distance(tiny.positions[0], Cesium.Cartesian3.fromDegrees(0, 0, 10000)) < 1,
+  );
+  assert.ok(
+    distance(tiny.positions[1], Cesium.Cartesian3.fromDegrees(0.02, 0, 10000)) <
+      1,
+  );
+});

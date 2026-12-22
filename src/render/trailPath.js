@@ -47,6 +47,8 @@ const HEAD_CLUSTER_POWER = 1.5;
 const LONG_LEG_ELLIPSOID_M = 5000;
 /** Max chord length for long segments under ArcType.NONE (2 km -> <8 cm Earth curvature sagitta). */
 const MAX_NONE_CHORD_M = 2000;
+/** Cap for locally derived backfill tangents relative to their own chord. */
+const MAX_DERIVED_TANGENT_DEV_DEG = 60;
 
 // Module-level scratch objects for synchronous _segmentSamples (avoids per-segment / per-frame GC).
 const _scratchFrame = new Cesium.Matrix4();
@@ -335,12 +337,97 @@ function _indexAtOrBefore(fixes, timeSec) {
   return answer;
 }
 
+function _normalizeDeg(deg) {
+  return ((deg % 360) + 360) % 360;
+}
+
+function _signedAngleDiffDeg(targetDeg, baseDeg) {
+  return ((targetDeg - baseDeg + 540) % 360) - 180;
+}
+
+function _angleDiffDeg(a, b) {
+  return Math.abs(_signedAngleDiffDeg(a, b));
+}
+
+function _clampTrackToChord(trackDeg, chordDeg, maxDeviationDeg = 60) {
+  if (!Number.isFinite(trackDeg) || !Number.isFinite(chordDeg)) return chordDeg;
+  const diff = _signedAngleDiffDeg(trackDeg, chordDeg);
+  if (Math.abs(diff) <= maxDeviationDeg) return _normalizeDeg(trackDeg);
+  return _normalizeDeg(chordDeg + Math.sign(diff) * maxDeviationDeg);
+}
+
+function _averageHeadingDeg(degA, degB) {
+  const radA = degA * DEG;
+  const radB = degB * DEG;
+  const x = Math.sin(radA) + Math.sin(radB);
+  const y = Math.cos(radA) + Math.cos(radB);
+  if (x * x + y * y < 1e-8) return _normalizeDeg(degA);
+  return _normalizeDeg(Math.atan2(x, y) / DEG);
+}
+
+function _chordCourseBetween(a, b) {
+  const frame = Cesium.Transforms.eastNorthUpToFixedFrame(
+    a.position,
+    Cesium.Ellipsoid.WGS84,
+    _scratchFrame,
+  );
+  const inverse = Cesium.Matrix4.inverseTransformation(frame, _scratchInv);
+  const localB = Cesium.Matrix4.multiplyByPoint(
+    inverse,
+    b.position,
+    _scratchLocalB,
+  );
+  return _normalizeDeg(Math.atan2(localB.x, localB.y) / DEG);
+}
+
 /**
- * Densify a sorted fix path in distance tiers: tight near the aircraft, one
- * sample per fix beyond DENSIFY_HISTORY_M. The tiers are distance-from-head,
- * so the visible end stays smooth even when the whole flight is hours long.
+ * Resolve a tangent for every fix. Reported tracks win; backfill fixes
+ * without a track get the vector average of their adjacent chord courses.
+ * Returns the chord array too so _smoothFixPath does not recompute ENU frames.
+ */
+function _deriveTracks(fixes) {
+  const n = fixes.length;
+  const tracks = new Array(n);
+  const isDerived = new Uint8Array(n);
+  const chords = new Array(Math.max(0, n - 1));
+  if (n === 0) return { tracks, isDerived, chords };
+  if (n === 1) {
+    if (Number.isFinite(fixes[0].trackDeg)) {
+      tracks[0] = _normalizeDeg(fixes[0].trackDeg);
+    } else {
+      tracks[0] = 0;
+      isDerived[0] = 1;
+    }
+    return { tracks, isDerived, chords };
+  }
+  for (let i = 0; i < n - 1; i += 1) {
+    chords[i] = _chordCourseBetween(fixes[i], fixes[i + 1]);
+  }
+  for (let i = 0; i < n; i += 1) {
+    if (Number.isFinite(fixes[i].trackDeg)) {
+      tracks[i] = _normalizeDeg(fixes[i].trackDeg);
+    } else if (i === 0) {
+      tracks[i] = chords[0];
+      isDerived[i] = 1;
+    } else if (i === n - 1) {
+      tracks[i] = chords[n - 2];
+      isDerived[i] = 1;
+    } else {
+      tracks[i] = _averageHeadingDeg(chords[i - 1], chords[i]);
+      isDerived[i] = 1;
+    }
+  }
+  return { tracks, isDerived, chords };
+}
+
+/**
+ * Densify a sorted fix path in distance tiers: tight near the aircraft, with
+ * extra Hermite samples on old turning segments where reports lack tangents.
  */
 function _smoothFixPath(fixes, maxPoints) {
+  if (!Array.isArray(fixes) || fixes.length === 0) return [];
+  if (fixes.length === 1) return [Cesium.Cartesian3.clone(fixes[0].position)];
+
   const cumulative = new Array(fixes.length);
   cumulative[0] = 0;
   for (let i = 1; i < fixes.length; i++) {
@@ -349,24 +436,57 @@ function _smoothFixPath(fixes, maxPoints) {
       Cesium.Cartesian3.distance(fixes[i - 1].position, fixes[i].position);
   }
   const total = cumulative[cumulative.length - 1];
+  const { tracks, isDerived, chords } = _deriveTracks(fixes);
   // Keep the dense 40 km head exact and only thin the older history. The old
   // whole-array decimation could drop the freshly densified turn samples when
   // a long flight crossed the point cap, making the line near the aircraft
   // coarser than the history behind it.
   const historyOut = [Cesium.Cartesian3.clone(fixes[0].position)];
+  const historyProtected = new Set([0]);
   const headOut = [];
   for (let i = 0; i < fixes.length - 1; i++) {
     const chord = cumulative[i + 1] - cumulative[i];
     if (chord < MIN_SEGMENT_DISTANCE_M) continue;
     const distanceFromHead = total - cumulative[i + 1];
+    const isHistory = distanceFromHead > DENSIFY_HISTORY_M;
     const spacing = _spacingForDistanceFromHead(distanceFromHead);
-    const steps =
-      distanceFromHead > DENSIFY_HISTORY_M
-        ? 1
-        : _clamp(Math.ceil(chord / spacing), 1, MAX_STEPS_PER_SEGMENT);
-    const samples = _segmentSamples(fixes[i], fixes[i + 1], steps);
-    const target = distanceFromHead > DENSIFY_HISTORY_M ? historyOut : headOut;
+
+    let steps;
+    let trackOverrideA = null;
+    let trackOverrideB = null;
+    if (isHistory) {
+      const chordDeg = chords[i];
+      const trackA = isDerived[i]
+        ? _clampTrackToChord(tracks[i], chordDeg, MAX_DERIVED_TANGENT_DEV_DEG)
+        : tracks[i];
+      const trackB = isDerived[i + 1]
+        ? _clampTrackToChord(
+            tracks[i + 1],
+            chordDeg,
+            MAX_DERIVED_TANGENT_DEV_DEG,
+          )
+        : tracks[i + 1];
+      const turnDeg = _angleDiffDeg(trackA, trackB);
+      steps = turnDeg >= 90 ? 4 : turnDeg >= 45 ? 3 : turnDeg >= 15 ? 2 : 1;
+      trackOverrideA = trackA;
+      trackOverrideB = trackB;
+    } else {
+      steps = _clamp(Math.ceil(chord / spacing), 1, MAX_STEPS_PER_SEGMENT);
+    }
+
+    const samples = _segmentSamples(
+      fixes[i],
+      fixes[i + 1],
+      steps,
+      1,
+      null,
+      trackOverrideA,
+      trackOverrideB,
+    );
+    const target = isHistory ? historyOut : headOut;
+    if (isHistory && steps > 1) historyProtected.add(target.length - 1);
     for (let j = 1; j < samples.length; j++) target.push(samples[j]);
+    if (isHistory && steps > 1) historyProtected.add(target.length - 1);
   }
   // Reserve the head first, then give the rest of the budget to history. A
   // caller that opts into a tiny maxPoints still gets a hard cap after the
@@ -380,7 +500,7 @@ function _smoothFixPath(fixes, maxPoints) {
   const historyBudget = Math.max(2, maxPoints - thinnedHead.length);
   const thinnedHistory =
     historyOut.length > historyBudget
-      ? _decimate(historyOut, historyBudget)
+      ? _decimatePreserving(historyOut, historyBudget, historyProtected)
       : historyOut;
   let out = thinnedHistory.concat(thinnedHead);
   if (out.length < 2) out.push(Cesium.Cartesian3.clone(fixes[0].position));
@@ -401,7 +521,15 @@ function _spacingForDistanceFromHead(distanceM) {
  * altitude correction and enforce <= 2 km chords so ArcType.NONE never
  * tunnels through the globe.
  */
-function _segmentSamples(a, b, steps, clusterPower = 1, outPool = null) {
+function _segmentSamples(
+  a,
+  b,
+  steps,
+  clusterPower = 1,
+  outPool = null,
+  trackOverrideA = null,
+  trackOverrideB = null,
+) {
   const chord = Cesium.Cartesian3.distance(a.position, b.position);
   if (!(chord >= MIN_SEGMENT_DISTANCE_M)) {
     if (outPool) {
@@ -433,8 +561,16 @@ function _segmentSamples(a, b, steps, clusterPower = 1, outPool = null) {
   );
   const dt = Math.max(1e-6, b.timeSec - a.timeSec);
   const chordCourseDeg = Math.atan2(localB.x, localB.y) / DEG;
-  const trackA = Number.isFinite(a.trackDeg) ? a.trackDeg : chordCourseDeg;
-  const trackB = Number.isFinite(b.trackDeg) ? b.trackDeg : trackA;
+  const trackA = Number.isFinite(trackOverrideA)
+    ? trackOverrideA
+    : Number.isFinite(a.trackDeg)
+      ? a.trackDeg
+      : chordCourseDeg;
+  const trackB = Number.isFinite(trackOverrideB)
+    ? trackOverrideB
+    : Number.isFinite(b.trackDeg)
+      ? b.trackDeg
+      : trackA;
   const speedA = Number.isFinite(a.speedMps) ? a.speedMps : chord / dt;
   const speedB = Number.isFinite(b.speedMps) ? b.speedMps : chord / dt;
   const horizontalA = _clamp(speedA * dt, chord * 0.1, chord * 0.9);
@@ -522,6 +658,48 @@ function _verticalTangent(fix, dz, dt) {
     : dz / dt;
   const limit = Math.abs(dz) * 3 + 1;
   return _clamp(rate * dt, -limit, limit);
+}
+
+function _decimatePreserving(points, maxPoints, protectedSet) {
+  const n = points.length;
+  if (n <= maxPoints || n <= 2) return points.slice();
+  if (maxPoints <= 2) return [points[0], points[n - 1]];
+
+  const mustKeep = [0];
+  if (protectedSet && protectedSet.size > 0) {
+    for (let i = 1; i < n - 1; i += 1) {
+      if (protectedSet.has(i)) mustKeep.push(i);
+    }
+  }
+  mustKeep.push(n - 1);
+
+  // When turn guards alone exceed the budget, thin the guards evenly rather
+  // than overflowing maxPoints. Endpoints stay pinned.
+  if (mustKeep.length >= maxPoints) {
+    const out = [points[0]];
+    const innerBudget = maxPoints - 2;
+    const innerCount = mustKeep.length - 2;
+    for (let k = 0; k < innerBudget; k += 1) {
+      const idxInMust =
+        1 + Math.round((k * (innerCount - 1)) / Math.max(1, innerBudget - 1));
+      out.push(points[mustKeep[idxInMust]]);
+    }
+    out.push(points[n - 1]);
+    return out;
+  }
+
+  const keepSet = new Set(mustKeep);
+  const remaining = maxPoints - keepSet.size;
+  if (remaining > 0) {
+    const step = (n - 1) / (remaining + 1);
+    for (let k = 1; k <= remaining; k += 1) {
+      let idx = Math.round(k * step);
+      while (keepSet.has(idx) && idx < n - 1) idx += 1;
+      if (idx < n - 1) keepSet.add(idx);
+    }
+  }
+  const sorted = Array.from(keepSet).sort((a, b) => a - b);
+  return sorted.map((i) => points[i]);
 }
 
 function _decimate(points, maxPoints) {

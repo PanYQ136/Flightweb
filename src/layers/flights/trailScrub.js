@@ -113,7 +113,13 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
   let cursorOwner = false;
   let savedUserSelect = null;
 
-  let screenCache = { at: 0, key: '', points: [], path: null };
+  let screenCache = {
+    at: 0,
+    key: '',
+    fastKey: '',
+    points: [],
+    path: null,
+  };
 
   function viewer() {
     return flightState._viewer;
@@ -169,7 +175,59 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     ].join(',');
   }
 
+  /**
+   * O(1) fingerprint of everything scrubPath can read without copying the
+   * body arrays or rebuilding the head curve. trailBodyVersion catches
+   * backfills that replace points without changing the array length/tail.
+   */
+  function fastPathKey() {
+    const t = flightState.tracking || {};
+    const positions = t.trailPathPositions;
+    if (!Array.isArray(positions) || positions.length < 2) return '';
+    const head =
+      parts.motion?._trackedTrailCached?.() ||
+      (t.icao ? parts.motion?._trackedDisplayPosition?.(t.icao) : null);
+    const tip = head || positions[positions.length - 1];
+    if (!tip) return '';
+    const endFix = t.trailBodyEndFix;
+    const endPart =
+      endFix && endFix.position
+        ? `${endFix.timeSec ?? ''}:${Math.round(
+            endFix.position.x,
+          )}:${Math.round(endFix.position.y)}:${Math.round(endFix.position.z)}`
+        : '';
+    const rawCourse = parts.motion?._trackedDisplayCourse?.();
+    const course = Number.isFinite(rawCourse) ? Math.round(rawCourse * 10) : 0;
+    const center = parts.motion?._trackedModelCenterWorld?.();
+    const centerPart = center
+      ? `${Math.round(center.x)}:${Math.round(center.y)}:${Math.round(center.z)}`
+      : '';
+    const envelope = Math.round(parts.motion?._trackedModelEnvelopeM?.() || 0);
+    return [
+      t.trailBodyVersion || 0,
+      positions.length,
+      Math.round(tip.x),
+      Math.round(tip.y),
+      Math.round(tip.z),
+      endPart,
+      course,
+      centerPart,
+      envelope,
+      cameraKey(),
+    ].join('|');
+  }
+
   function screenPath() {
+    const at = nowMs();
+    const fastKey = fastPathKey();
+    if (
+      fastKey &&
+      screenCache.fastKey === fastKey &&
+      at - screenCache.at < SCREEN_CACHE_MS &&
+      screenCache.points.length > 1
+    ) {
+      return screenCache.points;
+    }
     const path = getPath();
     if (!path || !Array.isArray(path.positions) || path.positions.length < 2)
       return [];
@@ -177,9 +235,9 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     const key = `${path.positions.length}:${Math.round(last.x)}:${Math.round(
       last.y,
     )}:${Math.round(last.z)}:${cameraKey()}`;
-    const at = nowMs();
     if (
       screenCache.key === key &&
+      screenCache.fastKey === fastKey &&
       at - screenCache.at < SCREEN_CACHE_MS &&
       screenCache.points.length > 1
     ) {
@@ -210,7 +268,7 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
         projected.push({ x: screen.x, y: screen.y, index: lastIndex });
     }
     const points = simplifyScreenPolyline(projected, SCREEN_SIMPLIFY_PX);
-    screenCache = { at, key, points, path };
+    screenCache = { at, key, fastKey, points, path };
     return points;
   }
 
@@ -603,7 +661,7 @@ export function createTrailScrub({ flightState, parts, services, getPath }) {
     state.source = null;
     state.suppressClickUntil = 0;
     if (focusEntity) focusEntity.show = false;
-    screenCache = { at: 0, key: '', points: [], path: null };
+    screenCache = { at: 0, key: '', fastKey: '', points: [], path: null };
     downWasActive = false;
     downMoved = false;
     downPointerId = null;

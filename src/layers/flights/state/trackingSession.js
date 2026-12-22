@@ -69,6 +69,11 @@ export function createTrackingSession() {
     trailBodyEndTimeSec: null,
     /** A new fix/backfill landed and the body must be rebuilt. */
     trailBodyDirty: false,
+    /**
+     * Incremented after every synchronous body/end-fix update or reset.
+     * Lets trailScrub invalidate its screen cache before copying scrubPath.
+     */
+    trailBodyVersion: 0,
     /** Cesium preRender unsubscribe for the body-clock check. */
     /** @type {(() => void)|null} */
     trailPreRenderRemove: null,

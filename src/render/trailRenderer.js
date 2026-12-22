@@ -55,6 +55,15 @@ const MIN_SEGMENT_DISTANCE_SQ = 0.01;
  *  segment is one entity; 64 keeps the vertex/entity budget bounded while
  *  adaptive Δalt splitting puts the steps where the eye actually sees them. */
 const MAX_TRAIL_SEGMENTS = 64;
+/** @constant {number} LRU cap for per-trail colour material reuse. */
+const MAX_MATERIAL_CACHE = 128;
+
+function colorKeyFromRgb(color) {
+  const r = Math.min(255, Math.max(0, Math.round(color.red * 255)));
+  const g = Math.min(255, Math.max(0, Math.round(color.green * 255)));
+  const b = Math.min(255, Math.max(0, Math.round(color.blue * 255)));
+  return (r << 16) | (g << 8) | b;
+}
 
 /**
  * Create an always-visible polyline trail bound to a viewer.
@@ -83,6 +92,34 @@ export function createTrail(
   let entity = null;
   /** @type {Cesium.Entity[]} Gradient segment pool. */
   const pool = [];
+  /** @type {Map<number, {key: number, material: Cesium.ColorMaterialProperty, depthFailMaterial: Cesium.ColorMaterialProperty}>} */
+  const materialCache = new Map();
+  /** @type {Array<{matKey: number}>} */
+  const segmentMeta = [];
+
+  function materialForHeight(heightM) {
+    const color = trailColorAt(heightM, 1);
+    const key = colorKeyFromRgb(color);
+    const cached = materialCache.get(key);
+    if (cached) {
+      materialCache.delete(key);
+      materialCache.set(key, cached);
+      return cached;
+    }
+    const entry = {
+      key,
+      material: new Cesium.ColorMaterialProperty(color.withAlpha(TRAIL_ALPHA)),
+      depthFailMaterial: new Cesium.ColorMaterialProperty(
+        color.withAlpha(TRAIL_OCCLUDED_ALPHA),
+      ),
+    };
+    if (materialCache.size >= MAX_MATERIAL_CACHE) {
+      const oldest = materialCache.keys().next().value;
+      materialCache.delete(oldest);
+    }
+    materialCache.set(key, entry);
+    return entry;
+  }
 
   function ensureEntity() {
     if (entity || destroyed || !viewer || viewer.isDestroyed()) return;
@@ -230,13 +267,20 @@ export function createTrail(
       for (let s = 0; s < ranges.length; s += 1) {
         const [i0, i1] = ranges[s];
         const middle = (i0 + i1) >> 1;
-        const segmentColor = trailColorAt(currentHeights[middle], 1);
         const segment = ensureSegment(s);
+        let meta = segmentMeta[s];
+        if (!meta) {
+          meta = { matKey: -1 };
+          segmentMeta[s] = meta;
+        }
+        const nextMat = materialForHeight(currentHeights[middle]);
+        if (meta.matKey !== nextMat.key) {
+          segment.polyline.material = nextMat.material;
+          segment.polyline.depthFailMaterial = nextMat.depthFailMaterial;
+          meta.matKey = nextMat.key;
+        }
         segment.show = visible;
         segment.polyline.positions = current.slice(i0, i1 + 1);
-        segment.polyline.material = segmentColor.withAlpha(TRAIL_ALPHA);
-        segment.polyline.depthFailMaterial =
-          segmentColor.withAlpha(TRAIL_OCCLUDED_ALPHA);
       }
       hideSegmentsFrom(ranges.length);
     },
@@ -276,6 +320,8 @@ export function createTrail(
       }
       entity = null;
       pool.length = 0;
+      materialCache.clear();
+      segmentMeta.length = 0;
     },
   };
 }

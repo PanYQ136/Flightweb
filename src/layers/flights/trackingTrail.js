@@ -155,6 +155,8 @@ export function createTrackingTrail({ flightState, parts, services }) {
       headEntity.polyline.material = headColor.withAlpha(0.9);
       headEntity.polyline.depthFailMaterial = headColor.withAlpha(0.45);
     }
+    flightState.tracking.trailBodyVersion =
+      (flightState.tracking.trailBodyVersion || 0) + 1;
   }
 
   /**
@@ -202,6 +204,8 @@ export function createTrackingTrail({ flightState, parts, services }) {
     flightState.tracking.trailBodyEndFix = null;
     flightState.tracking.trailBodyEndTimeSec = null;
     flightState.tracking.trailBodyDirty = false;
+    flightState.tracking.trailBodyVersion =
+      (flightState.tracking.trailBodyVersion || 0) + 1;
     const history = flightState.fleetView.positionHistory.get(icao24) || [];
     // Seed only fixes at/behind the DELAYED display time (now − RENDER_DELAY_SEC). The
     // newest ~RENDER_DELAY_SEC of fixes are AHEAD of the displayed icon; including them
@@ -509,6 +513,8 @@ export function createTrackingTrail({ flightState, parts, services }) {
     flightState.tracking.trailPathHeights = [];
     flightState.tracking.trailPathTimes = [];
     flightState.tracking.trailPathSpeeds = [];
+    flightState.tracking.trailBodyVersion =
+      (flightState.tracking.trailBodyVersion || 0) + 1;
   }
 
   /** Destroy the trail primitive entirely (layer disable/teardown). */

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as Cesium from 'cesium';
 import {
   clampOffsetElevation,
   easeInOutCubic,
@@ -184,4 +185,81 @@ test('formatFixTime renders UTC and rejects missing values', () => {
     '09:05:07Z',
   );
   assert.equal(formatFixTime(null), '--:--:--Z');
+});
+
+test('trail scrub: screenPath cache short-circuits getPath and invalidates on state changes', () => {
+  let pathCalls = 0;
+  let course = 45;
+  const p0 = new Cesium.Cartesian3(0, 0, 0);
+  const p1 = new Cesium.Cartesian3(20, 0, 0);
+  const endFix = {
+    timeSec: 100,
+    position: p1,
+    trackDeg: 45,
+    speedMps: 200,
+    verticalRateMps: 0,
+  };
+  const flightState = {
+    tracking: {
+      icao: null,
+      trailBodyVersion: 1,
+      trailBodyEndFix: endFix,
+      trailPathPositions: [p0, p1],
+      trailPathHeights: [10000, 10000],
+      trailPathTimes: [90, 100],
+      trailPathSpeeds: [200, 200],
+    },
+    _viewer: {
+      camera: {
+        positionWC: new Cesium.Cartesian3(0, 0, 1000),
+        directionWC: new Cesium.Cartesian3(0, 0, -1),
+        upWC: new Cesium.Cartesian3(0, 1, 0),
+      },
+      scene: {
+        cartesianToCanvasCoordinates(point, out) {
+          out.x = point.x;
+          out.y = point.y;
+          return out;
+        },
+      },
+    },
+  };
+  const api = createTrailScrub({
+    flightState,
+    parts: {
+      motion: {
+        _trackedDisplayCourse: () => course,
+      },
+    },
+    services: {},
+    getPath() {
+      pathCalls += 1;
+      return {
+        positions: [p0, p1],
+        heights: [10000, 10000],
+        times: [90, 100],
+        speeds: [200, 200],
+      };
+    },
+  });
+
+  assert.ok(api.hitTest({ x: 10, y: 0 }));
+  assert.ok(api.hitTest({ x: 10, y: 0 }));
+  assert.equal(pathCalls, 1, 'same frame reuses cached screen path');
+
+  flightState.tracking.trailBodyVersion += 1;
+  assert.ok(api.hitTest({ x: 10, y: 0 }));
+  assert.equal(pathCalls, 2, 'body version change invalidates cache');
+
+  course = 90;
+  assert.ok(api.hitTest({ x: 10, y: 0 }));
+  assert.equal(pathCalls, 3, 'display course change invalidates cache');
+
+  flightState._viewer.camera.positionWC = new Cesium.Cartesian3(1, 0, 1000);
+  assert.ok(api.hitTest({ x: 10, y: 0 }));
+  assert.equal(pathCalls, 4, 'camera move invalidates cache');
+
+  api.dispose();
+  assert.ok(api.hitTest({ x: 10, y: 0 }));
+  assert.equal(pathCalls, 5, 'dispose/reset clears the screen cache');
 });
