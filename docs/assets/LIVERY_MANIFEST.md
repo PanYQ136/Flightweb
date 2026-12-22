@@ -2,7 +2,7 @@
 
 ## 结论
 
-`src/domain/liveryManifest.js` 是**磁盘扫描产物**，不是手写配置。当前 4,756 行、94 个机型家族、4,711 条涂装，全部由 `tools/build-livery-manifest.mjs` 生成。
+`src/domain/liveryManifest.js` 是**磁盘扫描产物**，不是手写配置。当前 4,364 行、70 个机型家族、4,325 条涂装，全部由 `tools/build-livery-manifest.mjs` 生成。
 
 手改该文件会与磁盘 GLB 脱节：清单里有、磁盘没有 → 运行时 404 → 该航班从 3D 模型降级成 2D 图标。因此只允许改生成器或增删 GLB，再重新生成。
 
@@ -28,7 +28,7 @@ cd D:\FlightWeb\01-运行核心\flight-web
 npm run build:livery-manifest
 ```
 
-输出示例：`livery manifest: 94 families, 4711 liveries`。
+输出示例：`livery manifest: 70 families, 4325 liveries`。
 
 新增涂装：
 
@@ -43,7 +43,7 @@ npm run build:livery-manifest
 npm run check:livery-manifest
 ```
 
-`--check` 只比较、不写文件；清单落后于磁盘时退出码 1，并提示重新生成。`test/unit-livery-manifest.test.js` 另做全量一致性断言：家族集合、每家族代码集合、94/4,711 总数，以及顶层对象冻结。
+`--check` 只比较、不写文件；清单落后于磁盘时退出码 1，并提示重新生成。`test/unit-livery-manifest.test.js` 另做全量一致性断言：家族集合、每家族代码集合、70/4,325 总数，以及顶层对象冻结。
 
 ## 命名规则
 
@@ -55,7 +55,7 @@ npm run check:livery-manifest
 
 | 文件 | 内容 | 生成方式 |
 | --- | --- | --- |
-| `src/domain/liveryManifest.js` | 远景家族 → 航司代码（4,711 条） | `tools/build-livery-manifest.mjs` |
+| `src/domain/liveryManifest.js` | 远景家族 → 航司代码（4,325 条） | `tools/build-livery-manifest.mjs` |
 | `src/layers/flights/assets/liveryManifest.js` | 近景 B789 涂装 URL（101 行） | `tools/build-livery-set.ps1` + `paint-near-livery.mjs` |
 | `src/layers/flights/assets/a388LiveryManifest.js` | A388 真贴图 GLB URL | 资产构建脚本生成，勿手改 |
 | `src/layers/flights/assets/su95LiveryManifest.js` | SU95 真贴图 GLB URL | 资产构建脚本生成，勿手改 |

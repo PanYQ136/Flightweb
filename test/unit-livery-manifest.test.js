@@ -41,10 +41,10 @@ test(
         `${family} livery list is stale`,
       );
     }
-    assert.equal(Object.keys(LIVERY_MANIFEST).length, 94);
+    assert.equal(Object.keys(LIVERY_MANIFEST).length, 70);
     assert.equal(
       Object.values(LIVERY_MANIFEST).reduce((n, codes) => n + codes.length, 0),
-      4711,
+      4325,
     );
   },
 );

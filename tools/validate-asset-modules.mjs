@@ -8,7 +8,7 @@
  *   node tools/validate-asset-modules.mjs --far      # 只查远景
  *   node tools/validate-asset-modules.mjs --json out.json
  *
- * 只读文件头与 JSON 块，不整文件加载；4711 个涂装也能在十几秒内跑完。
+ * 只读文件头与 JSON 块，不整文件加载；4325 个涂装也能在十几秒内跑完。
  */
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -28,7 +28,6 @@ import { resolveFsltlBakedRoot } from '../server/fsltl-baked.mjs';
 import FSLTL_TEXTURES from '../src/layers/flights/assets/fsltlTextures.json' with { type: 'json' };
 import FSLTL_BAKED from '../src/layers/flights/assets/fsltlBakedLiveries.json' with { type: 'json' };
 import OFFICIAL_BASE_TYPES from '../src/layers/flights/assets/fsltlOfficialBases.json' with { type: 'json' };
-import SF34_CSL_LIVERIES from '../src/layers/flights/assets/sf34CslLiveries.json' with { type: 'json' };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -259,12 +258,6 @@ async function scanNear() {
     const url = nearOfficialBaseUrl(code.toLowerCase());
     if (url) urls.push(url);
   }
-  // SF34/SF34F 的 CSL 备用整机：运行时代码按航司拼 URL，校验清单也必须
-  // 覆盖整目录，否则这 148 个真实引用会被误报成孤儿。
-  for (const code of SF34_CSL_LIVERIES) {
-    urls.push(`${NEAR_ROOT}sf34/csl/${code}.glb`);
-  }
-  urls.push(`${NEAR_ROOT}sf34/csl/_generic.glb`);
   // 全部已烘整机涂装；避免只验证模块里静态列出的少量清单。
   for (const [type, list] of Object.entries(FSLTL_BAKED)) {
     for (const code of list) urls.push(`${NEAR_ROOT}baked/${type}_${code}.glb`);

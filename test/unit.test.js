@@ -1167,8 +1167,8 @@ test('model heading offset: near FSLTL split by frame, far/CSL 180, URL wins on 
     270,
   );
   assert.equal(
-    modelHeadingOffsetDeg('near', '/models/fsltl/sf34/csl/AAL.glb'),
-    180,
+    modelHeadingOffsetDeg('near', '/models/fsltl/official/SF34.glb'),
+    270,
   );
   assert.equal(
     modelHeadingOffsetDeg('near', '/models/liveries/a320/CCA.glb'),

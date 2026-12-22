@@ -10,7 +10,6 @@
  * 期望偏移来自实机侧视验收，不由离线坐标映射猜测：
  *   - FSLTL wide/line/livery：raw +X 机头 → 0°
  *   - FSLTL official/baked：raw +Z 机头 → 270°（相对 wide 的 +X 机头再转 +90°）
- *   - SF34 CSL 备用整机：旧 /models/liveries/sf34 帧，raw -X 机头 → 180°
  *   - 远景/CSL/FR24：raw -X 机头 → 180°
  *
  * 用法：
@@ -235,7 +234,6 @@ function expectedOffset(rawNose, group) {
 
 function actualOffset(rel) {
   if (/fsltl\/official\//.test(rel) || /fsltl\/baked\//.test(rel)) return 270;
-  if (/fsltl\/sf34\/csl\//.test(rel)) return 180;
   if (/fsltl\//.test(rel)) return 0;
   return 180;
 }
@@ -266,12 +264,6 @@ function collectModels() {
       if (!file.toLowerCase().endsWith('.glb')) continue;
       if (/-wide\.glb$/i.test(file)) out.push(path.join(familyDir, file));
     }
-  }
-
-  const sf34Csl = path.join(nearRoot, 'sf34', 'csl');
-  if (fs.existsSync(sf34Csl)) {
-    const first = fs.readdirSync(sf34Csl).find((n) => n.toLowerCase().endsWith('.glb'));
-    if (first) out.push(path.join(sf34Csl, first));
   }
 
   return [...new Set(out)].sort();

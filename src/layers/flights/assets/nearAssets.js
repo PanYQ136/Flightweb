@@ -1,7 +1,6 @@
 import FSLTL_TEXTURES from './fsltlTextures.json' with { type: 'json' };
 import FSLTL_BAKED from './fsltlBakedLiveries.json' with { type: 'json' };
 import OFFICIAL_BASE_TYPES from './fsltlOfficialBases.json' with { type: 'json' };
-import SF34_CSL_LIVERIES from './sf34CslLiveries.json' with { type: 'json' };
 import {
   EXTRA_ALIASES,
   EXTRA_OFFICIAL_TYPES,
@@ -493,30 +492,10 @@ export function nearSpecialBakedLiveryUrl(family, registration) {
   return `${BAKED_ROOT}${typeCode}_${specialCode}.glb`;
 }
 
-/**
- * SF34/SF34F 的 CSL 备用整机：FSLTL 版 SF34 的 glTF 节点缩放损坏（机翼不对称、
- * 风挡网格 117m 高、水平尾翼分离），而 CSL 版同机型六机位干净。这里只在
- * SF34 家族命中时返回 CSL 整机，航司命中涂装则用带涂装版，否则用白模。
- *
- * 目录由 public/models/liveries/sf34 全量复制而来，保证仍在 NEAR_ROOT 边界内，
- * 由 tools/validate-asset-modules.mjs 的跨模块边界检查守住。
- */
-const SF34_CSL_ROOT = '/models/fsltl/sf34/csl/';
-const SF34_CSL_SET = new Set(SF34_CSL_LIVERIES);
-
+/** SF34/SF34F 使用官方重烘底模；早期 CSL 备用整机副本已清理。 */
 export function isSf34Family(family) {
   const code = String(family || '').toLowerCase();
   return code === 'sf34' || code === 'sf34f';
-}
-
-export function nearCslSf34Url(airline) {
-  if (!FSLTL_NEAR_ENABLED) return null;
-  const raw = String(airline || '').toUpperCase();
-  if (SF34_CSL_SET.has(raw)) return `${SF34_CSL_ROOT}${raw}.glb`;
-  const base = raw.split('_')[0];
-  return SF34_CSL_SET.has(base)
-    ? `${SF34_CSL_ROOT}${base}.glb`
-    : `${SF34_CSL_ROOT}_generic.glb`;
 }
 
 /** 该机型是否已具备近景资产（决定跟随态能否升级）。 */

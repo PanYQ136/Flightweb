@@ -3,11 +3,11 @@
   "sourceCommit": "R26",
   "inventory": {
     "farFamilies": 94,
-    "farFiles": 4805,
+    "farFiles": 4419,
     "nearTypes": 63,
     "officialBases": 63,
     "bakedLiveries": 190,
-    "nearFiles": 703
+    "nearFiles": 555
   },
   "hingeSafety": {
     "families": 21,

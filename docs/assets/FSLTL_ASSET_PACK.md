@@ -4,12 +4,12 @@
 
 ## 为什么需要资产包
 
-FSLTL / X-CSL 的机体、涂装和烘焙结果约 3.66 GiB，其中：
+FSLTL / X-CSL 的机体、涂装和烘焙结果约 3.86 GiB，其中：
 
 | 根目录 | 文件 | 体积 | git 状态 |
 |---|---:|---:|---|
-| `public/models/fsltl` | 3,132 | 2.45 GiB | 仅 385 个底模/索引入库；`tex/` 整目录忽略 |
-| `02-成品资产/out/fsltl-baked` | 1,002 | 1.34 GiB | 工程外本地产物，不入库 |
+| `public/models/fsltl` | 3,199 | 2.81 GiB | 仅底模/索引入库；`tex/` 整目录忽略 |
+| `02-成品资产/out/fsltl-baked` | 993 | 1.05 GiB | 工程外本地产物，不入库 |
 
 这些文件受 FSLTL / 各航司涂装授权约束，只允许本机自用，不能推送到远程。普通 git 也不适合存 3.66 GiB 二进制。因此使用「小型锁文件 + 本地 7z 发布包」，而不是把资产塞进提交。
 
@@ -61,6 +61,6 @@ node tools/fsltl-assets.mjs restore --pack D:\path\assets.7z --dest D:\FlightWeb
 ## 注意
 
 - 不要把 `.7z` 放进 git，也不要 `git add -f` 图集；`public/models/liveries/`、`public/models/fsltl/tex/` 和 `public/models/fsltl/official/` 仍保持忽略。
-- 2026-12-10 补齐 6 个官方底模到 `public/models/fsltl/official/`（B78X/DHC6/E170/E190/LJ25/P28A），`npm run fsltl:assets:scan` 后 `public-fsltl` 为 3,275 文件 / 2.48 GiB；`official/` 按本地运行资产忽略，随 lock + 7z 恢复。
+- 2026-12-10 补齐 6 个官方底模到 `public/models/fsltl/official/`（B78X/DHC6/E170/E190/LJ25/P28A），2026-12-22 清理 SF34 CSL 备用副本后 `npm run fsltl:assets:scan` 得到 `public-fsltl` 为 3,199 文件 / 2.81 GiB；`official/` 按本地运行资产忽略，随 lock + 7z 恢复。
 - 更新资产后必须重新 `scan` + `pack`，否则 lock 与包会漂移。
 - 该包只用于本机/授权设备恢复，不对外分发。

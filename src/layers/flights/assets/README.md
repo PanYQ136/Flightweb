@@ -8,7 +8,7 @@
 | 来源 | 项目自有轻量机模 + 自有涂装 | FSLTL 机模 + FSLTL-Liveries 涂装 |
 | 物理根 | `public/models/`、`public/models/csl/`、`public/models/liveries/` | `public/models/fsltl/` |
 | 清单 | `src/domain/modelAssets.generated.js`、`src/domain/liveryManifest.js` | `src/layers/flights/assets/nearAssets.js` |
-| 规模（2026-11-30） | 94 个家族 / 4805 个 GLB / 2420 万三角面 | 1 个机型（B789）/ 3 个 GLB + 1 张姿态表 |
+| 规模（2026-12-22） | 94 个家族 / 4419 个 GLB / 1827 万三角面 | 63 个类型 / 555 个 URL / 844 万三角面 |
 
 ## 边界规则
 

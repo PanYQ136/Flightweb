@@ -67,8 +67,6 @@ export const MODEL_ALL_KEEP_M = 450000;
 export const MODEL_HEADING_OFFSET_DEG = 180;
 export const FSLTL_NEAR_HEADING_OFFSET_DEG = 0;
 export const FSLTL_OFFICIAL_HEADING_OFFSET_DEG = 270;
-/** SF34 CSL fallback keeps the legacy /models/liveries/sf34 frame: raw -X. */
-export const FSLTL_SF34_CSL_HEADING_OFFSET_DEG = 180;
 // Far/CSL models keep 180°: their nose is opposite Cesium heading-0 after the
 // glTF axis conversion. FSLTL near assets are NOT one frame, however:
 //   - <family>-wide.glb / <family>-line.glb / <family>/liveries/*.glb
@@ -85,11 +83,6 @@ export function modelHeadingOffsetDeg(tier, modelUrl) {
   // Official FSLTL base and baked whole-livery frames share the -Y nose axis.
   if (/\/fsltl\/official\//i.test(url) || /\/fsltl\/baked\//i.test(url)) {
     return FSLTL_OFFICIAL_HEADING_OFFSET_DEG;
-  }
-  // SF34 CSL fallback comes from the old /models/liveries/sf34 frame; audit
-  // shows raw -X, so it needs the far-style 180° correction.
-  if (/\/fsltl\/sf34\/csl\//i.test(url)) {
-    return FSLTL_SF34_CSL_HEADING_OFFSET_DEG;
   }
   // All wide/line/livery variants keep +X nose.
   return FSLTL_NEAR_HEADING_OFFSET_DEG;

@@ -8,7 +8,6 @@
 | --- | --- | --- | --- |
 | wide / line / 近景整机涂装 | `/models/fsltl/<family>/<family>-wide.glb`、`-line.glb`、`<family>/liveries/*.glb` | **+X** | **0°** |
 | 官方底模 / 烘焙整机 | `/models/fsltl/official/<TYPE>.glb`、`/models/fsltl/baked/<TYPE>_<CODE>.glb` | **−Y** | **270°** |
-| SF34 CSL 备用整机 | `/models/fsltl/sf34/csl/*.glb` | **−X** | **180°** |
 | 远景 / CSL / FR24 / 老涂装 | `/models/*.glb`、`/models/csl/**`、`/models/fr24/**`、`/models/liveries/**` | −Y | **180°** |
 
 `src/layers/flights/policy.js` 的 `modelHeadingOffsetDeg(tier, modelUrl)` 现在优先按 URL 判定；只有 URL 缺失时才退回 tier。`rendering.js` 与 `trackedModelDriver.js` 都把该偏移写入每个 `Model` primitive 的 `_gevHeadingOffsetDeg`，逐帧姿态更新时读取各自的值。
@@ -33,15 +32,15 @@
   - offset 270°：机头朝右，正确；
   - offset 0°：侧向错误。
 - `SHW032` / SF34，`/models/fsltl/official/SF34.glb`，航向 154.6°：
-  - offset 270°：机头朝右，正确；SF34 CSL 仅在官方底模缺失时作为备用。
+  - offset 270°：机头朝右，正确。
 - 远景 `WJA6061` / B737，`/models/b737.glb`，航向 89.8°：
   - offset 180°：机头朝右，正确。
 
 ## 兼容与回归
 
 - `aircraftLights.js` 的 `toModelSpace()` 仍按源 glTF 轴表换算，偏移变化只影响机体朝向，不改变灯位与机体的相对贴合；改后需在网页端复核航行灯/信标是否仍在翼尖和机腹。
-- `tools/audit-model-orientation.mjs` 是离线辅助：读取 GLB 节点世界变换与顶点，按资产组输出 raw 机头轴与期望偏移。脚本已按 wide / official / baked / SF34 CSL 分组，当前全量 197 个 GLB 审计 197 OK；但最终仍以运行态侧视截图为准，离线结果不能单独替代实机验收。
-- 单元测试 `test/unit.test.js` 已覆盖 wide / official / baked / 近景涂装 / SF34 CSL / 远景 CSL 六类 URL。
+- `tools/audit-model-orientation.mjs` 是离线辅助：读取 GLB 节点世界变换与顶点，按资产组输出 raw 机头轴与期望偏移。脚本已按 wide / official / baked 分组，当前全量 196 个 GLB 审计 196 OK；但最终仍以运行态侧视截图为准，离线结果不能单独替代实机验收。
+- 单元测试 `test/unit.test.js` 已覆盖 wide / official / baked / 近景涂装 / 远景 CSL 五类 URL。
 
 ## 来源
 

@@ -16,15 +16,15 @@ npm run verify:asset-baseline # 与 known-asset-baseline.json 逐项对比
 | 模块 | 指标 | 基线 | 说明 |
 |---|---|---:|---|
 | 远景 far | 机型家族 | 94 | `data/model-assets.json` |
-| 远景 far | URL 总数（家族底模 + 涂装） | 4,805 | 94 + 4,711 套远景涂装 GLB |
-| 远景 far | 三角面合计 | 24,202,168 | 2026-12-22 `verify:assets` |
+| 远景 far | URL 总数（家族底模 + 涂装） | 4,419 | 94 + 4,325 套远景涂装 GLB |
+| 远景 far | 三角面合计 | 18,268,656 | 2026-12-22 `verify:assets`（安全清理后） |
 | 近景 near | 类型 | 63 | `NEAR_MODULE.types` |
 | 近景 near | 官方底模 | 63 | `fsltlOfficialBases.json`，`/models/fsltl/official/<TYPE>.glb` 回源 baked |
 | 近景 near | baked 整机涂装 | **190** | `fsltlBakedLiveries.json` 注册表；旧文档写的 192 为过期口径，以本表为准 |
-| 近景 near | URL 总数 | 703 | 2026-12-22 `verify:assets`（0 failed） |
-| 近景 near | 三角面合计 | 8,861,875 | 2026-12-22 `verify:assets` |
+| 近景 near | URL 总数 | 555 | 2026-12-22 `verify:assets`（0 failed） |
+| 近景 near | 三角面合计 | 8,444,663 | 2026-12-22 `verify:assets`（安全清理后） |
 | 近景 near | poses JSON | 94 | 全通道静态审计 0 硬违规 |
-| 运行资产 | `public/models` 体积 | ~4.54 GB / 8,231 文件 | 不入库；由 lock + 7z 恢复 |
+| 运行资产 | `public/models` 体积 | ~4.28 GB / 7,697 文件 | 不入库；由 lock + 7z 恢复 |
 
 ## 2. 门禁基线（`npm run ci:assets`）
 

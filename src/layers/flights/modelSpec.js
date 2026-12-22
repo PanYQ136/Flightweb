@@ -31,7 +31,6 @@ import {
   nearModelUrl,
   nearSpecialBakedLiveryUrl,
   isSf34Family,
-  nearCslSf34Url,
 } from './assets/nearAssets.js';
 import { registrationLookup } from './assets/fsltlNearExtra.js';
 
@@ -494,13 +493,10 @@ export function nearModelSpec(farSpec, meta) {
     nearFamily: family,
   };
 
-  // SF34 家族：FSLTL 版 glTF 节点缩放损坏（机翼不对称、风挡 117m、尾翼分离），
-  // 六机位不合格；CSL 同机型模型干净，且保留完整航司涂装。整机替换后不再走
-  // FSLTL 底模/shader，避免破损几何进入跟随态。
+  // SF34 家族：官方 SF34 已重烘（机翼/风挡/尾翼几何正常），且 sf34.poses.json
+  // 能命中 105/105 个节点，0/100% 有 2 块襟翼矩阵变化。原生动画优先；
+  // 2026-12-22 起不再保留 CSL 备用整机副本，官方底模缺失时按通用 near 路径降级。
   if (isSf34Family(family)) {
-    // 2026-12-10：官方 SF34 已重烘（机翼/风挡/尾翼几何正常），且 sf34.poses.json
-    // 能命中 105/105 个节点，0/100% 有 2 块襟翼矩阵变化。原生动画优先于 CSL
-    // 静态整机；只有官方底模缺失时才退回 CSL。
     const officialSf34 = nearOfficialBaseUrl(family);
     if (officialSf34) {
       return {
@@ -517,24 +513,6 @@ export function nearModelSpec(farSpec, meta) {
           trailAnchorForModel(officialSf34) || common.trailAnchorNative,
         visualCenterNative:
           visualCenterForModel(officialSf34) || visualCenterForModel(baseUrl),
-      };
-    }
-    const csl = nearCslSf34Url(airline);
-    if (csl) {
-      return {
-        ...common,
-        url: csl,
-        baseUrl: csl,
-        liveryMode: 'baked',
-        livery: true,
-        selectedBase: false,
-        // 贴图已烘进 GLB，不能再叠加顶点色/整体染色。
-        blendAmount: 0,
-        nativeRadiusM: 11.2,
-        bellyM: 7.4,
-        trailAnchorNative: trailAnchorForModel(csl) || common.trailAnchorNative,
-        visualCenterNative:
-          visualCenterForModel(csl) || visualCenterForModel(baseUrl),
       };
     }
   }
