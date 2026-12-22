@@ -46,6 +46,7 @@ let _openskyTokenExpiry = 0;
 /** @type {Promise<string|null>|null} In-flight token refresh promise (coalesces concurrent callers). */
 let _openskyTokenPromise = null;
 import {
+  adsbLolFallbackAnchor,
   createOpenSkyViewCache,
   endBody,
   openSkyBboxForRequest,
@@ -157,6 +158,57 @@ let _openskyCooldownStatus = 429;
 /** Cooldown scope: `*` for rate limits, otherwise the view/cache key. */
 let _openskyCooldownKey = 'global';
 const _openskySnapshotInFlight = new Map();
+/**
+ * Upper bound for serving a cached OpenSky body while revalidating in the
+ * background. Beyond this (e.g. a tab left asleep for hours), the snapshot is
+ * too old to show as real-time traffic, so the route waits for a fresh fetch
+ * or the regional fallback instead.
+ */
+const OPENSKY_MAX_STALE_MS = 10 * 60_000;
+/**
+ * Cold-start first-frame budget: when a viewport request has an anchor and no
+ * cached snapshot, wait at most this long for OpenSky before racing in the
+ * regional fallback. The OpenSky request keeps running and warms the cache.
+ * Overridable for tuning/tests.
+ */
+const OPENSKY_COLD_START_BUDGET_DEFAULT_MS = 2_500;
+function openSkyColdStartBudgetMs() {
+  const raw = Number(process.env.OPENSKY_COLD_START_BUDGET_MS);
+  return Number.isFinite(raw) && raw >= 0
+    ? raw
+    : OPENSKY_COLD_START_BUDGET_DEFAULT_MS;
+}
+function openSkyMaxStaleMs() {
+  const raw = Number(process.env.OPENSKY_MAX_STALE_MS);
+  return Number.isFinite(raw) && raw >= 60_000 ? raw : OPENSKY_MAX_STALE_MS;
+}
+/**
+ * Wait for a promise up to budgetMs without cancelling it. The timer is
+ * cleared on every outcome and unref'd so a pending race never keeps the
+ * process/test runner alive.
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {number} budgetMs
+ * @returns {Promise<{type:'ok',value:T}|{type:'timeout'}|{type:'error',error:unknown}>}
+ */
+async function raceWithBudget(promise, budgetMs) {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ type: 'timeout' }), budgetMs);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([
+      promise.then(
+        (value) => ({ type: 'ok', value }),
+        (error) => ({ type: 'error', error }),
+      ),
+      timeout,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 /**
  * Picks the cache TTL from the remaining daily credit budget.
  * Client polls every 30 s, so tiers ≤30 s cost the same 480 credits/h; the
@@ -372,6 +424,7 @@ function normalizeOpenSkyAuthMode(value) {
  * @param {string} opts.requestedMode - The auth mode the config requested.
  * @param {string} opts.usedMode - The auth mode actually used for the upstream call.
  * @param {string} opts.reason - Human-readable reason string for diagnostics.
+ * @param {number} [opts.upstreamMs] - Wall time of the upstream snapshot attempt.
  * @returns {Record<string,string>} Header object.
  */
 function buildOpenSkyHeaders({
@@ -381,6 +434,7 @@ function buildOpenSkyHeaders({
   reason,
   staleSeconds,
   retryAfterSeconds,
+  upstreamMs,
 }) {
   const headers = {
     'Content-Type': 'application/json',
@@ -399,7 +453,130 @@ function buildOpenSkyHeaders({
     headers['X-OpenSky-Retry-After-Seconds'] = String(
       Math.round(retryAfterSeconds),
     );
+  if (Number.isFinite(upstreamMs)) {
+    const rounded = Math.max(0, Math.round(upstreamMs));
+    headers['X-OpenSky-Upstream-Ms'] = String(rounded);
+    headers['Server-Timing'] = `opensky;dur=${rounded}`;
+  }
   return headers;
+}
+
+/**
+ * Single-flight OpenSky snapshot refresh. Extracted so both foreground
+ * requests and background stale-while-revalidate refreshes share the same
+ * coalescing, adaptive-TTL and cache-writeback path.
+ * @param {string} cacheKey
+ * @param {{url?:string}|null} view
+ * @param {string} requestedMode
+ */
+function startOpenSkySnapshotRefresh(cacheKey, view, requestedMode) {
+  const refresh = coalesceProxyRequest(
+    _openskySnapshotInFlight,
+    cacheKey,
+    async () => {
+      const startedAt = Date.now();
+      const headers = { Accept: 'application/json' };
+      let usedMode = 'anon';
+      let reason = 'forced_anonymous';
+
+      if (requestedMode === 'basic') {
+        // OpenSky no longer accepts a Basic header, so sending
+        // OPENSKY_USERNAME / OPENSKY_PASSWORD would only fail; ask
+        // anonymously and say once what to configure instead.
+        if (!_openskyBasicRetiredWarned) {
+          console.warn(
+            '[OpenSky] OPENSKY_AUTH_MODE=basic: OpenSky retired username/password sign-in on 2026-03-18, so flights load anonymously (rate-limited). Use OAuth client credentials: OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET, or OPENSKY_CREDENTIALS_FILE.',
+          );
+          _openskyBasicRetiredWarned = true;
+        }
+        reason = 'basic_retired';
+      } else if (requestedMode === 'oauth') {
+        const token = await getOpenSkyToken();
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+          usedMode = 'oauth';
+          reason = 'oauth_token';
+        } else {
+          reason = 'oauth_invalid_or_missing';
+        }
+      } else if (requestedMode === 'auto') {
+        const token = await getOpenSkyToken();
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+          usedMode = 'oauth';
+          reason = 'oauth_token';
+        } else {
+          reason = 'missing_oauth_creds';
+        }
+      }
+
+      const { upstream, body } = await fetchOpenSkyStates(
+        headers,
+        view?.url,
+        cacheKey,
+      );
+      const upstreamMs = Date.now() - startedAt;
+
+      const sourceEpochMs = upstream.ok ? openSkySourceEpochMs(body) : null;
+      // Refine the reason string to reflect the actual outcome
+      if (upstream.ok && reason === 'forced_anonymous') {
+        reason = 'anonymous_ok';
+      } else if (
+        upstream.ok &&
+        usedMode === 'oauth' &&
+        reason === 'oauth_token'
+      ) {
+        reason = 'oauth_ok';
+      }
+
+      // Only cache successful responses — error responses (401/403/429/5xx)
+      // should not be served from cache on subsequent requests
+      if (upstream.ok) {
+        _openskyCache.put(cacheKey, {
+          body,
+          status: upstream.status,
+          // Age the cache from when the body landed, not from when the
+          // request entered the handler: a slow attempt would otherwise be
+          // born older than it is, and one that outlives its own TTL would
+          // be stored already stale and force the next poll upstream too.
+          at: Date.now(),
+          sourceEpochMs,
+          meta: {
+            requestedMode,
+            usedMode,
+            reason,
+            upstreamMs,
+          },
+        });
+        // Credit governor: adapt the cache TTL to the remaining daily
+        // budget so a continuously-open app stretches its polls instead of
+        // exhausting the quota mid-day. Success also clears any cooldown.
+        const remainingRaw = upstream.headers.get('x-rate-limit-remaining');
+        // Number(null) === 0 would clamp the TTL to the 300 s tier just
+        // because the header was absent; treat missing as unknown instead.
+        const remaining =
+          remainingRaw == null || remainingRaw === ''
+            ? NaN
+            : Number(remainingRaw);
+        _openskyTtlMs = openskyAdaptiveTtlMs(remaining);
+        _openskyCooldownUntil = 0;
+        _openskyCooldownKey = 'global';
+      }
+
+      return {
+        upstream,
+        body,
+        usedMode,
+        reason,
+        sourceEpochMs,
+        upstreamMs,
+      };
+    },
+  );
+  // SWR / cold-start race callers may stop awaiting after a timeout; mark
+  // rejections handled so a late timeout never becomes an unhandled rejection.
+  refresh.promise.catch(() => {});
+  return refresh;
 }
 
 async function serveAdsbLolPointFallback(
@@ -407,8 +584,21 @@ async function serveAdsbLolPointFallback(
   res,
   requestedMode,
   reason,
-  { prefer = null, requested = 'opensky' } = {},
+  { prefer = null, requested = null } = {},
 ) {
+  const requestedFeed =
+    requested ||
+    (() => {
+      try {
+        const srcRaw = String(
+          new URL(req.url || '/', 'http://localhost').searchParams.get('src') ||
+            '',
+        ).toLowerCase();
+        return FEED_IDS.includes(srcRaw) ? srcRaw : 'opensky';
+      } catch {
+        return 'opensky';
+      }
+    })();
   const fallback = await fetchAdsbLolPointFallback(req, prefer);
   if (!fallback) return false;
   // 区域兜底只覆盖 250 nm：被跟踪目标可能在圈外，补一次单机查询再发。
@@ -424,7 +614,7 @@ async function serveAdsbLolPointFallback(
       reason,
     }),
     'X-Flight-Source': fallback.source || 'adsb.lol',
-    'X-Flight-Requested': requested,
+    'X-Flight-Requested': requestedFeed,
     'X-Flight-Coverage': `${ADSBLOL_POINT_RADIUS_NM}nm regional fallback`,
     'X-Flight-Count': String(fallback.count),
     'X-Feed-Age-Ms': String(Math.max(0, Date.now() - fallback.cachedAt)),
@@ -490,7 +680,14 @@ export function openSkyProxy() {
         res.setHeader('X-Flight-Requested', requested);
         if (requested !== 'opensky') {
           // 所选区域源优先；失败落回 OpenSky 主链（客户端据 requested/actual 标降级）。
-          if (
+          // 失败原因用正交头显式告知前端，避免“选了 adsb.lol 却悄悄返回 OpenSky”。
+          const manualAnchor = adsbLolFallbackAnchor(req);
+          if (!manualAnchor) {
+            res.setHeader(
+              'X-Flight-Fallback-Reason',
+              `manual_${requested}_missing_bounds`,
+            );
+          } else if (
             await serveAdsbLolPointFallback(
               req,
               res,
@@ -498,8 +695,14 @@ export function openSkyProxy() {
               `manual_${requested}`,
               { prefer: requested, requested },
             )
-          )
+          ) {
             return;
+          } else {
+            res.setHeader(
+              'X-Flight-Fallback-Reason',
+              `manual_${requested}_upstream_unavailable`,
+            );
+          }
         }
         const requestedMode = normalizeOpenSkyAuthMode(
           process.env.OPENSKY_AUTH_MODE,
@@ -516,11 +719,17 @@ export function openSkyProxy() {
         const inCooldown =
           now < _openskyCooldownUntil &&
           (_openskyCooldownKey === '*' || _openskyCooldownKey === cacheKey);
-        // Fresh-enough cache (adaptive TTL) OR any cache during a 429
-        // cooldown: serve it without touching upstream. Stale-during-cooldown
-        // is deliberate (credit governor): last-good planes beat a dead layer.
+        // Fresh-enough cache (adaptive TTL) OR a not-too-old cache during a
+        // 429 cooldown: serve it without touching upstream. Stale-during-
+        // cooldown is deliberate (credit governor): last-good planes beat a
+        // dead layer, but the max-stale cap stops hours-old ghost traffic.
         const cached = _openskyCache.get(cacheKey);
-        if (cached && (now - cached.at < _openskyTtlMs || inCooldown)) {
+        const cacheAgeMs = cached ? now - cached.at : Infinity;
+        if (
+          cached &&
+          (cacheAgeMs < _openskyTtlMs ||
+            (inCooldown && cacheAgeMs < openSkyMaxStaleMs()))
+        ) {
           if (
             openSkySourceIsStale(cached.sourceEpochMs, now) &&
             (await serveAdsbLolPointFallback(
@@ -537,7 +746,7 @@ export function openSkyProxy() {
             usedMode: 'unknown',
             reason: 'cached',
           };
-          const isStale = now - cached.at >= _openskyTtlMs;
+          const isStale = cacheAgeMs >= _openskyTtlMs;
           const tracked = await withTrackedTarget(cached.body, trackedIcao);
           res.writeHead(cached.status || 200, {
             ...buildOpenSkyHeaders({
@@ -549,12 +758,52 @@ export function openSkyProxy() {
                   ? 'rate_limited_serving_stale'
                   : `upstream_http_${_openskyCooldownStatus}_serving_stale`
                 : cachedMeta.reason || 'cached',
-              staleSeconds: isStale ? (now - cached.at) / 1000 : undefined,
+              staleSeconds: isStale ? cacheAgeMs / 1000 : undefined,
               retryAfterSeconds: inCooldown
                 ? (_openskyCooldownUntil - now) / 1000
                 : undefined,
+              upstreamMs: cachedMeta.upstreamMs,
             }),
-            'X-Feed-Age-Ms': String(Math.max(0, now - cached.at)),
+            'X-Feed-Age-Ms': String(Math.max(0, cacheAgeMs)),
+            ...tracked.headers,
+          });
+          endBody(req, res, tracked.body);
+          return;
+        }
+        // Stale-while-revalidate: TTL expired but the snapshot is still within
+        // the max-stale window and upstream is not cooling down. Serve the
+        // cached body immediately (STALE-cued) and refresh in the background
+        // so the first frame never blocks on OpenSky's cold-start latency.
+        if (cached && !inCooldown && cacheAgeMs < openSkyMaxStaleMs()) {
+          if (!_openskySnapshotInFlight.has(cacheKey)) {
+            const allowed =
+              !_openskyUpstreamAllow ||
+              _openskyUpstreamAllow(clientNetworkKey(req));
+            if (allowed) {
+              startOpenSkySnapshotRefresh(cacheKey, view, requestedMode);
+              res.setHeader('X-OpenSky-Refresh', 'background');
+            } else {
+              res.setHeader('X-OpenSky-Refresh', 'rate_capped');
+            }
+          } else {
+            res.setHeader('X-OpenSky-Refresh', 'in_flight');
+          }
+          const cachedMeta = cached.meta || {
+            requestedMode,
+            usedMode: 'unknown',
+            reason: 'cached_stale',
+          };
+          const tracked = await withTrackedTarget(cached.body, trackedIcao);
+          res.writeHead(cached.status || 200, {
+            ...buildOpenSkyHeaders({
+              cacheStatus: 'STALE',
+              requestedMode: cachedMeta.requestedMode || requestedMode,
+              usedMode: cachedMeta.usedMode || 'unknown',
+              reason: 'stale_while_revalidate',
+              staleSeconds: cacheAgeMs / 1000,
+              upstreamMs: cachedMeta.upstreamMs,
+            }),
+            'X-Feed-Age-Ms': String(Math.max(0, cacheAgeMs)),
             ...tracked.headers,
           });
           endBody(req, res, tracked.body);
@@ -596,11 +845,14 @@ export function openSkyProxy() {
           return;
         }
 
-        // Spend guard. Only requests that would actually REACH the upstream
-        // count: the cache-hit path above returned already, and a cache hit
-        // costs no credit. A client that mints view keys faster than the cap
-        // gets the free regional source instead of a 4-credit upstream call.
+        // Spend guard. Only requests that would actually START a new upstream
+        // fetch count. A request coalesced onto an already in-flight refresh
+        // (background SWR or a parallel tab) must not be charged again, and a
+        // cache hit above costs no credit. A client that mints view keys
+        // faster than the cap gets the free regional source instead.
+        const inFlightExisting = _openskySnapshotInFlight.get(cacheKey);
         if (
+          !inFlightExisting &&
           _openskyUpstreamAllow &&
           !_openskyUpstreamAllow(clientNetworkKey(req))
         ) {
@@ -628,105 +880,39 @@ export function openSkyProxy() {
           return;
         }
 
-        const refresh = coalesceProxyRequest(
-          _openskySnapshotInFlight,
-          cacheKey,
-          async () => {
-            const headers = { Accept: 'application/json' };
-            let usedMode = 'anon';
-            let reason = 'forced_anonymous';
-
-            if (requestedMode === 'basic') {
-              // OpenSky no longer accepts a Basic header, so sending
-              // OPENSKY_USERNAME / OPENSKY_PASSWORD would only fail; ask
-              // anonymously and say once what to configure instead.
-              if (!_openskyBasicRetiredWarned) {
-                console.warn(
-                  '[OpenSky] OPENSKY_AUTH_MODE=basic: OpenSky retired username/password sign-in on 2026-03-18, so flights load anonymously (rate-limited). Use OAuth client credentials: OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET, or OPENSKY_CREDENTIALS_FILE.',
-                );
-                _openskyBasicRetiredWarned = true;
-              }
-              reason = 'basic_retired';
-            } else if (requestedMode === 'oauth') {
-              const token = await getOpenSkyToken();
-              if (token) {
-                headers.Authorization = `Bearer ${token}`;
-                usedMode = 'oauth';
-                reason = 'oauth_token';
-              } else {
-                reason = 'oauth_invalid_or_missing';
-              }
-            } else if (requestedMode === 'auto') {
-              const token = await getOpenSkyToken();
-              if (token) {
-                headers.Authorization = `Bearer ${token}`;
-                usedMode = 'oauth';
-                reason = 'oauth_token';
-              } else {
-                reason = 'missing_oauth_creds';
-              }
-            }
-
-            const { upstream, body } = await fetchOpenSkyStates(
-              headers,
-              view?.url,
-              cacheKey,
-            );
-
-            const sourceEpochMs = upstream.ok
-              ? openSkySourceEpochMs(body)
-              : null;
-            // Refine the reason string to reflect the actual outcome
-            if (upstream.ok && reason === 'forced_anonymous') {
-              reason = 'anonymous_ok';
-            } else if (
-              upstream.ok &&
-              usedMode === 'oauth' &&
-              reason === 'oauth_token'
+        const refresh = inFlightExisting
+          ? { promise: inFlightExisting, shared: true }
+          : startOpenSkySnapshotRefresh(cacheKey, view, requestedMode);
+        let refreshResult;
+        const budgetMs = openSkyColdStartBudgetMs();
+        // First-frame budget: only on a cache miss with a regional anchor.
+        // The OpenSky promise keeps running and warms the cache if the
+        // regional fallback wins the race.
+        if (!cached && adsbLolFallbackAnchor(req) && budgetMs > 0) {
+          const winner = await raceWithBudget(refresh.promise, budgetMs);
+          if (winner.type === 'ok') {
+            refreshResult = winner.value;
+          } else if (winner.type === 'timeout') {
+            if (
+              await serveAdsbLolPointFallback(
+                req,
+                res,
+                requestedMode,
+                'opensky_cold_start_budget_regional_fallback',
+              )
             ) {
-              reason = 'oauth_ok';
+              return;
             }
-
-            // Only cache successful responses — error responses (401/403/429/5xx)
-            // should not be served from cache on subsequent requests
-            if (upstream.ok) {
-              _openskyCache.put(cacheKey, {
-                body,
-                status: upstream.status,
-                // Age the cache from when the body landed, not from when the
-                // request entered the handler: a slow attempt would otherwise be
-                // born older than it is, and one that outlives its own TTL would
-                // be stored already stale and force the next poll upstream too.
-                at: Date.now(),
-                sourceEpochMs,
-                meta: {
-                  requestedMode,
-                  usedMode,
-                  reason,
-                },
-              });
-              // Credit governor: adapt the cache TTL to the remaining daily
-              // budget so a continuously-open app stretches its polls instead of
-              // exhausting the quota mid-day. Success also clears any cooldown.
-              const remaining = Number(
-                upstream.headers.get('x-rate-limit-remaining'),
-              );
-              _openskyTtlMs = openskyAdaptiveTtlMs(remaining);
-              _openskyCooldownUntil = 0;
-              _openskyCooldownKey = 'global';
-            }
-
-            return {
-              upstream,
-              body,
-              usedMode,
-              reason,
-              sourceEpochMs,
-            };
-          },
-        );
-        let { upstream, body, usedMode, reason, sourceEpochMs } =
-          await refresh.promise;
+            refreshResult = await refresh.promise;
+          } else {
+            // Surface the original error through the route catch below.
+            refreshResult = await refresh.promise;
+          }
+        } else {
+          refreshResult = await refresh.promise;
+        }
+        let { upstream, body, usedMode, reason, sourceEpochMs, upstreamMs } =
+          refreshResult;
         if (
           upstream.ok &&
           // P2-4：慢请求下 now 是请求开始的旧时刻，判 stale 必须用当前时刻。
@@ -761,6 +947,7 @@ export function openSkyProxy() {
                 reason: `${reason}_serving_stale`,
                 staleSeconds: (now - lastGood.at) / 1000,
                 retryAfterSeconds: cooldownMs / 1000,
+                upstreamMs: lastGood.meta?.upstreamMs,
               }),
               ...tracked.headers,
             });
@@ -813,6 +1000,7 @@ export function openSkyProxy() {
             requestedMode,
             usedMode,
             reason,
+            upstreamMs,
           }),
           ...tracked.headers,
         });
@@ -839,6 +1027,8 @@ export function openSkyProxy() {
                 cachedMeta.requestedMode || OPENSKY_AUTH_MODE_DEFAULT,
               usedMode: cachedMeta.usedMode || 'unknown',
               reason: cachedMeta.reason || 'cached_stale',
+              staleSeconds: (Date.now() - cachedOnError.at) / 1000,
+              upstreamMs: cachedMeta.upstreamMs,
             }),
             ...tracked.headers,
           });

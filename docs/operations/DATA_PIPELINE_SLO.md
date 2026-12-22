@@ -21,6 +21,30 @@ FlightWeb 是实时 ADS-B 流，不承担历史回填/批处理幂等职责。SL
 
 弱网/低配实测不达标的结果记在 `docs/performance/DEMO_COLDSTART_BASELINE.md`，不在这里伪装成 SLO 通过。
 
+### OpenSky 快照弹性（R26）
+
+`server/providers/aircraft/opensky.js` 的 `/api/flights` 主链在 2026-12-22 加固：
+
+- **冷启动首帧预算**：无缓存且请求带视口锚点（`lat/lon/height`）时，最多等待
+  `OPENSKY_COLD_START_BUDGET_MS`（默认 2500 ms）；超时即与 250 nm 区域兜底
+  （adsb.lol → adsb.fi）竞速，OpenSky 的共享 Promise 不取消，完成后在后台写缓存，
+  下一次轮询直接 `HIT`。设 0 可关闭竞速。
+- **Stale-While-Revalidate**：缓存超过自适应 TTL（9/30/90/300 s）但仍在
+  `OPENSKY_MAX_STALE_MS`（默认 600 s）内且未冷却时，立即返回旧快照并标
+  `X-OpenSky-Cache: STALE`、`X-OpenSky-Refresh: background`，同时单飞触发后台刷新；
+  并发轮询看到 `X-OpenSky-Refresh: in_flight` 且不重复扣上游预算。
+- **配额闸门修正**：只有真正新发起刷新才扣 `_openskyUpstreamAllow` 的 12/min 预算；
+  命中 in-flight 或缓存不扣。`X-Rate-Limit-Remaining` 缺失时按未知处理（基础 TTL），
+  不再因 `Number(null)=0` 误落 300 s 档。
+- **正交诊断头**：`X-Flight-Requested`、`X-Flight-Source`、
+  `X-Flight-Fallback-Reason`、`X-OpenSky-Cache`、`X-OpenSky-Refresh`、
+  `X-OpenSky-Upstream-Ms`、`Server-Timing: opensky;dur=...` 互不覆盖。手动选源
+  `src=adsblol|adsbfi` 缺坐标返回 `manual_<src>_missing_bounds`，区域源失败回落
+  `manual_<src>_upstream_unavailable`；前端 `standalone.js` 把它们写入
+  `degradedReason` 并沿用 `degraded` 标记。
+- 单元测试：`test/unit-opensky-resilience.test.js`（4 项：手动缺坐标原因、
+  SWR 合并刷新、冷启动竞速暖缓存、前端 degradedReason）。
+
 ## 指标端点
 
 ### `GET /api/sources/health`

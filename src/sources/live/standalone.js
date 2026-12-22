@@ -90,6 +90,9 @@ export function createFlightSource({
       if (!response.ok) throw openSkyError(response);
       const actualSource =
         header(response, 'x-flight-source') || feedSource(response, 'Flights');
+      // 正交降级原因：手动选源缺少视口坐标/区域源失败回退 OpenSky 等。
+      const fallbackReason =
+        header(response, 'x-flight-fallback-reason') || null;
       const nowMs = now();
       const feedAgeMs = finite(header(response, 'x-feed-age-ms'));
       return {
@@ -109,7 +112,8 @@ export function createFlightSource({
         }),
         // R1：所选源与实际生效源；不一致即降级（chip ↓ 标记 + 状态栏口径）。
         requestedSource: feed,
-        degraded: isDegraded(feed, actualSource),
+        degraded: isDegraded(feed, actualSource) || Boolean(fallbackReason),
+        degradedReason: fallbackReason,
         status: response.status,
       };
     },
