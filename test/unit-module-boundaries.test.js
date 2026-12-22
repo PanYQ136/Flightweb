@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -101,4 +101,39 @@ test('Cesium private node fields stay inside the compatibility adapter', () => {
   assert.match(adapter, /export function listModelNodeNames/);
   assert.match(adapter, /export function modelNodeTransformToRoot/);
   assert.match(adapter, privateAccess);
+});
+
+test('groundFloor is one factory with an explicit terrain facade', () => {
+  const factory = read('src/services/groundFloor.js');
+  const facade = read('src/geo/groundFloor.js');
+  assert.match(
+    factory,
+    /export function createGroundFloor\(\{ terrain, signal \}\)/,
+  );
+  assert.doesNotMatch(factory, /from '\.\.\/state\/terrainHeights\.js'/);
+  assert.match(
+    facade,
+    /import \{ createGroundFloor \} from '\.\.\/services\/groundFloor\.js'/,
+  );
+  assert.match(
+    facade,
+    /import \* as terrain from '\.\.\/state\/terrainHeights\.js'/,
+  );
+  assert.match(facade, /createGroundFloor\(\{ terrain \}\)/);
+  assert.doesNotMatch(
+    facade,
+    /function coarseFloorCoord|function floorAltitudeM/,
+  );
+});
+
+test('flights entry is explicit app assembly, not the old data singleton', () => {
+  assert.equal(existsSync(path.join(ROOT, 'src/data/flights.js')), false);
+  const entry = read('src/app/flightsLayer.js');
+  assert.match(
+    entry,
+    /import \{ defaultSurface \} from '\.\.\/state\/surfaceServices\.js'/,
+  );
+  assert.match(entry, /createApplicationFlights\(\{/);
+  assert.match(entry, /surface: defaultSurface/);
+  assert.doesNotMatch(entry, /from '[^']*data\/flights/);
 });

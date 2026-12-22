@@ -187,7 +187,7 @@ data/model-assets.json      机型家族注册表（唯一源，生成 modelAsse
 
 ```powershell
 npm run ci               # static + boundaries + format + unit + perf + build:api + build + budget:bundle
-npm run test:unit        # node:test；当前 541 项（纯源码检出时 3 项资产依赖测试自动 skip）
+npm run test:unit        # node:test；当前 543 项（纯源码检出时 3 项资产依赖测试自动 skip）
 npm run verify:static    # ESLint strict + tsc + i18n keys
 npm run verify:boundaries # 仓库边界审计：受限路径/本地 env/凭证/回环默认/工具链暴露
 npm run budget:bundle    # dist/assets JS 体积预算门禁
