@@ -76,6 +76,32 @@ test('queries delegates read-only inventory surfaces', () => {
   assert.doesNotMatch(inventory, /from '\.\/queries\.js'/);
 });
 
+test('queries methods split stays composed and one-way', () => {
+  const entry = read('src/layers/flights/queriesMethods.js');
+  assert.match(entry, /from '\.\/queriesParams\.js'/);
+  assert.match(entry, /from '\.\/queriesTracking\.js'/);
+  assert.match(entry, /from '\.\/queriesRead\.js'/);
+  assert.match(entry, /createQueryParamsMethods\(/);
+  assert.match(entry, /createQueryTrackingMethods\(/);
+  assert.match(entry, /createQueryReadMethods\(/);
+  assert.doesNotMatch(entry, /^\s{4}setParams\(/m);
+  assert.doesNotMatch(entry, /^\s{4}setTrackedFlaps\(/m);
+
+  for (const [file, factory] of [
+    ['queriesParams.js', 'createQueryParamsMethods'],
+    ['queriesTracking.js', 'createQueryTrackingMethods'],
+    ['queriesRead.js', 'createQueryReadMethods'],
+  ]) {
+    const source = read(`src/layers/flights/${file}`);
+    assert.match(source, new RegExp(`export function ${factory}`));
+    assert.doesNotMatch(
+      source,
+      /\b(?:from\s+|import\s*\(\s*)['"]\.\/(?:queriesMethods|queries)\.js['"]/,
+    );
+    assert.doesNotMatch(source, /\bthis\.\w+/);
+  }
+});
+
 test('detail-card weather requests live in their own module', () => {
   const card = read('src/ui/flightDetailCard.js');
   const sources = read('src/ui/flightDetailCardSources.js');
@@ -121,6 +147,9 @@ test('Cesium private node fields stay inside the compatibility adapter', () => {
     'src/layers/flights/aircraftPoseCore.js',
     'src/layers/flights/aircraftPose.js',
     'src/layers/flights/queriesMethods.js',
+    'src/layers/flights/queriesParams.js',
+    'src/layers/flights/queriesTracking.js',
+    'src/layers/flights/queriesRead.js',
     'runtime-check.html',
   ]) {
     assert.doesNotMatch(read(rel), privateAccess, rel);
