@@ -37,6 +37,8 @@ jobs:
         run: npm run build:api
       - name: Web build
         run: npm run build
+      - name: Bundle size budget
+        run: npm run budget:bundle
       - name: Asset modules (only when the 4 GB FSLTL pack is mounted)
         shell: pwsh
         run: |

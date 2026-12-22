@@ -19,11 +19,12 @@ npm run ci
 | ------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 静态门禁     | `npm run verify:static`            | ESLint / `tsc --noEmit` / i18n 键校验失败；`tsconfig` 保持 `checkJs:false`，32 个核心纯模块（geo/domain/render/state）以 `// @ts-check` 文件级渐进强制 |
 | 格式门禁     | `npm run format:check`             | Prettier 格式不一致（`.gitattributes` 固定 LF）                                                                                                        |
-| 单测         | `npm run test:unit`                | 任一 `test/unit-*.test.js` 失败（537 项；3 项读取 `public/models` 的资产测试在受限资产缺失时明确 skip）                                                |
+| 单测         | `npm run test:unit`                | 任一 `test/unit-*.test.js` 失败（541 项；3 项读取 `public/models` 的资产测试在受限资产缺失时明确 skip）                                                |
 | 视图性能     | `npm run test:unit:perf`           | `unit-view-perf.test.js` 失败                                                                                                                          |
 | 机型注册表   | `npm run check:model-assets:files` | 94 个 GLB 头/注册表不一致；纯源码检出无 `public/models` 时打印跳过并 exit 0（设 `FLIGHTWEB_REQUIRE_MODEL_ASSETS=1` 可强制要求）                        |
 | API 构建     | `npm run build:api`                | 服务端入口构建失败                                                                                                                                     |
 | 前端构建     | `npm run build`                    | Vite 构建失败，含 public 小资产复制（`fs/promises.cp`）                                                                                                |
+| 体积预算     | `npm run budget:bundle`            | `dist/assets` JS 超预算（单 chunk > 600 KiB raw / 170 KiB gzip，总量 > 8 MiB raw / 2 MiB gzip）；基线见 `docs/performance/BUNDLE_BUDGET.md`             |
 | 资产（可选） | `npm run verify:assets`            | 仅当 `public/models/fsltl` 存在时跑；4 GB 资产不在 Git 仓库                                                                                            |
 
 ## 本机发布门禁（R26）
