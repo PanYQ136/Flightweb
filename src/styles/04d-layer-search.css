@@ -1,0 +1,285 @@
+/* 机场图层搜索浮层：挂在右侧地图工具下方；只有用户打开图层才出现。 */
+#airport-search {
+  position: absolute;
+  top: 274px;
+  right: var(--hud-edge);
+  z-index: 28;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  max-height: calc(100vh - 300px);
+  overflow: hidden;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-md);
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+  color: #dfe8ef;
+  font-size: 12px;
+}
+#airport-search[hidden] {
+  display: none;
+}
+#airport-search .as-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hud-border);
+}
+#airport-search .as-head strong {
+  color: #f2f7fc;
+  font-size: 12px;
+}
+#airport-search .as-count {
+  color: #7f91a0;
+  font-size: 10px;
+}
+#airport-search .as-close {
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--hud-radius-sm);
+  background: transparent;
+  color: #dfe8ef;
+  font-size: 16px;
+  cursor: pointer;
+}
+#airport-search .as-close:hover {
+  background: rgb(255 255 255 / 7%);
+  color: #9ecbff;
+}
+#airport-search input {
+  height: 32px;
+  margin: 8px 10px;
+  padding: 0 8px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-sm);
+  outline: none;
+  background: #0a0f15;
+  color: #e8eef5;
+  font-size: 12px;
+}
+#airport-search input:focus {
+  border-color: rgb(88 166 255 / 70%);
+}
+#airport-search .as-scopes {
+  display: flex;
+  gap: 4px;
+  margin: 0 10px 7px;
+  padding: 4px;
+  border-radius: var(--hud-radius-md);
+  background: rgb(255 255 255 / 5%);
+}
+#airport-search .as-scope {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--hud-radius-sm);
+  background: transparent;
+  color: #9fb0bf;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#airport-search .as-scope:hover {
+  background: rgb(255 255 255 / 7%);
+  color: #e6f2fb;
+}
+#airport-search .as-scope[aria-selected='true'],
+#airport-search .as-scope.is-active {
+  border-color: rgb(88 166 255 / 45%);
+  background: rgb(88 166 255 / 16%);
+  color: #dceeff;
+}
+#airport-search .as-scope:focus-visible {
+  outline: 2px solid rgb(88 166 255 / 75%);
+  outline-offset: 0;
+}
+#airport-search .as-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  padding: 0 12px 8px;
+  color: #7890a3;
+  font-size: 10px;
+}
+#airport-search .as-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: #8fa2b2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#airport-search .as-clear-saved {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #9ecbff;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+#airport-search .as-results {
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--hud-border);
+}
+#airport-search .as-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: stretch;
+  border-top: 1px solid rgb(255 255 255 / 7%);
+}
+#airport-search .as-row:first-child {
+  border-top: 0;
+}
+#airport-search .as-row:hover,
+#airport-search .as-row:focus-within {
+  background: rgb(88 166 255 / 12%);
+}
+#airport-search .as-result {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 20px;
+  grid-template-areas:
+    'code name badge'
+    'code meta badge';
+  align-items: center;
+  gap: 0 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 4px 8px 12px;
+  border: 0;
+  background: transparent;
+  color: #dfe8ef;
+  text-align: left;
+  cursor: pointer;
+}
+#airport-search .as-result:focus-visible {
+  outline: 2px solid rgb(88 166 255 / 75%);
+  outline-offset: -2px;
+}
+#airport-search .as-code {
+  grid-area: code;
+  color: #9ecbff;
+  font-size: 11px;
+  font-weight: 600;
+}
+#airport-search .as-name {
+  grid-area: name;
+  overflow: hidden;
+  color: #e8eef5;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#airport-search .as-meta-text {
+  grid-area: meta;
+  overflow: hidden;
+  color: #8fa2b2;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#airport-search .as-star {
+  align-self: center;
+  justify-self: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #8fa2b2;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+#airport-search .as-star:hover,
+#airport-search .as-star:focus-visible {
+  background: rgb(255 207 106 / 10%);
+  color: #ffcf6a;
+  outline: none;
+}
+#airport-search .as-star.is-active {
+  color: #ffcf6a;
+}
+#airport-search .as-badge {
+  grid-area: badge;
+  align-self: center;
+  justify-self: end;
+  color: #8fa2b2;
+  font-size: 9px;
+}
+#airport-search .as-badge[data-type='large_airport'] {
+  color: #9ecbff;
+}
+#airport-search .as-empty {
+  display: grid;
+  gap: 4px;
+  padding: 12px 12px;
+  color: #8fa2b2;
+  font-size: 10px;
+}
+#airport-search .as-empty strong {
+  color: #dfe8ef;
+  font-size: 11px;
+  font-weight: 500;
+}
+#airport-search .as-empty span {
+  font-size: 10px;
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  #map-tools {
+    top: 82px;
+  }
+  #airport-detail {
+    top: 12px;
+    max-height: calc(100vh - 68px);
+  }
+  #airport-detail.is-expanded {
+    top: 50%;
+    max-height: none;
+    height: calc(100vh - 16px);
+  }
+  #airport-search {
+    top: 244px;
+    max-height: calc(100vh - 256px);
+  }
+}
+
+/* 手机竖屏：机场卡不再按桌面 300px 宽覆盖右侧地图工具列。
+   收到工具栏左侧后，宽度随视口收窄；顶部下移让开右上工具与地图栏，
+   底部停在状态栏上方。 */
+@media (max-width: 480px) and (orientation: portrait) {
+  #airport-detail {
+    top: calc(108px + env(safe-area-inset-top, 0px));
+    width: calc(100vw - 80px);
+    /* 底边留 8px：状态摘要 top 88 + 高 58；机场抽屉不再与摘要贴边。 */
+    max-height: calc(100vh - 262px);
+  }
+  #airport-detail.is-expanded {
+    top: 12px;
+    left: 8px;
+    width: calc(100vw - 16px);
+    height: calc(100vh - 24px);
+    max-height: none;
+    transform: none;
+  }
+  #airport-search {
+    top: calc(92px + 174px + 8px);
+    right: 12px;
+    width: min(300px, calc(100vw - 64px));
+    max-height: calc(100vh - 290px);
+  }
+}

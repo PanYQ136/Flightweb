@@ -1,0 +1,31 @@
+/* 机场大屏：页内全屏态，保持 3D 场景可恢复，不抢占浏览器 fullscreen。 */
+#airport-detail.is-expanded {
+  left: 50%;
+  top: 50%;
+  z-index: 50;
+  width: min(1080px, calc(100vw - 64px));
+  height: min(820px, calc(100vh - 64px));
+  max-height: none;
+  transform: translate(-50%, -50%);
+}
+#airport-detail.is-expanded .ad-body {
+  flex: 1 1 auto;
+  max-height: none;
+  padding-bottom: 16px;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+#airport-detail.is-expanded .ad-photo {
+  height: 220px;
+}
+#airport-detail.is-expanded .ad-board-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+#airport-detail.is-expanded .ad-move-list {
+  max-height: none;
+}
+#airport-detail.is-expanded .ad-move-times {
+  gap: 16px;
+}
