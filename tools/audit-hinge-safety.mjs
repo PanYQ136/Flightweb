@@ -32,3 +32,6 @@ for (const row of report.unsafe) {
   console.log(`- ${row.family}: ${row.originalPanels} panels, maxDeg=${row.maxDeg}, frozen=${row.frozen}`);
 }
 if (outPath) fs.writeFileSync(outPath, JSON.stringify(report, null, 2));
+// Gate semantics: any family whose hinge metadata would be frozen at runtime
+// is a regression in the generated flap-hinges.json and must fail the gate.
+if (report.unsafe.length > 0) process.exitCode = 1;

@@ -26,10 +26,25 @@ npm run ci
 | 前端构建     | `npm run build`                    | Vite 构建失败，含 public 小资产复制（`fs/promises.cp`）                                                                                                |
 | 资产（可选） | `npm run verify:assets`            | 仅当 `public/models/fsltl` 存在时跑；4 GB 资产不在 Git 仓库                                                                                            |
 
+## 本机发布门禁（R26）
+
+依赖 4 GB `public/models`、ego 浏览器或 4325 端口长驻服务的门禁无法在纯源码 CI runner 上执行，现统一为两个一键脚本：
+
+| 命令 | 内容 | 前置条件 |
+| ---- | ---- | -------- |
+| `npm run ci:assets` | `verify:assets` → `verify:hinge-safety`（`tools/audit-hinge-safety.mjs`，存在 frozen/unsafe 族即退出码 1）→ `verify:pose-safety` → `verify:a388` | 本机 `public/models/fsltl`（含 `flap-hinges.json`、`a388/liveries`） |
+| `npm run verify:trail-scrub` | 航迹回看 7 步状态机浏览器验收（`_logs/trail-scrub-verify.json` + 截图） | 先启动 `npm run dev`（4325）；本机 Chrome/Chromium |
+| `npm run verify:ego` | 全量 ego 交互/布局/视口验收 | 本机 `ego-browser` 与 4325 服务 |
+| `npm run verify:release-local` | `ci` → `ci:assets` → `verify:trail-scrub` → `verify:ego` 全链 | 同上，先启动 4325 |
+
+- CI workflow 在 `Asset modules` 之后新增说明步骤，明确打印上述本机门禁清单与“clean CI 无法执行”的原因，不静默跳过。
+- 涉及模型、涂装、姿态/襟翼、Cesium 交互或 UI 的改动，本地推送前至少跑 `ci:assets`；涉及航迹回看/交互的改动再跑 `verify:trail-scrub` 与对应 `verify:ego` 子项。
+- 修改模型/涂装/pose 后自动对比 `docs/assets/KNOWN_ASSET_BASELINE.md` 的已知基线（见该文档），防止修复一族坏另一族。
+
 ## 说明
 
 - `npm ci` 依赖 `package-lock.json`；锁文件变更必须一起提交。
-- CI 不跑真实 ego 浏览器 QA 与冷启动基准（需要本机 Chrome/ego 和演示数据）；这两项仍是发布前本地门禁，见 `docs/performance/DEMO_COLDSTART_BASELINE.md`。
+- CI 不跑真实 ego 浏览器 QA 与冷启动基准（需要本机 Chrome/ego 和演示数据）；这两项仍是发布前本地门禁，见上节 `ci:assets` / `verify:release-local` 与 `docs/performance/DEMO_COLDSTART_BASELINE.md`。
 - 2026-12-21：`scripts/verify-trail-scrub.mjs` 实跑 32/32 通过（headless Chromium + swiftshader）。
 - 航迹回看 7 步状态机有独立浏览器验收：`npm run verify:trail-scrub`（puppeteer-core + 本机 Chrome/Chromium，默认访问 `http://127.0.0.1:4325/?demo=80&verify=1`，可传 URL 覆盖）。要求服务已启动；结果写入 `_logs/trail-scrub-verify.json` 与 `_logs/trail-scrub-*.png`。覆盖：0.5s 悬停/点击线进入、抓取点吸附与高亮标记、镜头过渡保距保俯角、跟踪与航迹继续增长、拖线回看与两端夹紧、离线拖动绕点旋转与俯仰限位、线外点击不退出、再点线退出并恢复跟随。
 - `verify:assets` 在 CI 中默认跳过，因为 FSLTL 资产包不入库；发布机必须本地跑一次并把结果记入 `docs/assets/MODEL_ASSET_VALIDATION.md`。

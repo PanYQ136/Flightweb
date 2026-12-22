@@ -45,3 +45,12 @@ jobs:
           } else {
             Write-Host 'FSLTL assets absent; verify:assets skipped (restore via docs/assets/FSLTL_ASSET_PACK.md)'
           }
+      - name: Local-only asset & interaction gates (must run on release machine)
+        shell: pwsh
+        run: |
+          Write-Host 'The 4 GB FSLTL pack, local ego browser and the 4325 dev server are not available on a clean CI runner.'
+          Write-Host 'Release machine must run after starting npm run dev:'
+          Write-Host '  npm run ci:assets          # verify:assets + hinge/pose safety + A388 retuck'
+          Write-Host '  npm run verify:trail-scrub # trail-scrub 7-step browser acceptance'
+          Write-Host '  npm run verify:ego         # full ego UI/interaction suite'
+          Write-Host 'Or one-shot: npm run verify:release-local (see docs/operations/CI_GATE.md)'
