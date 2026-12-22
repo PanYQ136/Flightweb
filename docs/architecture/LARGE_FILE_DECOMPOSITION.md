@@ -2,6 +2,45 @@
 
 更新时间：2026-12-22
 
+## 代码精简阶段基线（2026-12-22 冻结）
+
+### 三张自动生成表评估结论
+
+`liveryPalette.js`（5,936 行，121.1 KiB raw / 8.7 KiB gzip）、`liveryManifest.js`（4,756 行，51.7 KiB / 5.4 KiB）、`aircraftLightAnchors.js`（3,672 行，79.1 KiB / 9.2 KiB）合计 gzip 23.3 KiB。三表当前同步导出、随 `flightsLayer` 加载；实测 gzip 合计仅 23.3 KiB，拆成异步/JSON 会改变取色、灯光与涂装查表的同步契约，收益远小于风险。**已评估保留，不做手拆、不 JSON 化、不懒加载。**
+
+重评硬阈值：三表合并 gzip 超过 **45 KiB**，或 `flightsLayer` raw 逼近 **580 KiB** 时，启动生成器改造评估并记录本文件。
+
+### 首屏大文件与体积基线
+
+| 对象 | 基线（2026-12-22） | 备注 |
+|---|---:|---|
+| `flightsLayer-*.js` | 544.5 KiB raw / 141.4 KiB gzip | 硬预算 600 KiB / 170 KiB；首个目标压到 <500 KiB / <130 KiB |
+| 全部 JS（94 文件） | 6,573.2 KiB raw / 1,592.0 KiB gzip | 硬预算 8,192 KiB / 2,048 KiB |
+| `src/styles/04-settings-panels.css` | 1,489 行 / 32.4 KiB | 04a–04d 拆分对象 |
+| `src/ui/flightDetailCard.js` | 1,133 行 | 2A 懒加载门面 + 2B Sources/Panels 拆分 |
+| `src/layers/flights/queriesMethods.js` | 1,130 行 | 阶段 3 拆 Params/Tracking/Read |
+| `server/providers/aircraft/opensky.js` | 1,042 行 | 阶段 4 拆 Auth/Policy/SnapshotState/SnapshotRefresh |
+
+`src/app/createFlightsApp.js` 当前静态依赖链（阶段 0 快照）：
+
+- `createFlightsApp.js → ui/flightDetailCard.js`
+- `flightDetailCard.js → flightDetailCardContent.js` / `flightDetailModel.js` / `trackProfile.js` / `flightDetailHistory.js` / `flightDetailFormatters.js` / `flightDetailWeather.js` / `flightDetailCardLightbox.js` / `flightDetailCardSheet.js` / `flightDetailCardPaint.js` / `flightRotationFormat.js`
+- 阶段 2A 后改为：`createFlightsApp.js → app/lazyFlightDetailCard.js → (dynamic import) ui/flightDetailCard.js`，详情卡独立 chunk `flight-detail-card-*.js`。
+
+`src/styles.css` 当前 `@import` 顺序快照（阶段 1 必须保持等价层叠顺序）：
+
+1. `01-base-status.css`
+2. `02-detail-card.css`
+3. `03-lightbox-tools.css`
+4. `04-settings-panels.css` → 拆为 `04a-settings-panels.css`、`04b-airport-card.css`、`04c-airport-fullscreen.css`、`04d-layer-search.css`，按 04a→04b→04c→04d 原顺序导入
+5. `05-overlays.css`
+6. `06-workbench-replay.css`
+7. `07-settings-mobile.css`（保持最后导入）
+
+### 固定执行顺序
+
+阶段 0 文档冻结 → 阶段 1 CSS 拆分 → 阶段 2A 详情卡懒加载门面 → 阶段 2B 详情卡内拆 Sources/Panels → 阶段 3 queriesMethods 拆分 → 阶段 4 OpenSky 拆分 → 阶段 5 可选评估（`aircraftPose.js` / `airportDetail.js` 暂不硬拆）。
+
 ## 已落地
 
 | 原文件 | 抽出的模块 | 职责 | 行数变化 |
