@@ -78,13 +78,41 @@ test('queries delegates read-only inventory surfaces', () => {
 
 test('detail-card weather requests live in their own module', () => {
   const card = read('src/ui/flightDetailCard.js');
-  assert.match(card, /from '\.\/flightDetailWeather\.js'/);
-  assert.match(card, /createWeatherFetchers\(/);
+  const sources = read('src/ui/flightDetailCardSources.js');
+  assert.match(sources, /from '\.\/flightDetailWeather\.js'/);
+  assert.match(sources, /createWeatherFetchers\(/);
   assert.doesNotMatch(card, /const fetchMetar =/);
+  assert.doesNotMatch(card, /createWeatherFetchers\(/);
   const weather = read('src/ui/flightDetailWeather.js');
   assert.match(weather, /export function createWeatherFetchers/);
   assert.doesNotMatch(weather, /document\./);
   assert.doesNotMatch(weather, /from '\.\/flightDetailCard\.js'/);
+});
+
+test('detail-card sources and panels stay one-way and DOM-free', () => {
+  const card = read('src/ui/flightDetailCard.js');
+  assert.match(card, /from '\.\/flightDetailCardSources\.js'/);
+  assert.match(card, /from '\.\/flightDetailCardPanels\.js'/);
+  assert.match(card, /createFlightDetailSources\(/);
+  assert.match(card, /createFlightDetailPanels\(/);
+  assert.doesNotMatch(card, /function paintProfile\(/);
+  assert.doesNotMatch(card, /function ensureFlightLog\(/);
+
+  const sources = read('src/ui/flightDetailCardSources.js');
+  assert.match(sources, /export function createFlightDetailSources/);
+  assert.doesNotMatch(sources, /\bdocument\s*\./);
+  assert.doesNotMatch(
+    sources,
+    /\b(?:from\s+|import\s*\(\s*)['"]\.\/(?:flightDetailCard|flightDetailCardPanels)(?:\.js)?['"]/,
+  );
+
+  const panels = read('src/ui/flightDetailCardPanels.js');
+  assert.match(panels, /export function createFlightDetailPanels/);
+  assert.doesNotMatch(panels, /\bdocument\s*\./);
+  assert.doesNotMatch(
+    panels,
+    /\b(?:from\s+|import\s*\(\s*)['"]\.\/(?:flightDetailCard|flightDetailCardSources)(?:\.js)?['"]/,
+  );
 });
 
 test('Cesium private node fields stay inside the compatibility adapter', () => {

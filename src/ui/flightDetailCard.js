@@ -7,19 +7,17 @@ import {
 import {
   DETAIL_PLACEHOLDER,
   flightDetailModel,
-  loadAirportLibrary,
 } from '../data/flightDetailModel.js';
-import { trackProfileSeries } from '../data/trackProfile.js';
 import { createFlightHistory } from './flightDetailHistory.js';
 import {
   formatClock,
   historyEntry as buildHistoryEntry,
 } from './flightDetailFormatters.js';
-import { createWeatherFetchers } from './flightDetailWeather.js';
 import { createFlightDetailCardLightbox } from './flightDetailCardLightbox.js';
 import { createFlightDetailCardSheet } from './flightDetailCardSheet.js';
 import { createFlightDetailCardPaint } from './flightDetailCardPaint.js';
-import { formatPredecessorFlight } from './flightRotationFormat.js';
+import { createFlightDetailSources } from './flightDetailCardSources.js';
+import { createFlightDetailPanels } from './flightDetailCardPanels.js';
 
 // Variflight's server-side default date is Asia/Shanghai. Keep the browser
 // lookup on the same calendar day instead of the device's local timezone.
@@ -105,58 +103,11 @@ export function createFlightDetailCard({
   // 最近一次 update() 的原始描述符：机场库到货后用它重算模型（永远取最新
   // 的一次选中，不会被过期的 await 结果覆盖）。
   let lastDetail = null;
-  // 详情卡展开时才按 icao24 取 OpenSky 航迹；同一架缓存，切换回来不重发。
-  // 只作用于剖面，不影响地图主航迹/回放的历史库。
-  const profileCache = new Map();
-  let profileKey = null;
-  let profileState = 'idle'; // idle | loading | done | empty | failed
-  let profileSeq = 0;
-  // OpenSky historical flights (night-batched, up to yesterday). Fetched only
-  // when the user opens the block, not on every aircraft selection.
-  const flightLogCache = new Map();
-  let flightLogKey = null;
-  let flightLogState = 'idle'; // idle | loading | done | empty | failed
-  let flightLogSeq = 0;
-  // Variflight rotation chain and cabin profile are lazy per selected aircraft,
-  // requested only when the matching details block opens.
-  const variflight = {
-    ops: { cache: new Map(), key: null, query: null, state: 'idle', seq: 0 },
-    cabin: {
-      cache: new Map(),
-      key: null,
-      query: null,
-      state: 'idle',
-      seq: 0,
-    },
-  };
-  // adsb.fi 单机元数据补全：只在 core 字段缺失时补，不覆盖已有 adsbdb 值。
-  const metaCache = new Map();
-  let metaKey = null;
-  // 机场库按分片懒加载：记录当前起降机场代码集合，换机时只补新分片。
-  let airportsRequested = false;
-  let airportsKey = '';
-  // R6：机场库是独立 chunk，加载有真实等待与失败——不能默默停在
-  // 「源未提供」，否则用户永远不知道是没数据还是没加载上。
-  let airportsState = 'idle'; // idle | loading | done | failed
   // A failed logo URL is remembered per-airline so switching back does not
   // retry a 404 every paint. Missing/unknown airline falls back to its ICAO
   // code instead of leaving an empty gap.
   let logoFailedUrl = null;
   let onClose = () => {};
-  // R12：机场天气 additive —— 按出发 ICAO 缓存，选中新航班才请求；
-  // 失败只置 unavailable，绝不抛异常/产生 404（不污染 detail 门禁）。
-  let weatherKey = null;
-  let weather = null;
-  let forecast = null;
-  let destWeatherKey = null;
-  let destWeather = null;
-  let destTaf = null;
-  // 首次拿到某机场 TAF 时自动展开原文；用户手动收起后同一机场不再强行打开。
-  let tafAutoIcao = null;
-  let destForecast = null;
-  let destForecastKey = null;
-  // 已发起过当前天气请求的机场 ICAO：机场库到货补发时用它避免重复请求。
-  let forecastKey = null;
   // R6：点过「重试」到下一次描述符刷新之间，强制该机显示 Loading——
   // 否则点击后要等下一帧数据才变色，看起来像没反应。
   let retryPendingIcao = null;
@@ -182,426 +133,16 @@ export function createFlightDetailCard({
   const isFavorite = flightHistory.isFavorite;
   const rememberFavorite = flightHistory.rememberFavorite;
   const fmtClock = (ms) => formatClock(ms, getLocale(), DETAIL_PLACEHOLDER);
-
-  function rememberProfile(icao, rows) {
-    profileCache.delete(icao);
-    profileCache.set(icao, rows);
-    while (profileCache.size > 12)
-      profileCache.delete(profileCache.keys().next().value);
-  }
-
-  /**
-   * 展开详情卡时按需取 OpenSky `/tracks/all`；服务端已有 60s 缓存与限流。
-   * 只补剖面，地图主航迹仍由 tracking/historyTrack 自己维护。
-   */
-  function ensureProfile(icao) {
-    if (!icao || profileKey === icao) return;
-    profileKey = icao;
-    if (profileCache.has(icao)) {
-      profileState = 'done';
-      return;
-    }
-    profileState = 'loading';
-    const seq = ++profileSeq;
-    fetch(`/api/flights/track?icao24=${encodeURIComponent(icao)}`, {
-      signal: AbortSignal.timeout(8000),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((payload) => {
-        if (seq !== profileSeq) return;
-        const rows = payload ? trackProfileSeries(payload) : [];
-        if (rows.length >= 2) {
-          rememberProfile(icao, rows);
-          profileState = 'done';
-        } else {
-          profileState = 'empty';
-        }
-        if (last?.icao24 === icao && !root.hidden) paint();
-      })
-      .catch(() => {
-        if (seq !== profileSeq) return;
-        profileState = 'failed';
-        if (last?.icao24 === icao && !root.hidden) paint();
-      });
-  }
-
-  /** adsb.fi/HexDB 单机元数据只补空字段，绝不覆盖 adsbdb 已给的注册号/机型。 */
-  function withLocalMeta(detail) {
-    if (!detail || detail.sourceMode === 'demo') return detail;
-    const meta = metaCache.get(detail.icao24);
-    if (!meta) return detail;
-    const patch = {};
-    if (!detail.registration && meta.registration)
-      patch.registration = meta.registration;
-    if (!detail.typeCode && meta.typeCode) patch.typeCode = meta.typeCode;
-    if (!detail.typeName && meta.typeName) patch.typeName = meta.typeName;
-    if (detail.ageYears == null && Number.isFinite(meta.ageYears)) {
-      patch.ageYears = meta.ageYears;
-      patch.ageApproximate = true;
-    } else if (detail.ageYears == null && Number.isFinite(meta.year)) {
-      const age = new Date().getFullYear() - meta.year;
-      if (age >= 0 && age < 100) {
-        patch.ageYears = age;
-        patch.ageApproximate = true;
-      }
-    }
-    return Object.keys(patch).length ? { ...detail, ...patch } : detail;
-  }
-
-  function ensureMeta(icao) {
-    if (!icao || metaKey === icao) return;
-    // 演示机队的合成 hex 会撞真实飞机（a1e015 在 adsbdb 是 Diamond DA 40），
-    // 详情卡不得用外部元数据覆盖演示机型/注册号，也不为此消耗上游额度。
-    if (lastDetail?.sourceMode === 'demo') return;
-    metaKey = icao;
-    if (metaCache.has(icao)) return;
-    // 一条链：adsbdb → HexDB → adsb.fi。服务端负责主备切换，前端不再单独
-    // 打 /api/adsbfi/hex，避免同一架飞机两次请求、两套字段口径。
-    fetch(`/api/adsbdb/type/${encodeURIComponent(icao)}`, {
-      signal: AbortSignal.timeout(8000),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((payload) => {
-        if (!payload?.found) return;
-        metaCache.set(icao, {
-          registration: payload.registration,
-          typeCode: payload.typeCode,
-          typeName: payload.typeName,
-          ageYears: payload.ageYears,
-          year: payload.year,
-          source: payload.source,
-        });
-        while (metaCache.size > 40)
-          metaCache.delete(metaCache.keys().next().value);
-        if (lastDetail?.icao24 === icao) {
-          last = flightDetailModel(withLocalMeta(lastDetail));
-          if (!root.hidden) paint();
-        }
-      })
-      .catch(() => {
-        /* 元数据是加分项；失败保持原字段的“源未提供”。 */
-      });
-  }
-
-  function rememberFlightLog(icao, flights) {
-    flightLogCache.delete(icao);
-    flightLogCache.set(icao, flights);
-    while (flightLogCache.size > 40)
-      flightLogCache.delete(flightLogCache.keys().next().value);
-  }
-
-  /**
-   * OpenSky `/flights/aircraft` is night-batched and only covers complete days,
-   * so this is explicitly “yesterday”, not a live movement log. Fetch lazily
-   * when the block is opened; cache per airframe for the card's lifetime.
-   */
-  function ensureFlightLog(icao) {
-    if (!icao || flightLogKey === icao) return;
-    flightLogKey = icao;
-    if (flightLogCache.has(icao)) {
-      flightLogState = 'done';
-      return;
-    }
-    flightLogState = 'loading';
-    const seq = ++flightLogSeq;
-    fetch(`/api/flights/history?icao24=${encodeURIComponent(icao)}&days=1`, {
-      signal: AbortSignal.timeout(10000),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((payload) => {
-        if (seq !== flightLogSeq) return;
-        const flights = Array.isArray(payload?.flights) ? payload.flights : [];
-        if (flights.length) {
-          rememberFlightLog(icao, flights);
-          flightLogState = 'done';
-        } else {
-          flightLogState = 'empty';
-        }
-        if (last?.icao24 === icao && !root.hidden) paint();
-      })
-      .catch(() => {
-        if (seq !== flightLogSeq) return;
-        flightLogState = 'failed';
-        if (last?.icao24 === icao && !root.hidden) paint();
-      });
-  }
-
-  function paintFlightLog(m) {
-    const block = $('.fd-block-flightlog');
-    if (!block) return;
-    const stateEl = $('.fd-flightlog-state');
-    const list = $('.fd-flightlog-list');
-    if (!stateEl || !list) return;
-    if (expanded && block.open && m?.icao24) ensureFlightLog(m.icao24);
-    const state = flightLogKey === m?.icao24 ? flightLogState : 'idle';
-    const flights = flightLogCache.get(m?.icao24) || [];
-    block.dataset.state = state;
-    list.replaceChildren();
-    stateEl.hidden = state === 'done' && flights.length > 0;
-    if (state === 'loading') {
-      stateEl.textContent = t('Loading historical flights…');
-      return;
-    }
-    if (state === 'failed') {
-      stateEl.textContent = t('History source unavailable');
-      return;
-    }
-    if (state === 'empty') {
-      stateEl.textContent = t('No historical flights for yesterday');
-      return;
-    }
-    stateEl.textContent = '';
-    if (state !== 'done') return;
-    for (const flight of flights.slice(0, 6)) {
-      const li = doc.createElement('li');
-      const callsign = doc.createElement('b');
-      callsign.textContent = flight.callsign || flight.icao24 || '—';
-      const route = doc.createElement('span');
-      route.textContent = `${flight.estDepartureAirport || '—'} → ${flight.estArrivalAirport || '—'}`;
-      const time = doc.createElement('span');
-      time.className = 'fd-flightlog-time';
-      const first = Number(flight.firstSeen);
-      const lastSeen = Number(flight.lastSeen);
-      time.textContent =
-        Number.isFinite(first) && Number.isFinite(lastSeen)
-          ? `${fmtClock(first * 1000)}–${fmtClock(lastSeen * 1000)}`
-          : '—';
-      li.append(callsign, route, time);
-      list.appendChild(li);
-    }
-  }
-
-  function flightLookupParams(m) {
-    const code = (end) => end?.iata || end?.icao || end?.code || '';
-    const date = beijingDateKey();
-    const params = new URLSearchParams();
-    if (m?.icao24) params.set('icao24', m.icao24);
-    params.set('callsign', m?.callsign || '');
-    params.set('dep', code(m?.originDetail));
-    params.set('arr', code(m?.destinationDetail));
-    params.set('date', date);
-    return params;
-  }
-
-  function ensureVariflight(kind, m) {
-    const block = variflight[kind];
-    if (!m?.icao24) return;
-    // Route enrichment can add callsign/dep/arr after the panel opened. Key by
-    // the actual query so a later, more complete lookup is not skipped.
-    const query = flightLookupParams(m).toString();
-    const cacheKey = `${m.icao24}:${query}`;
-    if (block.key === m.icao24 && block.query === query) return;
-    // Commit the new key before the cache-hit return so paint() sees the same
-    // query as the cached entry instead of falling back to an idle state.
-    block.key = m.icao24;
-    block.query = query;
-    // Any query switch invalidates the previous in-flight lookup; otherwise a
-    // late failure from the old query can overwrite the cached new state.
-    const seq = ++block.seq;
-    if (block.cache.has(cacheKey)) {
-      // Map preserves insertion order: re-insert the hit so the 20-entry cap
-      // evicts the least-recently used query, not the hottest one.
-      const hit = block.cache.get(cacheKey);
-      block.cache.delete(cacheKey);
-      block.cache.set(cacheKey, hit);
-      block.state = 'done';
-      return;
-    }
-    block.state = 'loading';
-    fetch(`/api/variflight/${kind}?${flightLookupParams(m)}`, {
-      signal: AbortSignal.timeout(kind === 'ops' ? 6000 : 5000),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((payload) => {
-        if (seq !== block.seq) return;
-        if (payload?.ok && payload.data) {
-          block.cache.delete(cacheKey);
-          block.cache.set(cacheKey, payload.data);
-          while (block.cache.size > 20)
-            block.cache.delete(block.cache.keys().next().value);
-          block.state = 'done';
-        } else if (payload?.ok === false || payload === null) {
-          // Server degradation is HTTP 200 + {ok:false,degraded:true}. It is
-          // a failed request, not proof that the source has no data.
-          block.state = 'failed';
-        } else {
-          block.state = 'empty';
-        }
-        if (last?.icao24 === m.icao24 && !root.hidden) paint();
-      })
-      .catch(() => {
-        if (seq !== block.seq) return;
-        block.state = 'failed';
-        if (last?.icao24 === m.icao24 && !root.hidden) paint();
-      });
-  }
-
-  function paintRotation(m) {
-    const block = $('.fd-block-variflight-ops');
-    if (!block) return;
-    const stateEl = $('.fd-block-variflight-ops .fd-flightlog-state');
-    const list = $('.fd-block-variflight-ops .fd-flightlog-list');
-    if (!stateEl || !list) return;
-    if (expanded && block.open && m?.icao24) ensureVariflight('ops', m);
-    const query = m?.icao24 ? flightLookupParams(m).toString() : '';
-    const state =
-      variflight.ops.key === m?.icao24 && variflight.ops.query === query
-        ? variflight.ops.state
-        : 'idle';
-    const data = m?.icao24
-      ? variflight.ops.cache.get(`${m.icao24}:${query}`) || null
-      : null;
-    list.replaceChildren();
-    stateEl.hidden = state === 'done' && data;
-    if (state === 'loading') {
-      stateEl.textContent = t('Loading…');
-      return;
-    }
-    if (state === 'failed') {
-      stateEl.textContent = t('History source unavailable');
-      return;
-    }
-    if (state === 'empty' || !data) {
-      stateEl.textContent = t('Source not provided');
-      return;
-    }
-    const rows = [
-      [t('Aircraft number'), data.aircraftNumber || '—'],
-      [t('Predecessor impact'), data.impact || '—'],
-    ];
-    for (const [label, value] of rows) {
-      const li = doc.createElement('li');
-      const labelEl = doc.createElement('b');
-      labelEl.textContent = label;
-      const valueEl = doc.createElement('span');
-      valueEl.textContent = String(value);
-      li.append(labelEl, valueEl);
-      list.appendChild(li);
-    }
-    for (const flight of data.predecessorFlights || []) {
-      const label = formatPredecessorFlight(flight);
-      if (!label) continue;
-      const li = doc.createElement('li');
-      li.textContent = label;
-      list.appendChild(li);
-    }
-  }
-
-  function paintCabin(m) {
-    const block = $('.fd-block-variflight-cabin');
-    if (!block) return;
-    if (expanded && block.open && m?.icao24) ensureVariflight('cabin', m);
-    const query = m?.icao24 ? flightLookupParams(m).toString() : '';
-    const state =
-      variflight.cabin.key === m?.icao24 && variflight.cabin.query === query
-        ? variflight.cabin.state
-        : 'idle';
-    const data = m?.icao24
-      ? variflight.cabin.cache.get(`${m.icao24}:${query}`) || null
-      : null;
-    const stateEl = $('.fd-block-variflight-cabin .fd-flightlog-state');
-    if (stateEl) {
-      if (state === 'loading') {
-        stateEl.hidden = false;
-        stateEl.textContent = t('Loading…');
-      } else if (state === 'failed') {
-        stateEl.hidden = false;
-        stateEl.textContent = t('Source unavailable');
-      } else if (state === 'empty' || (state === 'done' && !data)) {
-        stateEl.hidden = false;
-        stateEl.textContent = t('Source not provided');
-      } else {
-        stateEl.hidden = true;
-        stateEl.textContent = '';
-      }
-    }
-    const seat = data?.seatInfo;
-    const seatText =
-      seat && typeof seat === 'object'
-        ? Object.entries(seat)
-            .map(([key, value]) => `${key}: ${String(value)}`)
-            .join(' · ')
-        : seat == null
-          ? '—'
-          : String(seat);
-    const cells = {
-      cabinType: data?.aircraftType,
-      cabinAge: data?.aircraftAge,
-      cabinComfort: data?.comfortScore,
-      cabinWifi: data?.wifi,
-      cabinMeal: data?.meal,
-      cabinSeats: seatText,
-    };
-    for (const [field, value] of Object.entries(cells)) {
-      const cell = $(`[data-f="${field}"]`);
-      if (cell) cell.textContent = value == null ? '—' : String(value);
-    }
-  }
-
-  function paintProfile() {
-    const box = $('.fd-profile');
-    const localSeries =
-      expanded && last && typeof getProfileSeries === 'function'
-        ? getProfileSeries(last.icao24)
-        : null;
-    const hasLocal = Array.isArray(localSeries) && localSeries.length >= 2;
-    if (expanded && last && !hasLocal) ensureProfile(last.icao24);
-    const series = hasLocal
-      ? localSeries
-      : expanded && last
-        ? profileCache.get(last.icao24) || null
-        : null;
-    const state = last && profileKey === last.icao24 ? profileState : 'idle';
-    box.hidden = !expanded;
-    const note = $('.fd-profile-note');
-    const axis = $('.fd-spark-axis');
-    const legend = $('.fd-spark-legend');
-    if (!series || series.length < 2) {
-      $('.fd-spark-alt').setAttribute('points', '');
-      $('.fd-spark-spd').setAttribute('points', '');
-      $('.fd-spark-start').textContent = '';
-      $('.fd-spark-end').textContent = '';
-      axis.hidden = true;
-      legend.hidden = true;
-      note.textContent =
-        state === 'loading'
-          ? t('Loading track…')
-          : state === 'failed'
-            ? t('Track source unavailable')
-            : state === 'empty'
-              ? t('No track history for this aircraft')
-              : t('Load track to see altitude and speed');
-      return;
-    }
-    axis.hidden = false;
-    legend.hidden = false;
-    $('.fd-spark-start').textContent = fmtClock(series[0].tMs);
-    $('.fd-spark-end').textContent = fmtClock(series[series.length - 1].tMs);
-    $('.fd-legend-alt').textContent = t('Altitude');
-    $('.fd-legend-spd').textContent = t('Speed');
-    const line = (key) => {
-      const vals = series.map((p) => p[key]).filter((v) => Number.isFinite(v));
-      if (vals.length < 2) return '';
-      const min = Math.min(...vals);
-      const max = Math.max(...vals);
-      const span = max - min || 1;
-      return series
-        .map((p, i) => {
-          const v = p[key];
-          if (!Number.isFinite(v)) return null;
-          const x = (i / (series.length - 1)) * 120;
-          const y = 38 - ((v - min) / span) * 34;
-          return `${x.toFixed(1)},${y.toFixed(1)}`;
-        })
-        .filter(Boolean)
-        .join(' ');
-    };
-    $('.fd-spark-alt').setAttribute('points', line('altM'));
-    $('.fd-spark-spd').setAttribute('points', line('speedKmh'));
-    note.textContent = hasLocal
-      ? t('Speed derived from track')
-      : t('OpenSky track · speed derived from positions');
-  }
+  const sources = createFlightDetailSources({
+    root,
+    getLast: () => last,
+    getLastDetail: () => lastDetail,
+    setLast: (model) => {
+      last = model;
+    },
+    getProfileSeries,
+    repaint: () => paint(),
+  });
 
   const lightboxCtl = createFlightDetailCardLightbox({
     doc,
@@ -649,90 +190,15 @@ export function createFlightDetailCard({
     skeletonOn = false;
   };
 
-  /**
-   * R12/R13：机场实况与预报请求已抽到 flightDetailWeather.js；这里只注入
-   * 当前缓存键与状态 setter，保证换机后旧响应被丢弃。
-   */
-  const {
-    fetchMetar,
-    fetchForecast,
-    fetchDestMetar,
-    fetchTaf,
-    fetchDestForecast,
-  } = createWeatherFetchers({
-    getWeatherKey: () => weatherKey,
-    setWeather: (value) => {
-      weather = value;
-    },
-    getForecastKey: () => forecastKey,
-    setForecastKey: (value) => {
-      forecastKey = value;
-    },
-    setForecast: (value) => {
-      forecast = value;
-    },
-    getDestWeatherKey: () => destWeatherKey,
-    setDestWeather: (value) => {
-      destWeather = value;
-    },
-    setDestTaf: (value) => {
-      destTaf = value;
-    },
-    getDestForecastKey: () => destForecastKey,
-    setDestForecastKey: (value) => {
-      destForecastKey = value;
-    },
-    setDestForecast: (value) => {
-      destForecast = value;
-    },
-    isHidden: () => root.hidden,
-    repaint: () => paint(),
+  const panels = createFlightDetailPanels({
+    doc,
+    $,
+    getLast: () => last,
+    isExpanded: () => expanded,
+    getProfileSeries,
+    fmtClock,
+    sources,
   });
-
-  /**
-   * 机场库按起降机场代码懒加载：只拉 IATA/ICAO 首字母分片，不下载 5 MB
-   * 全量包。详情卡先用占位符正常渲染（不因 await 卡住整张卡），所需分片
-   * 到货后重算模型并重绘，英文名/坐标/频率随后补齐。
-   */
-  const ensureAirports = () => {
-    if (!last) return;
-    const codes = [];
-    for (const end of [last.originDetail, last.destinationDetail]) {
-      if (!end) continue;
-      for (const code of [end.iata, end.icao, end.code]) {
-        if (code) codes.push(code);
-      }
-    }
-    const key = codes.join('|');
-    if (!key || (airportsRequested && key === airportsKey)) return;
-    airportsKey = key;
-    airportsRequested = true;
-    airportsState = 'loading';
-    loadAirportLibrary(codes)
-      .then(() => {
-        airportsState = 'done';
-        if (!lastDetail) return;
-        last = flightDetailModel(withLocalMeta(lastDetail));
-        fetchForecast(last.originDetail?.icao, last.originDetail?.open);
-        fetchDestForecast(
-          last.destinationDetail?.icao,
-          last.destinationDetail?.open,
-        );
-        if (!root.hidden) paint();
-      })
-      .catch(() => {
-        // R6：chunk 加载失败（离线 / 部署错配）要能看见、能重试。
-        airportsState = 'failed';
-        if (!root.hidden) paint();
-      });
-  };
-  const retryAirports = () => {
-    airportsRequested = false;
-    airportsKey = '';
-    airportsState = 'idle';
-    ensureAirports();
-    if (!root.hidden) paint();
-  };
 
   const paintCtl = createFlightDetailCardPaint({
     doc,
@@ -770,81 +236,81 @@ export function createFlightDetailCard({
       retryPendingIcao = value;
     },
     get weather() {
-      return weather;
+      return sources.state.weather;
     },
     set weather(value) {
-      weather = value;
+      sources.state.weather = value;
     },
     get weatherKey() {
-      return weatherKey;
+      return sources.state.weatherKey;
     },
     set weatherKey(value) {
-      weatherKey = value;
+      sources.state.weatherKey = value;
     },
     get forecast() {
-      return forecast;
+      return sources.state.forecast;
     },
     set forecast(value) {
-      forecast = value;
+      sources.state.forecast = value;
     },
     get forecastKey() {
-      return forecastKey;
+      return sources.state.forecastKey;
     },
     set forecastKey(value) {
-      forecastKey = value;
+      sources.state.forecastKey = value;
     },
     get destWeather() {
-      return destWeather;
+      return sources.state.destWeather;
     },
     set destWeather(value) {
-      destWeather = value;
+      sources.state.destWeather = value;
     },
     get destWeatherKey() {
-      return destWeatherKey;
+      return sources.state.destWeatherKey;
     },
     set destWeatherKey(value) {
-      destWeatherKey = value;
+      sources.state.destWeatherKey = value;
     },
     get destTaf() {
-      return destTaf;
+      return sources.state.destTaf;
     },
     set destTaf(value) {
-      destTaf = value;
+      sources.state.destTaf = value;
     },
     get destForecast() {
-      return destForecast;
+      return sources.state.destForecast;
     },
     set destForecast(value) {
-      destForecast = value;
+      sources.state.destForecast = value;
     },
     get destForecastKey() {
-      return destForecastKey;
+      return sources.state.destForecastKey;
     },
     set destForecastKey(value) {
-      destForecastKey = value;
+      sources.state.destForecastKey = value;
     },
     get tafAutoIcao() {
-      return tafAutoIcao;
+      return sources.state.tafAutoIcao;
     },
     set tafAutoIcao(value) {
-      tafAutoIcao = value;
+      sources.state.tafAutoIcao = value;
     },
     get airportsState() {
-      return airportsState;
+      return sources.airportsState;
     },
     get photoRequestSeq() {
       return lightboxCtl.requestSeq;
     },
-    fetchMetar,
-    fetchForecast,
-    fetchDestMetar,
-    fetchDestForecast,
-    fetchTaf,
-    retryAirports,
-    paintFlightLog,
-    paintRotation,
-    paintCabin,
-    paintProfile,
+    fetchMetar: sources.fetchMetar,
+    fetchForecast: sources.fetchForecast,
+    fetchDestMetar: sources.fetchDestMetar,
+    fetchDestForecast: sources.fetchDestForecast,
+    fetchTaf: sources.fetchTaf,
+    retryAirports: sources.retryAirports,
+    paintFlightLog: panels.paintFlightLog,
+    paintRotation: panels.paintRotation,
+    paintCabin: panels.paintCabin,
+    paintProfile: panels.paintProfile,
   });
   const paint = paintCtl.paint;
   paintCtl.bindGroups();
@@ -853,24 +319,24 @@ export function createFlightDetailCard({
     if (!last) return;
     const block = $('.fd-block-flightlog');
     if (block.open) {
-      ensureFlightLog(last.icao24);
-      paintFlightLog(last);
+      sources.ensureFlightLog(last.icao24);
+      panels.paintFlightLog(last);
     }
   });
   $('.fd-block-variflight-ops')?.addEventListener('toggle', () => {
     if (!last) return;
     const block = $('.fd-block-variflight-ops');
     if (block.open) {
-      ensureVariflight('ops', last);
-      paintRotation(last);
+      sources.ensureVariflight('ops', last);
+      panels.paintRotation(last);
     }
   });
   $('.fd-block-variflight-cabin')?.addEventListener('toggle', () => {
     if (!last) return;
     const block = $('.fd-block-variflight-cabin');
     if (block.open) {
-      ensureVariflight('cabin', last);
-      paintCabin(last);
+      sources.ensureVariflight('cabin', last);
+      panels.paintCabin(last);
     }
   });
 
@@ -882,8 +348,7 @@ export function createFlightDetailCard({
       armSkeleton();
     } else {
       disarmSkeleton();
-      profileKey = null;
-      profileSeq += 1;
+      sources.resetProfileLookup();
     }
   });
   $('.fd-close').addEventListener('click', () => onClose());
@@ -1077,12 +542,14 @@ export function createFlightDetailCard({
     /** detail = layer getTrackedDetail() 原始描述符；null 隐藏卡片。 */
     update(detail) {
       lastDetail = detail && detail.icao24 ? detail : null;
-      last = lastDetail ? flightDetailModel(withLocalMeta(lastDetail)) : null;
+      last = lastDetail
+        ? flightDetailModel(sources.withLocalMeta(lastDetail))
+        : null;
       if (
         last &&
         (!last.registration || !last.typeCode || last.ageYears == null)
       )
-        ensureMeta(last.icao24);
+        sources.ensureMeta(last.icao24);
       const wasHidden = root.hidden;
       root.hidden = !last;
       if (wasHidden && last) {
@@ -1097,15 +564,7 @@ export function createFlightDetailCard({
         clearRowHeights();
       }
       if (!last) {
-        weatherKey = null;
-        weather = null;
-        forecast = null;
-        forecastKey = null;
-        destWeatherKey = null;
-        destWeather = null;
-        destTaf = null;
-        destForecast = null;
-        destForecastKey = null;
+        sources.clearWeatherState();
         groupFlightId = null;
         return;
       }
@@ -1116,26 +575,26 @@ export function createFlightDetailCard({
         $('.fd-history').hidden = true;
       }
       const icao = last.originDetail?.icao;
-      if (icao && icao !== weatherKey) {
-        weatherKey = icao;
-        weather = null;
-        forecast = null;
-        forecastKey = null;
-        fetchMetar(icao);
+      if (icao && icao !== sources.state.weatherKey) {
+        sources.state.weatherKey = icao;
+        sources.state.weather = null;
+        sources.state.forecast = null;
+        sources.state.forecastKey = null;
+        sources.fetchMetar(icao);
       }
-      fetchForecast(icao, last.originDetail?.open);
+      sources.fetchForecast(icao, last.originDetail?.open);
       const destIcao = last.destinationDetail?.icao || null;
-      if (destIcao && destIcao !== destWeatherKey) {
-        destWeatherKey = destIcao;
-        destWeather = null;
-        destTaf = null;
-        destForecast = null;
-        destForecastKey = null;
-        fetchDestMetar(destIcao);
-        fetchTaf(destIcao);
+      if (destIcao && destIcao !== sources.state.destWeatherKey) {
+        sources.state.destWeatherKey = destIcao;
+        sources.state.destWeather = null;
+        sources.state.destTaf = null;
+        sources.state.destForecast = null;
+        sources.state.destForecastKey = null;
+        sources.fetchDestMetar(destIcao);
+        sources.fetchTaf(destIcao);
       }
-      fetchDestForecast(destIcao, last.destinationDetail?.open);
-      ensureAirports();
+      sources.fetchDestForecast(destIcao, last.destinationDetail?.open);
+      sources.ensureAirports();
       paint();
       if (expanded && skeletonIcao !== last.icao24) {
         lockRowHeights();
