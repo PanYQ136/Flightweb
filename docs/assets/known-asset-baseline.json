@@ -1,0 +1,101 @@
+{
+  "generatedAt": "2026-12-22",
+  "sourceCommit": "R26",
+  "inventory": {
+    "farFamilies": 94,
+    "farFiles": 4805,
+    "nearTypes": 63,
+    "officialBases": 63,
+    "bakedLiveries": 190,
+    "nearFiles": 703
+  },
+  "hingeSafety": {
+    "families": 21,
+    "unsafe": 0
+  },
+  "poseSafety": {
+    "errors": 0,
+    "families": {
+      "a306": {
+        "bound": 13,
+        "dropped": 0,
+        "maxBoundDeg": 28,
+        "maxBoundTranslateM": 0.79
+      },
+      "a306f": {
+        "bound": 13,
+        "dropped": 0,
+        "maxBoundDeg": 28,
+        "maxBoundTranslateM": 0.79
+      },
+      "a30b": {
+        "bound": 25,
+        "dropped": 2,
+        "maxBoundDeg": 28,
+        "maxBoundTranslateM": 0.79
+      },
+      "a30bf": {
+        "bound": 25,
+        "dropped": 2,
+        "maxBoundDeg": 28,
+        "maxBoundTranslateM": 0.79
+      },
+      "b734": {
+        "bound": 37,
+        "dropped": 0,
+        "maxBoundDeg": 30,
+        "maxBoundTranslateM": 0.51
+      },
+      "b734f": {
+        "bound": 37,
+        "dropped": 0,
+        "maxBoundDeg": 30,
+        "maxBoundTranslateM": 0.51
+      },
+      "bcs1": {
+        "bound": 14,
+        "dropped": 0,
+        "maxBoundDeg": 42.5,
+        "maxBoundTranslateM": 0.68
+      },
+      "bcs3": {
+        "bound": 34,
+        "dropped": 0,
+        "maxBoundDeg": 42.3,
+        "maxBoundTranslateM": 0.68
+      }
+    }
+  },
+  "a388": {
+    "files": 32,
+    "passed": 32,
+    "errors": 0
+  },
+  "acceptedLimitations": [
+    {
+      "id": "fixed-gear-a21n-b77w",
+      "type": "official-base",
+      "note": "A21N/B77W 官方底模无独立 gear 通道，起落架固定放下，非驱动缺陷"
+    },
+    {
+      "id": "fixed-gear-dhc6",
+      "type": "official-base",
+      "note": "DHC6 为固定起落架机型，姿态表无收放通道"
+    },
+    {
+      "id": "static-dark-blocks-a319-b788-b78x-a333f",
+      "type": "visual-review",
+      "note": "A319/B788/B78X/A333F 暗块在 FLAPS 0 与 0.55 两态位置一致，为静态网格/阴影，不是襟翼驱动缺陷"
+    },
+    {
+      "id": "a388-narrow-seam",
+      "type": "source-geometry",
+      "note": "A388 动画 t=0 的窄接缝来自源涂装蒙皮几何，非驱动拉飞；R25 已重建 32 套 flap_ratio"
+    },
+    {
+      "id": "protective-drops-r21",
+      "type": "runtime-audit",
+      "note": "R21 运行态全通道审计含 22 个 pose 节点、46 个襟翼/缝翼节点的防破碎保护性剔除；R25 已将 a306/a30b/b734/bcs1/bcs3 及其派生型改回官方 poses，当前静态姿态门禁 8 族 errors=0"
+    }
+  ]
+}

@@ -6,8 +6,8 @@
 
 ## 功能
 
-- **实时航班**：OpenSky 快照为主源，adsb.fi 区域回退；状态栏显示实际来源与快照新鲜度。
-- **三维呈现**：CesiumJS 地球、94 个机型家族远景模型（`data/model-assets.json`）+ 63 个 FSLTL 官方近景底模与 192 个 baked 整机涂装、航司涂装、尾迹、标签分级与远近缩放。
+- **实时航班**：OpenSky 快照为主源，adsb.fi 区域回退；首帧冷启动 2.5 s 预算竞速区域源、过期快照 STALE-While-Revalidate 后台刷新，手动选源失败原因经 `X-Flight-Fallback-Reason` 显式回报；状态栏显示实际来源与快照新鲜度。
+- **三维呈现**：CesiumJS 地球、94 个机型家族远景模型（`data/model-assets.json`）+ 63 个 FSLTL 官方近景底模与 190 套 baked 整机涂装（`verify:assets` 注册表口径）、航司涂装、尾迹、标签分级与远近缩放。
 - **跟随与近景**：点击选中、相机跟随、座舱视角、TR-3B 入口；近景按真实机体比例显示，不按像素缩模型。
 - **历史与回放**：本地 SQLite 航迹、OpenSky 轨迹回填、24 小时回放与时间轴。
 - **信息面板**：航班详情卡、机场进离港大屏、飞常准执飞链/客舱（可选）、METAR/TAF/实时天气。
@@ -186,15 +186,20 @@ data/model-assets.json      机型家族注册表（唯一源，生成 modelAsse
 ## 质量门禁
 
 ```powershell
-npm run test:unit        # node:test；当前 537 项（纯源码检出时 3 项资产依赖测试自动 skip）
+npm run ci               # static + boundaries + format + unit + perf + build:api + build + budget:bundle
+npm run test:unit        # node:test；当前 541 项（纯源码检出时 3 项资产依赖测试自动 skip）
 npm run verify:static    # ESLint strict + tsc + i18n keys
-npm run build            # Vite 生产构建
-npm run format:check     # Prettier
+npm run verify:boundaries # 仓库边界审计：受限路径/本地 env/凭证/回环默认/工具链暴露
+npm run budget:bundle    # dist/assets JS 体积预算门禁
+npm run ci:assets        # 本机资产门禁：assets + hinge + pose + A388 + 已知基线对比
+npm run verify:release-local # 本机发布全链（需先启动 4325 服务）
 npm run verify:demo      # ego 浏览器：断网/黄条/切 demo
 npm run verify:ego       # 全量 ego 验收（较重，按需）
 ```
 
 本次（2026-12-21）纯源码检出门禁：`verify:static`、`format:check`、`test:unit`（534 通过 / 3 项受限资产测试自动 skip）、`test:unit:perf`、`build:api`、`build` 全部通过；`check:model-assets:files` 在无 `public/models` 时明确跳过（资产机正常执行）；航迹回看浏览器验收 `verify:trail-scrub` 32/32 通过。
+
+R26（2026-12-22）新增：`verify:boundaries` 仓库边界审计、`budget:bundle` 体积预算、`ci:assets` 本机资产门禁链与 `docs/assets/KNOWN_ASSET_BASELINE.md` 已知资产基线；`ci` 已包含边界与体积预算步骤。
 
 ## 资产与授权
 
@@ -238,3 +243,7 @@ npm run verify:ego       # 全量 ego 验收（较重，按需）
 - [演示极端场景](docs/demo-extreme-scenarios.md)
 - [模型朝向约定](docs/model-orientation.md)
 - [模型资产说明](public/models/README.md)
+- [已知资产基线](docs/assets/KNOWN_ASSET_BASELINE.md)
+- [安全边界](docs/operations/SECURITY_BOUNDARY.md)
+- [CI 门禁](docs/operations/CI_GATE.md)
+- [构建体积预算](docs/performance/BUNDLE_BUDGET.md)

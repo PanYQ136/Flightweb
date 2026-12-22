@@ -25,6 +25,8 @@ jobs:
         run: npm ci
       - name: Static gates (eslint / tsc / i18n)
         run: npm run verify:static
+      - name: Repo boundary audit (no restricted paths / secrets tracked)
+        run: npm run verify:boundaries
       - name: Format gate (Prettier)
         run: npm run format:check
       - name: Unit tests

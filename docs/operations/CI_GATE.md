@@ -18,6 +18,7 @@ npm run ci
 | 步骤         | 命令                               | 失败含义                                                                                                                                               |
 | ------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 静态门禁     | `npm run verify:static`            | ESLint / `tsc --noEmit` / i18n 键校验失败；`tsconfig` 保持 `checkJs:false`，32 个核心纯模块（geo/domain/render/state）以 `// @ts-check` 文件级渐进强制 |
+| 边界审计     | `npm run verify:boundaries`        | 已跟踪文件出现受限资产/本地 env/凭证/私钥，或 `.gitignore`、默认回环监听、`/tools` 开关被破坏 |
 | 格式门禁     | `npm run format:check`             | Prettier 格式不一致（`.gitattributes` 固定 LF）                                                                                                        |
 | 单测         | `npm run test:unit`                | 任一 `test/unit-*.test.js` 失败（541 项；3 项读取 `public/models` 的资产测试在受限资产缺失时明确 skip）                                                |
 | 视图性能     | `npm run test:unit:perf`           | `unit-view-perf.test.js` 失败                                                                                                                          |
@@ -33,7 +34,7 @@ npm run ci
 
 | 命令 | 内容 | 前置条件 |
 | ---- | ---- | -------- |
-| `npm run ci:assets` | `verify:assets` → `verify:hinge-safety`（`tools/audit-hinge-safety.mjs`，存在 frozen/unsafe 族即退出码 1）→ `verify:pose-safety` → `verify:a388` | 本机 `public/models/fsltl`（含 `flap-hinges.json`、`a388/liveries`） |
+| `npm run ci:assets` | `verify:assets` → `verify:hinge-safety`（`tools/audit-hinge-safety.mjs`，存在 frozen/unsafe 族即退出码 1）→ `verify:pose-safety` → `verify:a388` → `verify:asset-baseline`（对比 `docs/assets/known-asset-baseline.json`） | 本机 `public/models/fsltl`（含 `flap-hinges.json`、`a388/liveries`） |
 | `npm run verify:trail-scrub` | 航迹回看 7 步状态机浏览器验收（`_logs/trail-scrub-verify.json` + 截图） | 先启动 `npm run dev`（4325）；本机 Chrome/Chromium |
 | `npm run verify:ego` | 全量 ego 交互/布局/视口验收 | 本机 `ego-browser` 与 4325 服务 |
 | `npm run verify:release-local` | `ci` → `ci:assets` → `verify:trail-scrub` → `verify:ego` 全链 | 同上，先启动 4325 |
