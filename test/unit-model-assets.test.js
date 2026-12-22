@@ -180,7 +180,7 @@ test('FSLTL near assets are enabled after acceptance', () => {
   // 变体后缀必须精确命中，不能先截断成 base 后返回 null。
   assert.equal(
     nearLiveryTexUrl('a20n', 'AAN_VA'),
-    '/models/fsltl/tex/a20n_AAN_VA.png',
+    '/models/fsltl/tex/a20n_AAN_VA.webp',
   );
   assert.equal(nearPosesUrl('b789'), '/models/fsltl/b789/b789.poses.json');
 });
@@ -250,7 +250,7 @@ test('near spec never keeps a foreign single-node far livery shell', () => {
   );
   assert.equal(b77l.nearFamily, 'b77l');
   assert.equal(b77l.url, '/models/fsltl/official/B77L.glb');
-  assert.equal(b77l.liveryTex, '/models/fsltl/tex/b77l_ACA_NC.png');
+  assert.equal(b77l.liveryTex, '/models/fsltl/tex/b77l_ACA_NC.webp');
 
   // B744 wide 蒙皮缺失，单独回退官方底模。
   const b744 = nearModelSpec(
@@ -263,7 +263,7 @@ test('near spec never keeps a foreign single-node far livery shell', () => {
     b744.url,
     /^\/models\/fsltl\/official\/B744\.glb(?:\?v=[\w.-]+)?$/,
   );
-  assert.equal(b744.liveryTex, '/models/fsltl/tex/b744_DLH.png');
+  assert.equal(b744.liveryTex, '/models/fsltl/tex/b744_DLH.webp');
 
   // A320 wide 的机翼 UV/蒙皮在 Cesium 下会出现红色三角破面，
   // 官方底模几何和涂装正常；这是为几何正确性牺牲 B2 铰链的例外。
@@ -273,7 +273,7 @@ test('near spec never keeps a foreign single-node far livery shell', () => {
   );
   assert.equal(a320.nearFamily, 'a320');
   assert.equal(a320.url, '/models/fsltl/official/A320.glb');
-  assert.equal(a320.liveryTex, '/models/fsltl/tex/a320_AAL.png');
+  assert.equal(a320.liveryTex, '/models/fsltl/tex/a320_AAL.webp');
 });
 
 test(

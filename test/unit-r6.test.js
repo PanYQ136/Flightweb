@@ -44,7 +44,7 @@ test('R22 近景底模无该航司整机涂装时保留近景几何', () => {
   assert.ok(near);
   assert.equal(near.url, '/models/fsltl/b738/b738-wide.glb');
   assert.equal(near.baseUrl, '/models/fsltl/b738/b738-wide.glb');
-  assert.equal(near.liveryTex, '/models/fsltl/tex/b738_AAL.png');
+  assert.equal(near.liveryTex, '/models/fsltl/tex/b738_AAL.webp');
   assert.equal(near.livery, true);
 });
 

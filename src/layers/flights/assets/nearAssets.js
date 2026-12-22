@@ -21,10 +21,21 @@ export const BAKED_ROOT = '/models/fsltl/baked/';
 export const OFFICIAL_BASE_ROOT = '/models/fsltl/official/';
 
 /**
- * 构建期贴图清单（`public/models/fsltl/tex/*.png` 的实际文件名）。
+ * 构建期贴图清单（`public/models/fsltl/tex/*.png|*.webp` 的实际文件名）。
  * 运行时先查表再发 URL：缺图不再 404，也不会把 1×1 默认黑图挂到机身上。
  */
 const FSLTL_TEXTURE_SET = new Set(FSLTL_TEXTURES);
+
+/** 按 stem 解析清单里的真实贴图文件名；同 stem 时 WebP 优先，兼容保留的 PNG。 */
+export function resolveFsltlTexture(stem) {
+  const base = String(stem || '').replace(/\.(png|webp)$/i, '');
+  if (!base) return null;
+  const webp = `${base}.webp`;
+  if (FSLTL_TEXTURE_SET.has(webp)) return webp;
+  const png = `${base}.png`;
+  if (FSLTL_TEXTURE_SET.has(png)) return png;
+  return null;
+}
 
 /**
  * FSLTL 近景总闸（2026-12-08 起接入工程，默认开启）。
@@ -374,7 +385,7 @@ export function nearLiveryMode(family) {
 }
 
 /**
- * 真涂装贴图地址：`/models/fsltl/tex/<family>_<CODE>.png`。
+ * 真涂装贴图地址：`/models/fsltl/tex/<family>_<CODE>.webp`（未转换的保留 `.png`）。
  *
  * 由 tools/build-livery-textures.mjs 从 FSLTL-Liveries 的 DDS 批量转出（512²）。
  * 文件名里的机型段用 family（都是小写），与 FSLTL 目录名 `FSLTL_<TYPE>_<CODE>` 对齐。
@@ -387,27 +398,26 @@ export function nearLiveryTexUrl(family, airline, registration) {
   const textureFamily = type.textureFamily || family;
   const special = specialLivery(registration);
   if (special && special.type === String(type.family || family).toUpperCase()) {
-    const specialFile = `${textureFamily}_${special.code}.png`;
-    if (FSLTL_TEXTURE_SET.has(specialFile))
-      return `${NEAR_ROOT}tex/${specialFile}`;
+    const specialFile = resolveFsltlTexture(`${textureFamily}_${special.code}`);
+    if (specialFile) return `${NEAR_ROOT}tex/${specialFile}`;
   }
   const code = String(airline || '').toUpperCase();
   if (!code) return null;
   // 精确 → 去后缀，两级回退（与 liveryCandidates 同口径）。先让
   // AAN_VA/AIC_VTI 这类带变体后缀的航司命中真实贴图，再退回基名。
-  const exactFile = `${textureFamily}_${code}.png`;
-  if (FSLTL_TEXTURE_SET.has(exactFile)) return `${NEAR_ROOT}tex/${exactFile}`;
+  const exactFile = resolveFsltlTexture(`${textureFamily}_${code}`);
+  if (exactFile) return `${NEAR_ROOT}tex/${exactFile}`;
   const base = code.split('_')[0];
-  // 构建期清单先行判定：只有真实存在的 PNG 才发 URL，避免 404 后挂到
+  // 构建期清单先行判定：只有真实存在的贴图才发 URL，避免 404 后挂到
   // Cesium 的 1×1 默认贴图（表现为整机灰黑，而不是白模）。
-  const file = `${textureFamily}_${base}.png`;
-  if (FSLTL_TEXTURE_SET.has(file)) return `${NEAR_ROOT}tex/${file}`;
+  const file = resolveFsltlTexture(`${textureFamily}_${base}`);
+  if (file) return `${NEAR_ROOT}tex/${file}`;
   // FSLTL 对同一航司常用 _NC/_VA 等变体后缀落盘；基础码没有裸图时按
   // 固定顺序兜底，避免 ACA/B77L 这类只有 _NC 的航司被误判成“无涂装”
   // 而退回白模。_VTSM 属于特殊涂装，UV 可能对应不同机身，暂不兜底。
   for (const suffix of ['_NC', '_VA']) {
-    const variant = `${textureFamily}_${base}${suffix}.png`;
-    if (FSLTL_TEXTURE_SET.has(variant)) return `${NEAR_ROOT}tex/${variant}`;
+    const variant = resolveFsltlTexture(`${textureFamily}_${base}${suffix}`);
+    if (variant) return `${NEAR_ROOT}tex/${variant}`;
   }
   return null;
 }

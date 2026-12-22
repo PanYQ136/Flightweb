@@ -44,8 +44,9 @@ function showcaseAirlines(params = null) {
     // 优先找有裸图 / _NC / _VA 的航司；只有 _VTSM 的涂装 UV 属于特殊
     // 机身，不能拿来当通用底模验收样本。
     const hit = FSLTL_TEXTURES.find((name) => {
-      if (!name.startsWith(prefix) || !name.endsWith('.png')) return false;
-      const code = name.slice(prefix.length, -4);
+      const stem = name.replace(/\.(png|webp)$/i, '');
+      if (!stem.startsWith(prefix)) return false;
+      const code = stem.slice(prefix.length);
       // 呼号解析只认 3 个字母开头的航司码；9AFLY 这类数字开头会解析
       // 失败，验收机就会退回白模。
       return (
@@ -54,7 +55,7 @@ function showcaseAirlines(params = null) {
       );
     });
     if (hit) {
-      const code = hit.slice(prefix.length, -4);
+      const code = hit.replace(/\.(png|webp)$/i, '').slice(prefix.length);
       out[typeCode] = code.split('_')[0];
       continue;
     }
