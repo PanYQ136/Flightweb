@@ -1,6 +1,6 @@
 # 大文件拆分记录（R-4 / R26 更新）
 
-更新时间：2026-12-22
+更新时间：2026-12-23
 
 ## 代码精简阶段基线（2026-12-22 冻结）
 
@@ -22,15 +22,15 @@
 
 ### 首屏大文件与体积基线
 
-| 对象                                   |                       基线（2026-12-22） | 备注                                                                                       |
-| -------------------------------------- | ---------------------------------------: | ------------------------------------------------------------------------------------------ |
-| `flightsLayer-*.js`                    |           545.1 KiB raw / 141.7 KiB gzip | 硬预算 600 KiB / 170 KiB；阶段 4 后最终基线；原 `<500/<130` 已作废（归属误判）              |
-| 全部 JS（95 文件）                     |      6,582.1 KiB raw / 1,597.4 KiB gzip | 硬预算 8,192 KiB / 2,048 KiB                                                               |
-| `createFlightsApp-*.js`                |                            23.10 KiB raw | 阶段 2A 懒加载详情卡后从 80.84 KiB 降至 23.10 KiB                                          |
-| `flightDetailCard-*.js`                |            62.12 KiB raw / 18.89 KiB gzip | 阶段 2A 独立动态 chunk（不在 `flightsLayer` 中）                                           |
-| `src/styles/04-settings-panels.css`    |                1,489 行 / 32.4 KiB      | 04a–04d 拆分对象                                                                           |
-| `src/ui/flightDetailCard.js`           |                                 631 行   | 2A 懒加载门面 + 2B Sources（438 行）/ Panels（225 行）拆分                                 |
-| `src/layers/flights/queriesMethods.js` |                                  84 行   | 阶段 3 拆 Params（113 行）/ Tracking（559 行）/ Read（499 行）                             |
+| 对象                                   |                 基线（2026-12-22） | 备注                                                                           |
+| -------------------------------------- | ---------------------------------: | ------------------------------------------------------------------------------ |
+| `flightsLayer-*.js`                    |     545.1 KiB raw / 141.7 KiB gzip | 硬预算 600 KiB / 170 KiB；阶段 4 后最终基线；原 `<500/<130` 已作废（归属误判） |
+| 全部 JS（95 文件）                     | 6,582.1 KiB raw / 1,597.4 KiB gzip | 硬预算 8,192 KiB / 2,048 KiB                                                   |
+| `createFlightsApp-*.js`                |                      23.10 KiB raw | 阶段 2A 懒加载详情卡后从 80.84 KiB 降至 23.10 KiB                              |
+| `flightDetailCard-*.js`                |     62.12 KiB raw / 18.89 KiB gzip | 阶段 2A 独立动态 chunk（不在 `flightsLayer` 中）                               |
+| `src/styles/04-settings-panels.css`    |                1,489 行 / 32.4 KiB | 04a–04d 拆分对象                                                               |
+| `src/ui/flightDetailCard.js`           |                             631 行 | 2A 懒加载门面 + 2B Sources（438 行）/ Panels（225 行）拆分                     |
+| `src/layers/flights/queriesMethods.js` |                              84 行 | 阶段 3 拆 Params（113 行）/ Tracking（559 行）/ Read（499 行）                 |
 
 `src/app/createFlightsApp.js` 当前静态依赖链（阶段 0 快照）：
 
@@ -52,6 +52,22 @@
 
 阶段 0 文档冻结 → 阶段 1 CSS 拆分 → 阶段 2A 详情卡懒加载门面 → 阶段 2B 详情卡内拆 Sources/Panels → 阶段 3 queriesMethods 拆分 → 阶段 4 OpenSky 拆分 → 阶段 5 可选评估（`aircraftPose.js` / `airportDetail.js` 暂不硬拆）。
 
+## 2026-12-23 三刀落地（P0）
+
+按 Gemini 拆分方案完成 P0 三刀，全部先补模块边界单测再落盘：
+
+| 原文件                               | 新模块                                                                                                                            | 行数变化         |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `src/layers/flights/aircraftPose.js` | `aircraftPoseBuiltin.js`(160) / `aircraftPoseRebase.js`(235) / `aircraftPoseSpinners.js`(126) / `aircraftPoseDiagnostics.js`(213) | 1,156 → 入口 546 |
+| `src/layers/flights/tracking.js`     | `trackingCockpit.js`(84) / `trackingLabels.js`(161) / `trackingInput.js`(137，含恢复的 sibling-layer 注释)                        | 1,008 → 入口 459 |
+| `src/state/layerState.js`            | `layerStateOptionSpecs.js`(442) / `layerStateTokenLedger.js`(151)                                                                 | 1,024 → 入口 447 |
+
+验证（2026-12-23）：`npm run ci` 通过（unit 565/565 PASS、perf 13/13 PASS；`flightsLayer-CZlWxNxl.js` 550.2 KiB raw / 142.8 KiB gzip，总 JS 95 文件 6,583.1 KiB raw / 1,595.0 KiB gzip）；`npm run ci:assets` 通过；`npm run verify:trail-scrub` 32/32 PASS（补了 demo 轨迹 1 s 冷启动窗口等待，避免把启动时序误判为航迹回归）；`docs/architecture/LARGE_FILE_DECOMPOSITION.md` 同步更新。
+
+### 2026-12-23 P0 后实测
+
+`flightsLayer-*.js` 550.2 KiB raw / 142.8 KiB gzip（硬预算 600/170）；全部 JS 95 文件 6,583.1 KiB raw / 1,595.0 KiB gzip（硬预算 8192/2048）。体积较 2026-12-22 基线增加约 5.1 KiB raw / 1.1 KiB gzip，来自新模块入口与边界胶水，仍在预算内。
+
 ## 已落地
 
 | 原文件                                 | 抽出的模块                                                                                                 | 职责                                                                                        |                                                                                                    行数变化 |
@@ -65,21 +81,20 @@
 | `src/layers/flights/queries.js`        | `queriesInventory.js` / `queriesMethods.js`                                                                | 只读验证面 / 查询方法入口                                                                   |                                                                        1,177 → 原 `queriesMethods.js` 1,130 |
 | `src/layers/flights/queriesMethods.js` | `queriesParams.js` / `queriesTracking.js` / `queriesRead.js`                                               | 阶段 3 参数、跟踪/模型诊断、只读查询三向拆分；入口组合并做重名/保留键校验                   |                                                                    1,130 → 入口 84 行（113 + 559 + 499 行） |
 | `src/layers/flights/motion.js`         | 运动学辅助模块（拆出后职责收敛）                                                                           | 外推/预测状态机                                                                             |                                                                                                 1,153 → 908 |
-| `server/providers/aircraft/opensky.js` | `openskyAuth.js` / `openskyPolicy.js` / `openskySnapshotState.js` / `openskySnapshotRefresh.js`            | 阶段 4 拆凭证与 OAuth、额度/冷却策略、缓存/单飞状态、快照抓取与刷新；入口保留路由与公共导出 |                                                                                       1,069 → 入口 530 行 |
+| `server/providers/aircraft/opensky.js` | `openskyAuth.js` / `openskyPolicy.js` / `openskySnapshotState.js` / `openskySnapshotRefresh.js`            | 阶段 4 拆凭证与 OAuth、额度/冷却策略、缓存/单飞状态、快照抓取与刷新；入口保留路由与公共导出 |                                                                                         1,069 → 入口 530 行 |
 | `src/data/weatherAirports.js`          | 动态 `import()` in `src/ui/weatherSuite.js`                                                                | 机场天气查表按需加载                                                                        |                                                                                   1,807（已移出首屏静态图） |
 
-`test/unit-module-boundaries.test.js` 边界断言覆盖：新模块不得反向 import 控制器、不得读 `document`、三张自动生成表受控、详情卡懒加载门面、queries 三子模块单向且无 `this`、OpenSky 四模块单向且公共导出门面完整；`test/unit-detail-history.test.js` 覆盖收藏/分享去重、上限、损坏 JSON、存储拒绝。
+`test/unit-module-boundaries.test.js` 边界断言覆盖：新模块不得反向 import 控制器、不得读 `document`、三张自动生成表受控、详情卡懒加载门面、queries 三子模块单向且无 `this`、OpenSky 四模块单向且公共导出门面完整，以及 2026-12-23 新增的 aircraftPose / tracking / layerState 三组单向与私有状态隔离断言；`test/unit-detail-history.test.js` 覆盖收藏/分享去重、上限、损坏 JSON、存储拒绝。
 
-## 仍高于 1,000 行（2026-12-22 实测）
+## 仍高于 1,000 行（2026-12-23 实测）
 
 | 文件                                         | 当前行数 | 类型         | 建议下一刀                                                                                                                    |
 | -------------------------------------------- | -------: | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `src/layers/flights/assets/liveryPalette.js` |    5,936 | 自动生成查表 | 不手拆；由 `tools/build-livery-palette-full.mjs` 改为生成 JSON/按航司分组懒加载（需同步改 `modelSpec.js` 的同步调用或预加载） |
-| `src/domain/liveryManifest.js`               |    4,756 | 自动生成查表 | 不手拆；生成器改为输出 JSON + 按家族懒加载，`farAssets.js`/`liveryRegistry.js` 改异步或构建期内联                             |
-| `src/layers/flights/aircraftLightAnchors.js` |    3,672 | 自动生成查表 | 不手拆；由灯光审计脚本生成 JSON，按家族按需加载；当前随 `flightsLayer` 加载，已受体积预算门禁约束                             |
+| `src/layers/flights/assets/liveryPalette.js` |    5,939 | 自动生成查表 | 不手拆；由 `tools/build-livery-palette-full.mjs` 改为生成 JSON/按航司分组懒加载（需同步改 `modelSpec.js` 的同步调用或预加载） |
+| `src/domain/liveryManifest.js`               |    4,364 | 自动生成查表 | 不手拆；生成器改为输出 JSON + 按家族懒加载，`farAssets.js`/`liveryRegistry.js` 改异步或构建期内联                             |
+| `src/layers/flights/aircraftLightAnchors.js` |    3,680 | 自动生成查表 | 不手拆；由灯光审计脚本生成 JSON，按家族按需加载；当前随 `flightsLayer` 加载，已受体积预算门禁约束                             |
 | `src/data/weatherAirports.js`                |    1,807 | 自动生成查表 | 已动态 import；保持按需加载即可                                                                                               |
-| `src/layers/flights/aircraftPose.js`         |    1,131 | 姿态         | 阶段 5 可选：先补姿态单测，再按读取/滤波/驱动分组（暂缓）                                                                    |
-| `src/ui/airportDetail.js`                    |    1,034 | 交互 UI      | 阶段 5 可选：先补 DOM 边界测试再拆渲染/请求（暂缓）                                                                          |
+| `src/ui/airportDetail.js`                    |    1,099 | 交互 UI      | 阶段 5 可选：先补 DOM 边界测试再拆渲染/请求（暂缓）                                                                           |
 
 ## 治理约定（R26）
 

@@ -349,6 +349,11 @@ try {
   check('页面就绪：demo 机队已发布且 verify 钩子可用', Boolean(ready));
   if (!ready) throw new Error('页面未就绪');
 
+  // Demo 源在启动后 1 s 内还没有可回填的显示时差（demoTrackHistory 返回空），
+  // 此时立刻选目标会让种子与回填同时为空，只能等 30 s 后新一帧且再滞后 30 s。
+  // 等过这个冷启动窗口再选目标，避免把启动时序当成航迹功能回归。
+  await sleep(1500);
+
   // 选中一架有足够尾迹的合成航班；不依赖具体呼号，按屏幕位置挑。
   const target = await page.evaluate(() => {
     const v = window.__viewer;

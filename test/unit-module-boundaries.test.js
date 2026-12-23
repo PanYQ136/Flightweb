@@ -251,3 +251,101 @@ test('flights entry is explicit app assembly, not the old data singleton', () =>
   assert.match(entry, /surface: defaultSurface/);
   assert.doesNotMatch(entry, /from '[^']*data\/flights/);
 });
+
+test('aircraftPose split stays one-way and keeps private fields inside adapter', () => {
+  const entry = read('src/layers/flights/aircraftPose.js');
+  assert.match(entry, /from '\.\/aircraftPoseBuiltin\.js'/);
+  assert.match(entry, /from '\.\/aircraftPoseRebase\.js'/);
+  assert.match(entry, /from '\.\/aircraftPoseSpinners\.js'/);
+  assert.match(entry, /from '\.\/aircraftPoseDiagnostics\.js'/);
+  assert.match(
+    entry,
+    /export \{ createBuiltinAnimDriver \} from '\.\/aircraftPoseBuiltin\.js'/,
+  );
+  assert.doesNotMatch(entry, /function nodeRestFromMatrix/);
+  assert.doesNotMatch(entry, /function createBuiltinAnimDriver/);
+
+  const privateAccess = /\._(?:runtimeNodes?|transformToRoot|name)\b/;
+  for (const [file, exportPattern] of [
+    ['aircraftPoseBuiltin.js', /export function createBuiltinAnimDriver/],
+    ['aircraftPoseRebase.js', /export function rebaseToTarget/],
+    ['aircraftPoseSpinners.js', /export function buildPoseSpinners/],
+    ['aircraftPoseDiagnostics.js', /export function createPoseDiagnostics/],
+  ]) {
+    const source = read(`src/layers/flights/${file}`);
+    assert.match(source, exportPattern, file);
+    assert.doesNotMatch(source, privateAccess, file);
+    assert.doesNotMatch(source, /\bdocument\s*\./, file);
+    assert.doesNotMatch(
+      source,
+      /\b(?:from\s+|import\s*\(\s*)['"]\.\/aircraftPose\.js['"]/,
+      file,
+    );
+  }
+});
+
+test('tracking sub-modules stay one-way and keep DOM input isolated', () => {
+  const tracking = read('src/layers/flights/tracking.js');
+  assert.match(tracking, /from '\.\/trackingCockpit\.js'/);
+  assert.match(tracking, /from '\.\/trackingLabels\.js'/);
+  assert.match(tracking, /from '\.\/trackingInput\.js'/);
+  assert.doesNotMatch(tracking, /function _refreshCockpitNearContacts/);
+  assert.doesNotMatch(tracking, /function _trackedLabelParts/);
+  assert.doesNotMatch(tracking, /function _installClickHandler/);
+  assert.doesNotMatch(tracking, /\bdocument\s*\./);
+
+  for (const [file, exportPattern, forbidDoc] of [
+    ['trackingCockpit.js', /export function createTrackingCockpit/, true],
+    ['trackingLabels.js', /export function createTrackingLabels/, true],
+    ['trackingInput.js', /export function createTrackingInput/, false],
+  ]) {
+    const source = read(`src/layers/flights/${file}`);
+    assert.match(source, exportPattern, file);
+    if (forbidDoc) assert.doesNotMatch(source, /\bdocument\s*\./, file);
+    assert.doesNotMatch(
+      source,
+      /\b(?:from\s+|import\s*\(\s*)['"]\.\/tracking\.js['"]/,
+      file,
+    );
+  }
+});
+
+test('layerState split stays one-way and keeps token ledger isolated', () => {
+  const entry = read('src/state/layerState.js');
+  assert.match(entry, /from '\.\/layerStateOptionSpecs\.js'/);
+  assert.match(entry, /from '\.\/layerStateTokenLedger\.js'/);
+  assert.match(
+    entry,
+    /export \{ LEGACY_LAYER_STATE_TOKENS, LAYER_STATE_TOKEN_RESERVATIONS \}/,
+  );
+  assert.match(
+    entry,
+    /export \{[\s\S]*parseLayerStateTokenReservations[\s\S]*nextLayerStateToken[\s\S]*validateLayerStateAllocations[\s\S]*\} from '\.\/layerStateTokenLedger\.js'/,
+  );
+  assert.doesNotMatch(entry, /function booleanOption/);
+  assert.doesNotMatch(entry, /function parseLayerStateTokenReservations/);
+  assert.doesNotMatch(entry, /layerStateTokenReservations\.json/);
+  assert.doesNotMatch(entry, /idSwitches\.js/);
+
+  const optionSpecs = read('src/state/layerStateOptionSpecs.js');
+  assert.match(optionSpecs, /export const OPTION_GROUPS/);
+  assert.match(optionSpecs, /export function absentTokenValue/);
+  assert.match(optionSpecs, /from '\.\/idSwitches\.js'/);
+  assert.doesNotMatch(
+    optionSpecs,
+    /\b(?:from\s+|import\s*\(\s*)['"]\.\/layerState(?:TokenLedger)?\.js['"]/,
+  );
+  assert.doesNotMatch(optionSpecs, /\b(?:document|window)\s*\./);
+
+  const ledger = read('src/state/layerStateTokenLedger.js');
+  assert.match(ledger, /export const LEGACY_LAYER_STATE_TOKENS/);
+  assert.match(ledger, /export function parseLayerStateTokenReservations/);
+  assert.match(ledger, /export const LAYER_STATE_TOKEN_RESERVATIONS/);
+  assert.match(ledger, /layerStateTokenReservations\.json/);
+  assert.doesNotMatch(
+    ledger,
+    /\b(?:from\s+|import\s*\(\s*)['"]\.\/layerState(?:OptionSpecs)?\.js['"]/,
+  );
+  assert.doesNotMatch(ledger, /idSwitches\.js/);
+  assert.doesNotMatch(ledger, /\b(?:document|window)\s*\./);
+});
