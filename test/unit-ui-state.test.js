@@ -434,6 +434,33 @@ test('E-7 token 账本校验逻辑保留：legacy 改动/缺失必须抛错', ()
   );
 });
 
+test('layerState P2：重复 lo 整包拒绝、原型键返回 null/缺省、数组入参抛 TypeError', () => {
+  assert.equal(dec('v=2&l=f&lo=f.e.1&lo=f.m.a'), null, 'repeated lo rejected');
+  const protoState = dec(
+    'v=2&l=k.r&lo=k.o.constructor_k.m.__proto___k.u.toString_r.f.constructor',
+  );
+  assert.ok(protoState);
+  assert.equal(
+    protoState.options.wind.overlay,
+    'speed',
+    'constructor must not hit Object.prototype; absentValue applies',
+  );
+  assert.equal(protoState.options.wind.model, 'gfs');
+  assert.equal(protoState.options.wind.units, 'km/h');
+  assert.equal(protoState.options.radio.filter, 'all');
+  assert.equal(
+    dec('v=2&l=f').options.flights.models3d,
+    false,
+    'omitted e keeps absentValue false',
+  );
+  assert.equal(
+    dec('v=2&l=k').options.wind.overlay,
+    'speed',
+    'omitted o keeps absentValue speed',
+  );
+  assert.throws(() => validateLayerStateAllocations([]), TypeError);
+});
+
 test('E-7 isExplicitLayerStateOrigin 活代码语义保留', () => {
   assert.equal(isExplicitLayerStateOrigin('user'), true);
   assert.equal(isExplicitLayerStateOrigin('voice'), true);

@@ -12,6 +12,8 @@ const require = createRequire(new URL('package.json', projectRoot));
 const puppeteer = require('puppeteer-core');
 const { executablePath: EXEC } = resolveChromeExecutable();
 const BASE = (process.argv[2] || 'http://127.0.0.1:4314/').replace(/\/$/, '');
+const DEMO_REQUEST = 480;
+const EXPECTED = DEMO_REQUEST + 22; // 480 requested + 4 attitude + 12 maneuver + 6 extreme probes
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const HARNESS = () => {
@@ -37,14 +39,14 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 await page.evaluateOnNewDocument(HARNESS);
-await page.goto(`${BASE}/?demo=480&verify=1`, {
+await page.goto(`${BASE}/?demo=${DEMO_REQUEST}&verify=1`, {
   waitUntil: 'domcontentloaded',
   timeout: 60_000,
 });
 await page.waitForFunction(
   () => {
     const stats = window.__flights?.getStats?.();
-    return stats?.mode === 'demo' && stats.count === 480;
+    return stats?.mode === 'demo' && stats.count === 502;
   },
   { timeout: 120_000, polling: 500 },
 );
@@ -81,13 +83,16 @@ await sleep(1200);
 const resumed = await state();
 await browser.close();
 
+const baseIntervals = before.intervals;
 const passed =
   before.mode === 'demo' &&
-  before.count === 480 &&
-  paused.intervals === 0 &&
+  before.count === EXPECTED &&
+  Number.isFinite(baseIntervals) &&
+  baseIntervals >= 1 &&
+  paused.intervals === baseIntervals - 1 &&
   resumed.mode === 'demo' &&
-  resumed.count === 480 &&
-  resumed.intervals === 1 &&
+  resumed.count === EXPECTED &&
+  resumed.intervals === baseIntervals &&
   resumed.switching === false;
 console.log(
   JSON.stringify({ url: BASE, before, paused, resumed, passed }, null, 2),

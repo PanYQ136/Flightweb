@@ -5,8 +5,9 @@
 const ROOT =
   (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const BASE = (
+  globalThis.__EGO_PARAMS?.[0] ||
   process.argv?.[2] ||
-  process.env.EGO_VERIFY_BASE ||
+  process.env?.EGO_VERIFY_BASE ||
   'http://127.0.0.1:4320/'
 ).replace(/\/$/, '');
 const { pathToFileURL } = await import('node:url');
@@ -14,14 +15,14 @@ const { runIconsVerify } = await import(
   pathToFileURL(ROOT + 'scripts/icons-core.mjs').href
 );
 const task = await taskSpace('flight-web icons verify');
-const page = (await task.pages())[0];
+const page = await task.newPage();
 await page.cdp('Emulation.setDeviceMetricsOverride', {
   width: 1280,
   height: 800,
   deviceScaleFactor: 1,
   mobile: false,
 });
-await page.goto(`${BASE}/?verify=1`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/?verify=1&demo=1`, { waitUntil: 'domcontentloaded' });
 const report = await runIconsVerify({
   base: BASE,
   evaluate: (fn) => page.evaluate(fn),

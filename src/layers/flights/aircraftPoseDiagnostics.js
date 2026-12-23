@@ -15,6 +15,7 @@ export function createPoseDiagnostics({
   poseDropped,
   conflictDropped,
   flapDropped,
+  spinnerDropped = [],
   flapBound,
   flapPartsBound,
   slatBound,
@@ -187,6 +188,9 @@ export function createPoseDiagnostics({
     },
     get conflictDropped() {
       return conflictDropped;
+    },
+    get spinnerDropped() {
+      return spinnerDropped;
     },
     // 襟翼诊断：被剔除的作动筒节点、实际绑定数（验收脚本用）
     get flapDropped() {

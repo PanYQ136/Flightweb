@@ -17,7 +17,7 @@ const fs = await import('node:fs');
 fs.mkdirSync(OUT + 'screenshots', { recursive: true });
 
 const task = await taskSpace('flight-web attitude verify');
-const page = (await task.pages())[0];
+const page = await task.newPage();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 await page.cdp('Emulation.setDeviceMetricsOverride', {

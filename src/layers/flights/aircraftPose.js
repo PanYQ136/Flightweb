@@ -109,7 +109,7 @@ export function createPoseDriver(model, poseMap, options = {}) {
       /GEAR|(^|_)gear|N1_/i.test(name) ||
       (isFlapName(name) && flapBase !== null && flapBases.has(flapBase));
     const used = new Set();
-    const liftKind = liftKindOfChannel(name);
+    const liftKind = liftKindOfChannel(name, liftAlias);
     const isLiftAnim = liftKind !== null;
     for (const [nodeName, nd] of Object.entries(def.nodes)) {
       if (isLiftAnim) {
@@ -172,14 +172,6 @@ export function createPoseDriver(model, poseMap, options = {}) {
             lift: liftKind,
           });
           continue;
-        }
-        if (liftKind === 'flaps') {
-          flapBound += 1;
-          if (fuzzy) flapFuzzy += 1;
-          if (/flap/i.test(nodeName)) flapPartsBound += 1;
-        } else {
-          slatBound += 1;
-          if (/slat/i.test(nodeName)) slatPartsBound += 1;
         }
       }
       const targetRest = nodeRestFromMatrix(node.matrix);
@@ -250,18 +242,27 @@ export function createPoseDriver(model, poseMap, options = {}) {
           continue;
         }
       }
-      nodes.push(
-        rebaseToTarget(
+      const rebased = rebaseToTarget(
+        node,
+        {
           node,
-          {
-            node,
-            rest: nd.rest,
-            tracks: nd.tracks,
-            srcName: nodeName,
-          },
-          targetRest,
-        ),
+          rest: nd.rest,
+          tracks: nd.tracks,
+          srcName: nodeName,
+        },
+        targetRest,
       );
+      if (isLiftAnim) {
+        rebased._liftMeta = {
+          kind: liftKind,
+          fuzzy,
+          isPart:
+            liftKind === 'flaps'
+              ? /flap/i.test(nodeName)
+              : /slat/i.test(nodeName),
+        };
+      }
+      nodes.push(rebased);
     }
     if (nodes.length) {
       applyFanNodeOverrides(model, nodes, family, def.tmax, FAN_NODE_OVERRIDE);
@@ -326,6 +327,20 @@ export function createPoseDriver(model, poseMap, options = {}) {
       kept.push(nd);
     }
     a.nodes = kept;
+  }
+  for (const a of anims) {
+    for (const nd of a.nodes) {
+      const m = nd._liftMeta;
+      if (!m) continue;
+      if (m.kind === 'flaps') {
+        flapBound += 1;
+        if (m.fuzzy) flapFuzzy += 1;
+        if (m.isPart) flapPartsBound += 1;
+      } else {
+        slatBound += 1;
+        if (m.isPart) slatPartsBound += 1;
+      }
+    }
   }
 
   const spoilerAnims = SPOILER_FAMILY_BLOCKLIST.has(
@@ -440,7 +455,7 @@ export function createPoseDriver(model, poseMap, options = {}) {
     for (const a of reverserAnims) applyAnim(a, reverser);
   }
 
-  const { spinners } = buildPoseSpinners(anims);
+  const { spinners, spinnerDropped } = buildPoseSpinners(anims);
 
   function update(dt, state = {}) {
     updatePoseSpinners(spinners, byName, dt, state, applyNode);
@@ -461,6 +476,7 @@ export function createPoseDriver(model, poseMap, options = {}) {
     poseDropped,
     conflictDropped,
     flapDropped,
+    spinnerDropped,
     flapBound,
     flapPartsBound,
     slatBound,
@@ -523,6 +539,9 @@ export function createPoseDriver(model, poseMap, options = {}) {
     },
     get conflictDropped() {
       return diagnostics.conflictDropped;
+    },
+    get spinnerDropped() {
+      return diagnostics.spinnerDropped;
     },
     get flapDropped() {
       return diagnostics.flapDropped;

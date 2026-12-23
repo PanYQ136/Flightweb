@@ -53,6 +53,9 @@ const CARD_STATE = `(() => {
     },
     flightNo: txt('[data-f="flightNo"]'),
     age: txt('[data-f="age"]'),
+    // Paint intentionally hides the age cell when enrichment is done and ageYears
+    // is genuinely unknown; the empty hidden cell is not a missing-UI bug.
+    ageHidden: root.querySelector('[data-f="age"]')?.closest?.('.fd-cell')?.hidden ?? null,
     lat: txt('[data-f="lat"]'),
     lon: txt('[data-f="lon"]'),
     altM: txt('[data-f="altM"]'),
@@ -260,6 +263,7 @@ export async function runDetailVerify({ evaluate, pressEscape, base }) {
   ];
   const fieldOk = (st) =>
     FIELD_KEYS.every((k) => {
+      if (k === 'age' && st.ageHidden === true) return true;
       const v = st[k];
       if (typeof v !== 'string' || !v.trim()) return false;
       if (/undefined|NaN|null/.test(v)) return false;
@@ -269,16 +273,21 @@ export async function runDetailVerify({ evaluate, pressEscape, base }) {
   const routeOk = (v) =>
     typeof v === 'string' &&
     (/源未提供/.test(v) || (/[A-Z0-9]{3,4}/.test(v) && /计划/.test(v)));
-  // 照片改为 planespotters 远端单源：真图 src 为 https 图床 URL 或加载失败后的
-  // CSS 占位（无 src + is-placeholder）；不再有 /photos/ 本地资产。
+  // 照片走 Planespotters 原图或 Airport-Data 同源代理（demo 模式无远端请求，
+  // reset() 后仅靠 :not([src]) 呈现 CSS 空态；加载失败/1×1 回退则带 is-placeholder）。
+  // 只要存在 src，就必须满足尺寸 > 1×1 且命中合法来源白名单，不得放过坏图。
   const REMOTE_PHOTO =
-    /^https:\/\/(t\.plnspttrs\.net|api\.planespotters\.net)/i;
-  const photoOk = (st) =>
-    st.photoPlaceholder === true
-      ? !(st.photoSrc || '') // 占位态必须无 src（原图失败/无图）
-      : (st.photoNaturalWidth ?? 0) > 1 &&
-        (st.photoNaturalHeight ?? 0) > 1 &&
-        REMOTE_PHOTO.test(st.photoSrc || '');
+    /^(https:\/\/(t\.plnspttrs\.net|api\.planespotters\.net)|\/api\/photo)/i;
+  const photoOk = (st) => {
+    const src = st.photoSrc || '';
+    if (!src) return true; // 无 src 空态（.fd-photo:not([src]) 或 .is-placeholder）
+    if (st.photoPlaceholder === true) return false; // 占位态不允许残留 src
+    return (
+      (st.photoNaturalWidth ?? 0) > 1 &&
+      (st.photoNaturalHeight ?? 0) > 1 &&
+      REMOTE_PHOTO.test(src)
+    );
+  };
   const histOk =
     report.steps.historyLoad?.ok === true || report.steps.seeded?.ok === true;
   const logoOk = (st) =>

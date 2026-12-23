@@ -251,24 +251,28 @@ export const ENRICH_DISPATCH_GAP_MS = 200;
 // lands, _requestTypeEnrichment's callback swaps the billboard glyph + scale
 // in place (bb.scale composes multiplicatively with scaleByDistance).
 // ---------------------------------------------------------------------------
-// Rolling ambient budget (2026-07-03 field fix). The old ONE-SHOT session cap
-// (300, refilled only in init) burned out in the first two polls of a busy
-// region and never recovered — an hours-long session showed airliner
-// monoculture in every NEW region until planes were clicked (the tracked path
-// is uncapped). Token bucket instead: starts full at the ceiling, refills
+// Rolling ambient budget (2026-07-03 field fix; 2026-12-23 budget aligned with
+// the proxy limiter). The old ONE-SHOT session cap (300, refilled only in
+// init) burned out in the first two polls of a busy region and never
+// recovered — an hours-long session showed airliner monoculture in every NEW
+// region until planes were clicked (the tracked path is uncapped). Token
+// bucket instead: starts full at the ceiling, refills
 // ENRICH_AMBIENT_REFILL_TOKENS every ENRICH_AMBIENT_REFILL_WINDOW_MS, clamped
-// at the ceiling (no banking beyond one bucket). Numbers: 150 / 5 min sustains
-// 0.5 req/s worst case — an order of magnitude under the 5/s drip that (with
-// the 4-concurrent limit + the proxy's 24-hour disk cache) is the REAL
-// politeness bound on adsbdb; the 300 ceiling preserves the old first-look
-// burst so a fresh region still classifies quickly.
+// at the ceiling (no banking beyond one bucket). The server proxy allows
+// 120 req/min/client (server/providers/aircraft/enrichment.js RATE_PER_MIN);
+// the previous 300-token burst + 150/5min refill could spend 300 requests in
+// the first minute and produced 91 HTTP 429 console errors on the live 10k
+// fleet. 60/5min sustains 0.2 req/s and leaves half the server bucket for
+// priority tracked/detail lookups, so ambient sweeps never starve the UI or
+// log 429 noise. A fresh scene still resolves the 60 nearest on-screen planes
+// (12s at the 5/s drip), which is what the user is actually looking at.
 /** Bucket ceiling: max ambient tokens held at once (= the initial burst). */
 
-export const ENRICH_AMBIENT_BUDGET_CEIL = 300;
+export const ENRICH_AMBIENT_BUDGET_CEIL = 60;
 
 /** Tokens added back per refill window. */
 
-export const ENRICH_AMBIENT_REFILL_TOKENS = 150;
+export const ENRICH_AMBIENT_REFILL_TOKENS = 60;
 
 /** Refill window length (ms). */
 
@@ -276,7 +280,7 @@ export const ENRICH_AMBIENT_REFILL_WINDOW_MS = 5 * 60 * 1000;
 
 /** Max new ambient enqueues per poll sweep (≈ rate × poll interval). */
 
-export const ENRICH_AMBIENT_PER_SWEEP = 150;
+export const ENRICH_AMBIENT_PER_SWEEP = 60;
 
 // ---------------------------------------------------------------------------
 // Tracked-display reconciliation. _deadReckon gives the RAW position from real

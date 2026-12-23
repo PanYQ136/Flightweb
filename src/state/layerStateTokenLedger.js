@@ -126,6 +126,11 @@ export function validateLayerStateAllocations(
   baseReservations,
   reservations = LAYER_STATE_TOKEN_RESERVATIONS,
 ) {
+  if (Array.isArray(baseReservations)) {
+    throw new TypeError(
+      'Base layer-state token reservations must be a plain object, not an array',
+    );
+  }
   if (!baseReservations || typeof baseReservations !== 'object') {
     throw new Error('Base layer-state token reservations are required');
   }

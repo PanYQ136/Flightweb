@@ -97,4 +97,27 @@ export default [
       ],
     },
   },
+  {
+    files: [
+      'src/layers/flights/aircraftPoseBuiltin.js',
+      'src/layers/flights/aircraftPoseRebase.js',
+      'src/layers/flights/aircraftPoseSpinners.js',
+      'src/layers/flights/aircraftPoseDiagnostics.js',
+      'src/layers/flights/aircraftPoseCore.js',
+      'src/layers/flights/trackingCockpit.js',
+      'src/layers/flights/trackingLabels.js',
+      'src/layers/flights/trackingTrail.js',
+      'src/state/layerStateOptionSpecs.js',
+      'src/state/layerStateTokenLedger.js',
+    ],
+    rules: {
+      'no-restricted-globals': ['error', 'document', 'window'],
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['./aircraftPose.js', './tracking.js', './layerState.js'],
+        },
+      ],
+    },
+  },
 ];

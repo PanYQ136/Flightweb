@@ -1,187 +1,458 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SRC_DIR = path.join(ROOT, 'src');
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
 
+const JS_EXTS = ['.js', '.mjs', '.cjs', '.ts'];
+const astCache = new Map();
+
+function parseFile(rel) {
+  if (astCache.has(rel)) return astCache.get(rel);
+  const full = path.join(ROOT, rel);
+  const text = readFileSync(full, 'utf8');
+  const sf = ts.createSourceFile(
+    full,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    path.extname(full) === '.ts' ? ts.ScriptKind.TS : ts.ScriptKind.JS,
+  );
+  const entry = { rel, full, text, sf };
+  astCache.set(rel, entry);
+  return entry;
+}
+
+function walkSourceFiles(dir, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === 'node_modules' || entry.name === 'vendor') continue;
+      walkSourceFiles(full, out);
+    } else if (JS_EXTS.includes(path.extname(entry.name))) {
+      out.push(path.relative(ROOT, full).replace(/\\/g, '/'));
+    }
+  }
+  return out;
+}
+
+function stripQueryHash(specifier) {
+  return specifier.split('?')[0].split('#')[0];
+}
+
+function resolveRelativeImport(fromRel, rawSpecifier) {
+  const spec = stripQueryHash(rawSpecifier);
+  if (!spec.startsWith('./') && !spec.startsWith('../')) return null;
+  const fromDir = path.dirname(path.join(ROOT, fromRel));
+  const base = path.resolve(fromDir, spec);
+  const candidates = [
+    base,
+    ...JS_EXTS.map((ext) => `${base}${ext}`),
+    ...JS_EXTS.map((ext) => path.join(base, `index${ext}`)),
+  ];
+  for (const cand of candidates) {
+    if (existsSync(cand) && !cand.endsWith(path.sep)) {
+      return path.relative(ROOT, cand).replace(/\\/g, '/');
+    }
+  }
+  return path.relative(ROOT, base).replace(/\\/g, '/');
+}
+
+function extractImports(rel) {
+  const { sf } = parseFile(rel);
+  const imports = [];
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      imports.push({
+        specifier: node.moduleSpecifier.text,
+        kind: 'import',
+        resolved: resolveRelativeImport(rel, node.moduleSpecifier.text),
+      });
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      imports.push({
+        specifier: node.moduleSpecifier.text,
+        kind: 'export-from',
+        resolved: resolveRelativeImport(rel, node.moduleSpecifier.text),
+      });
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length >= 1 &&
+      ts.isStringLiteral(node.arguments[0])
+    ) {
+      imports.push({
+        specifier: node.arguments[0].text,
+        kind: 'dynamic-import',
+        resolved: resolveRelativeImport(rel, node.arguments[0].text),
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return imports;
+}
+
+function extractExports(rel) {
+  const { sf } = parseFile(rel);
+  const exports = new Set();
+  for (const stmt of sf.statements) {
+    const mods = ts.canHaveModifiers(stmt) ? ts.getModifiers(stmt) : undefined;
+    const isExported = mods?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+    const isDefault = mods?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+
+    if (isDefault) {
+      exports.add('default');
+      continue;
+    }
+    if (isExported) {
+      if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+        exports.add(stmt.name.text);
+      } else if (ts.isClassDeclaration(stmt) && stmt.name) {
+        exports.add(stmt.name.text);
+      } else if (ts.isVariableStatement(stmt)) {
+        for (const decl of stmt.declarationList.declarations) {
+          if (ts.isIdentifier(decl.name)) exports.add(decl.name.text);
+        }
+      }
+    }
+    if (ts.isExportAssignment(stmt)) {
+      exports.add('default');
+    } else if (ts.isExportDeclaration(stmt) && stmt.exportClause) {
+      if (ts.isNamedExports(stmt.exportClause)) {
+        for (const el of stmt.exportClause.elements) {
+          exports.add(el.name.text);
+        }
+      }
+    }
+  }
+  return exports;
+}
+
+function hasCallTo(rel, calleeName) {
+  const { sf } = parseFile(rel);
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    if (ts.isCallExpression(node)) {
+      if (ts.isIdentifier(node.expression) && node.expression.text === calleeName) {
+        found = true;
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return found;
+}
+
+function hasFunctionDecl(rel, fnName) {
+  const { sf } = parseFile(rel);
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    if (ts.isFunctionDeclaration(node) && node.name?.text === fnName) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return found;
+}
+
+function findGlobalAccesses(rel, globals, allowList = []) {
+  const { sf } = parseFile(rel);
+  const targetSet = new Set(globals);
+  const allowed = new Set(allowList);
+  const hits = [];
+  const pushIfForbidden = (exprText) => {
+    if (!allowed.has(exprText)) hits.push(exprText);
+  };
+  const visit = (node) => {
+    if (ts.isPropertyAccessExpression(node) || ts.isPropertyAccessChain(node)) {
+      if (ts.isIdentifier(node.expression) && targetSet.has(node.expression.text)) {
+        pushIfForbidden(`${node.expression.text}.${node.name.text}`);
+      }
+      if (
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === 'globalThis' &&
+        targetSet.has(node.name.text)
+      ) {
+        pushIfForbidden(`globalThis.${node.name.text}`);
+      }
+    } else if (
+      ts.isElementAccessExpression(node) ||
+      ts.isElementAccessChain(node)
+    ) {
+      if (ts.isIdentifier(node.expression) && targetSet.has(node.expression.text)) {
+        pushIfForbidden(`${node.expression.text}[...]`);
+      }
+      if (
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === 'globalThis' &&
+        ts.isStringLiteral(node.argumentExpression) &&
+        targetSet.has(node.argumentExpression.text)
+      ) {
+        pushIfForbidden(
+          `globalThis[${JSON.stringify(node.argumentExpression.text)}]`,
+        );
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return hits;
+}
+
+function findPrivateNodeFieldAccesses(rel) {
+  const { sf } = parseFile(rel);
+  const forbidden = new Set([
+    '_runtimeNode',
+    '_runtimeNodes',
+    '_transformToRoot',
+    '_name',
+  ]);
+  const hits = [];
+  const visit = (node) => {
+    if (ts.isPropertyAccessExpression(node) || ts.isPropertyAccessChain(node)) {
+      if (forbidden.has(node.name.text)) hits.push(`.${node.name.text}`);
+    } else if (
+      ts.isElementAccessExpression(node) ||
+      ts.isElementAccessChain(node)
+    ) {
+      if (
+        ts.isStringLiteral(node.argumentExpression) &&
+        forbidden.has(node.argumentExpression.text)
+      ) {
+        hits.push(`[${JSON.stringify(node.argumentExpression.text)}]`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return hits;
+}
+
+function importsTarget(fromRel, targetRel) {
+  return extractImports(fromRel).some((imp) => imp.resolved === targetRel);
+}
+
+test('src/ module graph has zero static/re-export/dynamic circular dependencies (AST)', () => {
+  const files = walkSourceFiles(SRC_DIR);
+  const fileSet = new Set(files);
+  const adj = new Map();
+  for (const rel of files) {
+    const edges = extractImports(rel)
+      .map((i) => i.resolved)
+      .filter((t) => t && fileSet.has(t));
+    adj.set(rel, [...new Set(edges)]);
+  }
+
+  const state = new Map(); // 0=unvisited, 1=visiting, 2=visited
+  const stack = [];
+  const cycles = [];
+
+  function dfs(node) {
+    state.set(node, 1);
+    stack.push(node);
+    for (const next of adj.get(node) || []) {
+      const s = state.get(next) || 0;
+      if (s === 1) {
+        const idx = stack.indexOf(next);
+        cycles.push([...stack.slice(idx), next]);
+      } else if (s === 0) {
+        dfs(next);
+      }
+    }
+    stack.pop();
+    state.set(node, 2);
+  }
+
+  for (const rel of files) {
+    if ((state.get(rel) || 0) === 0) dfs(rel);
+  }
+
+  assert.deepEqual(
+    cycles,
+    [],
+    `Circular dependencies detected in src/:\n${cycles.map((c) => c.join(' -> ')).join('\n')}`,
+  );
+});
+
 test('tracking delegates the trail lifecycle to one module', () => {
-  const tracking = read('src/layers/flights/tracking.js');
-  assert.match(tracking, /from '\.\/trackingTrail\.js'/);
-  assert.match(tracking, /createTrackingTrail\(/);
-  assert.doesNotMatch(tracking, /function _backfillTrail/);
-  assert.doesNotMatch(tracking, /function _appendTrailFix/);
-  const trail = read('src/layers/flights/trackingTrail.js');
-  assert.match(trail, /export function createTrackingTrail/);
-  assert.match(trail, /backfillTrail/);
+  const trackingRel = 'src/layers/flights/tracking.js';
+  const trailRel = 'src/layers/flights/trackingTrail.js';
+  assert.equal(importsTarget(trackingRel, trailRel), true);
+  assert.equal(hasCallTo(trackingRel, 'createTrackingTrail'), true);
+  assert.equal(hasFunctionDecl(trackingRel, '_backfillTrail'), false);
+  assert.equal(hasFunctionDecl(trackingRel, '_appendTrailFix'), false);
+  const trailExports = extractExports(trailRel);
+  assert.equal(trailExports.has('createTrackingTrail'), true);
+  assert.match(read(trailRel), /backfillTrail/);
 });
 
 test('rendering delegates the tracked-model driver without a cycle', () => {
-  const rendering = read('src/layers/flights/rendering.js');
-  assert.match(rendering, /from '\.\/trackedModelDriver\.js'/);
-  assert.match(rendering, /createTrackedModelDriver\(/);
-  assert.doesNotMatch(rendering, /function _updateTrackedModel/);
-  const driver = read('src/layers/flights/trackedModelDriver.js');
-  assert.match(driver, /export function createTrackedModelDriver/);
-  assert.match(driver, /trackedPoseFromRecord/);
+  const renderingRel = 'src/layers/flights/rendering.js';
+  const driverRel = 'src/layers/flights/trackedModelDriver.js';
+  assert.equal(importsTarget(renderingRel, driverRel), true);
+  assert.equal(hasCallTo(renderingRel, 'createTrackedModelDriver'), true);
+  assert.equal(hasFunctionDecl(renderingRel, '_updateTrackedModel'), false);
+  assert.equal(extractExports(driverRel).has('createTrackedModelDriver'), true);
+  assert.match(read(driverRel), /trackedPoseFromRecord/);
   assert.doesNotMatch(
-    driver,
+    read(driverRel),
     /rec0?\?\.meta\?\.|groundSpeedKt|\.gsKt|\.speedKt/,
   );
-  assert.doesNotMatch(driver, /from '\.\/rendering\.js'/);
+  assert.equal(importsTarget(driverRel, renderingRel), false);
 });
 
 test('detail-card markup and copy live outside the DOM controller', () => {
-  const card = read('src/ui/flightDetailCard.js');
-  assert.match(card, /from '\.\/flightDetailCardContent\.js'/);
-  assert.match(card, /DETAIL_CARD_HTML/);
-  assert.doesNotMatch(card, /const LABELS = \{/);
-  const content = read('src/ui/flightDetailCardContent.js');
-  assert.match(content, /export const DETAIL_CARD_HTML/);
-  assert.match(content, /export const LIGHTBOX_HTML/);
-  assert.match(content, /export const LABELS/);
-  assert.doesNotMatch(content, /from '\.\/flightDetailCard\.js'/);
+  const cardRel = 'src/ui/flightDetailCard.js';
+  const contentRel = 'src/ui/flightDetailCardContent.js';
+  assert.equal(importsTarget(cardRel, contentRel), true);
+  assert.match(read(cardRel), /DETAIL_CARD_HTML/);
+  assert.doesNotMatch(read(cardRel), /const LABELS = \{/);
+  const contentExports = extractExports(contentRel);
+  assert.equal(contentExports.has('DETAIL_CARD_HTML'), true);
+  assert.equal(contentExports.has('LIGHTBOX_HTML'), true);
+  assert.equal(contentExports.has('LABELS'), true);
+  assert.equal(importsTarget(contentRel, cardRel), false);
 });
 
 test('detail-card local history is a side-effect-free module', () => {
-  const card = read('src/ui/flightDetailCard.js');
-  assert.match(card, /from '\.\/flightDetailHistory\.js'/);
-  assert.doesNotMatch(card, /const HISTORY_KEY =/);
-  const history = read('src/ui/flightDetailHistory.js');
-  assert.match(history, /export function createFlightHistory/);
-  assert.doesNotMatch(history, /from '\.\/flightDetailCard\.js'/);
-  assert.doesNotMatch(history, /document\./);
+  const cardRel = 'src/ui/flightDetailCard.js';
+  const historyRel = 'src/ui/flightDetailHistory.js';
+  assert.equal(importsTarget(cardRel, historyRel), true);
+  assert.doesNotMatch(read(cardRel), /const HISTORY_KEY =/);
+  assert.equal(extractExports(historyRel).has('createFlightHistory'), true);
+  assert.equal(importsTarget(historyRel, cardRel), false);
+  assert.deepEqual(findGlobalAccesses(historyRel, ['document']), []);
 });
 
 test('detail-card formatters stay pure and outside the controller', () => {
-  const card = read('src/ui/flightDetailCard.js');
-  assert.match(card, /from '\.\/flightDetailFormatters\.js'/);
-  assert.doesNotMatch(card, /const historyLabel =/);
-  const formatters = read('src/ui/flightDetailFormatters.js');
-  assert.match(formatters, /export function formatClock/);
-  assert.match(formatters, /export function formatAgo/);
-  assert.doesNotMatch(formatters, /document\./);
-  assert.doesNotMatch(formatters, /from '\.\/flightDetailCard\.js'/);
+  const cardRel = 'src/ui/flightDetailCard.js';
+  const fmtRel = 'src/ui/flightDetailFormatters.js';
+  assert.equal(importsTarget(cardRel, fmtRel), true);
+  assert.doesNotMatch(read(cardRel), /const historyLabel =/);
+  const fmtExports = extractExports(fmtRel);
+  assert.equal(fmtExports.has('formatClock'), true);
+  assert.equal(fmtExports.has('formatAgo'), true);
+  assert.deepEqual(findGlobalAccesses(fmtRel, ['document']), []);
+  assert.equal(importsTarget(fmtRel, cardRel), false);
 });
 
 test('queries delegates read-only inventory surfaces', () => {
-  const queries = read('src/layers/flights/queries.js');
-  assert.match(queries, /from '\.\/queriesInventory\.js'/);
-  assert.match(queries, /createInventoryQueries\(\{ flightState, parts \}\)/);
-  assert.doesNotMatch(queries, /getAllContacts\(\) \{/);
-  const inventory = read('src/layers/flights/queriesInventory.js');
-  assert.match(inventory, /export function createInventoryQueries/);
-  assert.doesNotMatch(inventory, /from '\.\/queries\.js'/);
+  const queriesRel = 'src/layers/flights/queries.js';
+  const invRel = 'src/layers/flights/queriesInventory.js';
+  assert.equal(importsTarget(queriesRel, invRel), true);
+  assert.match(
+    read(queriesRel),
+    /createInventoryQueries\(\{ flightState, parts \}\)/,
+  );
+  assert.doesNotMatch(read(queriesRel), /getAllContacts\(\) \{/);
+  assert.equal(extractExports(invRel).has('createInventoryQueries'), true);
+  assert.equal(importsTarget(invRel, queriesRel), false);
 });
 
 test('queries methods split stays composed and one-way', () => {
-  const entry = read('src/layers/flights/queriesMethods.js');
-  assert.match(entry, /from '\.\/queriesParams\.js'/);
-  assert.match(entry, /from '\.\/queriesTracking\.js'/);
-  assert.match(entry, /from '\.\/queriesRead\.js'/);
-  assert.match(entry, /createQueryParamsMethods\(/);
-  assert.match(entry, /createQueryTrackingMethods\(/);
-  assert.match(entry, /createQueryReadMethods\(/);
-  assert.doesNotMatch(entry, /^\s{4}setParams\(/m);
-  assert.doesNotMatch(entry, /^\s{4}setTrackedFlaps\(/m);
-
+  const entryRel = 'src/layers/flights/queriesMethods.js';
+  const queriesRel = 'src/layers/flights/queries.js';
   for (const [file, factory] of [
     ['queriesParams.js', 'createQueryParamsMethods'],
     ['queriesTracking.js', 'createQueryTrackingMethods'],
     ['queriesRead.js', 'createQueryReadMethods'],
   ]) {
-    const source = read(`src/layers/flights/${file}`);
-    assert.match(source, new RegExp(`export function ${factory}`));
-    assert.doesNotMatch(
-      source,
-      /\b(?:from\s+|import\s*\(\s*)['"]\.\/(?:queriesMethods|queries)\.js['"]/,
-    );
-    assert.doesNotMatch(source, /\bthis\.\w+/);
+    const subRel = `src/layers/flights/${file}`;
+    assert.equal(importsTarget(entryRel, subRel), true);
+    assert.equal(hasCallTo(entryRel, factory), true);
+    assert.equal(extractExports(subRel).has(factory), true);
+    assert.equal(importsTarget(subRel, entryRel), false);
+    assert.equal(importsTarget(subRel, queriesRel), false);
+    assert.doesNotMatch(read(subRel), /\bthis\.\w+/);
   }
+  assert.doesNotMatch(read(entryRel), /^\s{4}setParams\(/m);
+  assert.doesNotMatch(read(entryRel), /^\s{4}setTrackedFlaps\(/m);
 });
 
 test('detail-card weather requests live in their own module', () => {
-  const card = read('src/ui/flightDetailCard.js');
-  const sources = read('src/ui/flightDetailCardSources.js');
-  assert.match(sources, /from '\.\/flightDetailWeather\.js'/);
-  assert.match(sources, /createWeatherFetchers\(/);
-  assert.doesNotMatch(card, /const fetchMetar =/);
-  assert.doesNotMatch(card, /createWeatherFetchers\(/);
-  const weather = read('src/ui/flightDetailWeather.js');
-  assert.match(weather, /export function createWeatherFetchers/);
-  assert.doesNotMatch(weather, /document\./);
-  assert.doesNotMatch(weather, /from '\.\/flightDetailCard\.js'/);
+  const cardRel = 'src/ui/flightDetailCard.js';
+  const sourcesRel = 'src/ui/flightDetailCardSources.js';
+  const weatherRel = 'src/ui/flightDetailWeather.js';
+  assert.equal(importsTarget(sourcesRel, weatherRel), true);
+  assert.equal(hasCallTo(sourcesRel, 'createWeatherFetchers'), true);
+  assert.doesNotMatch(read(cardRel), /const fetchMetar =/);
+  assert.equal(hasCallTo(cardRel, 'createWeatherFetchers'), false);
+  assert.equal(extractExports(weatherRel).has('createWeatherFetchers'), true);
+  assert.deepEqual(findGlobalAccesses(weatherRel, ['document']), []);
+  assert.equal(importsTarget(weatherRel, cardRel), false);
 });
 
 test('detail-card sources and panels stay one-way and DOM-free', () => {
-  const card = read('src/ui/flightDetailCard.js');
-  assert.match(card, /from '\.\/flightDetailCardSources\.js'/);
-  assert.match(card, /from '\.\/flightDetailCardPanels\.js'/);
-  assert.match(card, /createFlightDetailSources\(/);
-  assert.match(card, /createFlightDetailPanels\(/);
-  assert.doesNotMatch(card, /function paintProfile\(/);
-  assert.doesNotMatch(card, /function ensureFlightLog\(/);
+  const cardRel = 'src/ui/flightDetailCard.js';
+  const sourcesRel = 'src/ui/flightDetailCardSources.js';
+  const panelsRel = 'src/ui/flightDetailCardPanels.js';
+  assert.equal(importsTarget(cardRel, sourcesRel), true);
+  assert.equal(importsTarget(cardRel, panelsRel), true);
+  assert.equal(hasCallTo(cardRel, 'createFlightDetailSources'), true);
+  assert.equal(hasCallTo(cardRel, 'createFlightDetailPanels'), true);
+  assert.equal(hasFunctionDecl(cardRel, 'paintProfile'), false);
+  assert.equal(hasFunctionDecl(cardRel, 'ensureFlightLog'), false);
 
-  const sources = read('src/ui/flightDetailCardSources.js');
-  assert.match(sources, /export function createFlightDetailSources/);
-  assert.doesNotMatch(sources, /\bdocument\s*\./);
-  assert.doesNotMatch(
-    sources,
-    /\b(?:from\s+|import\s*\(\s*)['"]\.\/(?:flightDetailCard|flightDetailCardPanels)(?:\.js)?['"]/,
-  );
+  assert.equal(extractExports(sourcesRel).has('createFlightDetailSources'), true);
+  assert.deepEqual(findGlobalAccesses(sourcesRel, ['document']), []);
+  assert.equal(importsTarget(sourcesRel, cardRel), false);
+  assert.equal(importsTarget(sourcesRel, panelsRel), false);
 
-  const panels = read('src/ui/flightDetailCardPanels.js');
-  assert.match(panels, /export function createFlightDetailPanels/);
-  assert.doesNotMatch(panels, /\bdocument\s*\./);
-  assert.doesNotMatch(
-    panels,
-    /\b(?:from\s+|import\s*\(\s*)['"]\.\/(?:flightDetailCard|flightDetailCardSources)(?:\.js)?['"]/,
-  );
+  assert.equal(extractExports(panelsRel).has('createFlightDetailPanels'), true);
+  assert.deepEqual(findGlobalAccesses(panelsRel, ['document']), []);
+  assert.equal(importsTarget(panelsRel, cardRel), false);
+  assert.equal(importsTarget(panelsRel, sourcesRel), false);
 });
 
 test('OpenSky provider split keeps modules one-way and facade exports intact', () => {
-  const entry = read('server/providers/aircraft/opensky.js');
-  assert.match(entry, /from '\.\/openskyAuth\.js'/);
-  assert.match(entry, /from '\.\/openskyPolicy\.js'/);
-  assert.match(entry, /from '\.\/openskySnapshotState\.js'/);
-  assert.match(entry, /from '\.\/openskySnapshotRefresh\.js'/);
-  assert.match(entry, /export \{ openSkyClientCredentials, getOpenSkyToken \}/);
-  assert.match(entry, /openSkyBboxForView/);
-  assert.doesNotMatch(entry, /\blet _openskyToken\b/);
-  assert.doesNotMatch(entry, /\basync function fetchOpenSkyStates\b/);
-  assert.doesNotMatch(entry, /\bconst _openskyCache\b/);
+  const entryRel = 'server/providers/aircraft/opensky.js';
+  const authRel = 'server/providers/aircraft/openskyAuth.js';
+  const policyRel = 'server/providers/aircraft/openskyPolicy.js';
+  const stateRel = 'server/providers/aircraft/openskySnapshotState.js';
+  const refreshRel = 'server/providers/aircraft/openskySnapshotRefresh.js';
 
-  for (const [file, exportPattern] of [
-    ['openskyAuth.js', /export async function getOpenSkyToken/],
-    ['openskyPolicy.js', /export const openSkyPolicyState/],
-    ['openskySnapshotState.js', /export const openSkySnapshotState/],
-    [
-      'openskySnapshotRefresh.js',
-      /export function startOpenSkySnapshotRefresh/,
-    ],
-  ]) {
-    const source = read(`server/providers/aircraft/${file}`);
-    assert.match(source, exportPattern);
-    assert.doesNotMatch(
-      source,
-      /\b(?:from\s+|import\s*\(\s*)['"]\.\/opensky\.js['"]/,
-    );
+  for (const sub of [authRel, policyRel, stateRel, refreshRel]) {
+    assert.equal(importsTarget(entryRel, sub), true);
+    assert.equal(importsTarget(sub, entryRel), false);
   }
+  const entryExports = extractExports(entryRel);
+  assert.equal(entryExports.has('openSkyClientCredentials'), true);
+  assert.equal(entryExports.has('getOpenSkyToken'), true);
+  assert.equal(entryExports.has('openSkyBboxForView'), true);
+  assert.doesNotMatch(read(entryRel), /\blet _openskyToken\b/);
+  assert.doesNotMatch(read(entryRel), /\basync function fetchOpenSkyStates\b/);
+  assert.doesNotMatch(read(entryRel), /\bconst _openskyCache\b/);
 
-  const auth = read('server/providers/aircraft/openskyAuth.js');
-  assert.doesNotMatch(auth, /from '\.\/openskySnapshotRefresh\.js'/);
-  const state = read('server/providers/aircraft/openskySnapshotState.js');
-  assert.doesNotMatch(state, /from '\.\/openskyPolicy\.js'/);
-  const refresh = read('server/providers/aircraft/openskySnapshotRefresh.js');
-  assert.match(refresh, /from '\.\/openskyAuth\.js'/);
-  assert.match(refresh, /from '\.\/openskyPolicy\.js'/);
-  assert.match(refresh, /from '\.\/openskySnapshotState\.js'/);
+  assert.equal(extractExports(authRel).has('getOpenSkyToken'), true);
+  assert.equal(extractExports(policyRel).has('openSkyPolicyState'), true);
+  assert.equal(extractExports(stateRel).has('openSkySnapshotState'), true);
+  assert.equal(
+    extractExports(refreshRel).has('startOpenSkySnapshotRefresh'),
+    true,
+  );
+
+  assert.equal(importsTarget(authRel, refreshRel), false);
+  assert.equal(importsTarget(stateRel, policyRel), false);
+  assert.equal(importsTarget(refreshRel, authRel), true);
+  assert.equal(importsTarget(refreshRel, policyRel), true);
+  assert.equal(importsTarget(refreshRel, stateRel), true);
 });
 
-test('Cesium private node fields stay inside the compatibility adapter', () => {
-  const privateAccess = /\._(?:runtimeNodes?|transformToRoot|name)\b/;
+test('Cesium private node fields stay inside the compatibility adapter (AST)', () => {
   for (const rel of [
     'src/layers/flights/aircraftPoseCore.js',
     'src/layers/flights/aircraftPose.js',
@@ -189,163 +460,181 @@ test('Cesium private node fields stay inside the compatibility adapter', () => {
     'src/layers/flights/queriesParams.js',
     'src/layers/flights/queriesTracking.js',
     'src/layers/flights/queriesRead.js',
-    'runtime-check.html',
   ]) {
-    assert.doesNotMatch(read(rel), privateAccess, rel);
+    assert.deepEqual(findPrivateNodeFieldAccesses(rel), [], rel);
   }
-  const adapter = read('src/layers/flights/cesiumModelNodes.js');
-  assert.match(adapter, /export function listModelNodeNames/);
-  assert.match(adapter, /export function modelNodeTransformToRoot/);
-  assert.match(adapter, privateAccess);
+  assert.doesNotMatch(
+    read('runtime-check.html'),
+    /\._(?:runtimeNodes?|transformToRoot|name)\b/,
+  );
+  const adapterRel = 'src/layers/flights/cesiumModelNodes.js';
+  const adapterExports = extractExports(adapterRel);
+  assert.equal(adapterExports.has('listModelNodeNames'), true);
+  assert.equal(adapterExports.has('modelNodeTransformToRoot'), true);
+  assert.ok(findPrivateNodeFieldAccesses(adapterRel).length > 0);
 });
 
 test('groundFloor is one factory with an explicit terrain facade', () => {
-  const factory = read('src/services/groundFloor.js');
-  const facade = read('src/geo/groundFloor.js');
-  assert.match(
-    factory,
-    /export function createGroundFloor\(\{ terrain, signal \}\)/,
-  );
-  assert.doesNotMatch(factory, /from '\.\.\/state\/terrainHeights\.js'/);
-  assert.match(
-    facade,
-    /import \{ createGroundFloor \} from '\.\.\/services\/groundFloor\.js'/,
-  );
-  assert.match(
-    facade,
-    /import \* as terrain from '\.\.\/state\/terrainHeights\.js'/,
-  );
-  assert.match(facade, /createGroundFloor\(\{ terrain \}\)/);
-  assert.doesNotMatch(
-    facade,
-    /function coarseFloorCoord|function floorAltitudeM/,
-  );
+  const factoryRel = 'src/services/groundFloor.js';
+  const facadeRel = 'src/geo/groundFloor.js';
+  const terrainRel = 'src/state/terrainHeights.js';
+  assert.equal(extractExports(factoryRel).has('createGroundFloor'), true);
+  assert.equal(importsTarget(factoryRel, terrainRel), false);
+  assert.equal(importsTarget(facadeRel, factoryRel), true);
+  assert.equal(importsTarget(facadeRel, terrainRel), true);
+  assert.equal(hasCallTo(facadeRel, 'createGroundFloor'), true);
+  assert.equal(hasFunctionDecl(facadeRel, 'coarseFloorCoord'), false);
+  assert.equal(hasFunctionDecl(facadeRel, 'floorAltitudeM'), false);
 });
 
 test('detail card is loaded through the lazy facade, never directly by app shell', () => {
-  const app = read('src/app/createFlightsApp.js');
-  assert.match(app, /from '\.\/lazyFlightDetailCard\.js'/);
-  assert.doesNotMatch(
-    app,
-    /\b(?:from\s+|import\s*\(\s*)['"]\.\.\/ui\/flightDetailCard(?:\.js)?['"]/,
+  const appRel = 'src/app/createFlightsApp.js';
+  const facadeRel = 'src/app/lazyFlightDetailCard.js';
+  const cardRel = 'src/ui/flightDetailCard.js';
+  assert.equal(importsTarget(appRel, facadeRel), true);
+  assert.equal(importsTarget(appRel, cardRel), false);
+  const facadeImports = extractImports(facadeRel).filter(
+    (i) => i.resolved === cardRel,
   );
-  const facade = read('src/app/lazyFlightDetailCard.js');
-  assert.match(
-    facade,
-    /import\(\s*['"]\.\.\/ui\/flightDetailCard\.js['"]\s*\)/,
-  );
-  assert.doesNotMatch(
-    facade,
-    /^\s*import\s+[^;]+from\s+['"]\.\.\/ui\/flightDetailCard\.js['"]/m,
+  assert.ok(facadeImports.length > 0);
+  assert.ok(
+    facadeImports.every((i) => i.kind === 'dynamic-import'),
+    'lazyFlightDetailCard must only dynamically import flightDetailCard.js',
   );
 });
 
 test('flights entry is explicit app assembly, not the old data singleton', () => {
   assert.equal(existsSync(path.join(ROOT, 'src/data/flights.js')), false);
-  const entry = read('src/app/flightsLayer.js');
-  assert.match(
-    entry,
-    /import \{ defaultSurface \} from '\.\.\/state\/surfaceServices\.js'/,
+  const entryRel = 'src/app/flightsLayer.js';
+  const surfaceRel = 'src/state/surfaceServices.js';
+  assert.equal(importsTarget(entryRel, surfaceRel), true);
+  assert.equal(hasCallTo(entryRel, 'createApplicationFlights'), true);
+  assert.match(read(entryRel), /surface: defaultSurface/);
+  assert.ok(
+    !extractImports(entryRel).some((i) => i.specifier.includes('data/flights')),
   );
-  assert.match(entry, /createApplicationFlights\(\{/);
-  assert.match(entry, /surface: defaultSurface/);
-  assert.doesNotMatch(entry, /from '[^']*data\/flights/);
 });
 
-test('aircraftPose split stays one-way and keeps private fields inside adapter', () => {
-  const entry = read('src/layers/flights/aircraftPose.js');
-  assert.match(entry, /from '\.\/aircraftPoseBuiltin\.js'/);
-  assert.match(entry, /from '\.\/aircraftPoseRebase\.js'/);
-  assert.match(entry, /from '\.\/aircraftPoseSpinners\.js'/);
-  assert.match(entry, /from '\.\/aircraftPoseDiagnostics\.js'/);
-  assert.match(
-    entry,
-    /export \{ createBuiltinAnimDriver \} from '\.\/aircraftPoseBuiltin\.js'/,
-  );
-  assert.doesNotMatch(entry, /function nodeRestFromMatrix/);
-  assert.doesNotMatch(entry, /function createBuiltinAnimDriver/);
+test('aircraftPose split stays one-way, DOM-free, and keeps private fields inside adapter', () => {
+  const entryRel = 'src/layers/flights/aircraftPose.js';
+  const subs = [
+    ['src/layers/flights/aircraftPoseBuiltin.js', 'createBuiltinAnimDriver'],
+    ['src/layers/flights/aircraftPoseRebase.js', 'rebaseToTarget'],
+    ['src/layers/flights/aircraftPoseSpinners.js', 'buildPoseSpinners'],
+    ['src/layers/flights/aircraftPoseDiagnostics.js', 'createPoseDiagnostics'],
+    ['src/layers/flights/aircraftPoseCore.js', null],
+  ];
+  assert.equal(extractExports(entryRel).has('createPoseDriver'), true);
+  assert.equal(extractExports(entryRel).has('createBuiltinAnimDriver'), true);
+  assert.equal(hasFunctionDecl(entryRel, 'nodeRestFromMatrix'), false);
+  assert.equal(hasFunctionDecl(entryRel, 'createBuiltinAnimDriver'), false);
 
-  const privateAccess = /\._(?:runtimeNodes?|transformToRoot|name)\b/;
-  for (const [file, exportPattern] of [
-    ['aircraftPoseBuiltin.js', /export function createBuiltinAnimDriver/],
-    ['aircraftPoseRebase.js', /export function rebaseToTarget/],
-    ['aircraftPoseSpinners.js', /export function buildPoseSpinners/],
-    ['aircraftPoseDiagnostics.js', /export function createPoseDiagnostics/],
-  ]) {
-    const source = read(`src/layers/flights/${file}`);
-    assert.match(source, exportPattern, file);
-    assert.doesNotMatch(source, privateAccess, file);
-    assert.doesNotMatch(source, /\bdocument\s*\./, file);
-    assert.doesNotMatch(
-      source,
-      /\b(?:from\s+|import\s*\(\s*)['"]\.\/aircraftPose\.js['"]/,
-      file,
+  for (const [subRel, requiredExport] of subs) {
+    if (requiredExport) {
+      assert.equal(extractExports(subRel).has(requiredExport), true, subRel);
+    }
+    assert.deepEqual(findPrivateNodeFieldAccesses(subRel), [], subRel);
+    assert.deepEqual(
+      findGlobalAccesses(subRel, ['document', 'window']),
+      [],
+      subRel,
+    );
+    const imps = extractImports(subRel);
+    assert.equal(
+      imps.some((i) => i.resolved === entryRel),
+      false,
+      `${subRel} must not import aircraftPose.js`,
+    );
+    assert.equal(
+      imps.some(
+        (i) =>
+          i.resolved?.includes('/tracking') ||
+          i.resolved?.includes('/layerState'),
+      ),
+      false,
+      `${subRel} must not cross-import tracking*/layerState*`,
     );
   }
 });
 
 test('tracking sub-modules stay one-way and keep DOM input isolated', () => {
-  const tracking = read('src/layers/flights/tracking.js');
-  assert.match(tracking, /from '\.\/trackingCockpit\.js'/);
-  assert.match(tracking, /from '\.\/trackingLabels\.js'/);
-  assert.match(tracking, /from '\.\/trackingInput\.js'/);
-  assert.doesNotMatch(tracking, /function _refreshCockpitNearContacts/);
-  assert.doesNotMatch(tracking, /function _trackedLabelParts/);
-  assert.doesNotMatch(tracking, /function _installClickHandler/);
-  assert.doesNotMatch(tracking, /\bdocument\s*\./);
+  const trackingRel = 'src/layers/flights/tracking.js';
+  assert.equal(extractExports(trackingRel).has('createTracking'), true);
+  assert.equal(
+    hasFunctionDecl(trackingRel, '_refreshCockpitNearContacts'),
+    false,
+  );
+  assert.equal(hasFunctionDecl(trackingRel, '_trackedLabelParts'), false);
+  assert.equal(hasFunctionDecl(trackingRel, '_installClickHandler'), false);
+  assert.deepEqual(
+    findGlobalAccesses(trackingRel, ['document', 'window'], [
+      'window.dispatchEvent',
+    ]),
+    [],
+  );
 
-  for (const [file, exportPattern, forbidDoc] of [
-    ['trackingCockpit.js', /export function createTrackingCockpit/, true],
-    ['trackingLabels.js', /export function createTrackingLabels/, true],
-    ['trackingInput.js', /export function createTrackingInput/, false],
+  for (const [subRel, requiredExport, forbidDom] of [
+    ['src/layers/flights/trackingCockpit.js', 'createTrackingCockpit', true],
+    ['src/layers/flights/trackingLabels.js', 'createTrackingLabels', true],
+    ['src/layers/flights/trackingInput.js', 'createTrackingInput', false],
+    ['src/layers/flights/trackingTrail.js', 'createTrackingTrail', true],
   ]) {
-    const source = read(`src/layers/flights/${file}`);
-    assert.match(source, exportPattern, file);
-    if (forbidDoc) assert.doesNotMatch(source, /\bdocument\s*\./, file);
-    assert.doesNotMatch(
-      source,
-      /\b(?:from\s+|import\s*\(\s*)['"]\.\/tracking\.js['"]/,
-      file,
-    );
+    assert.equal(importsTarget(trackingRel, subRel), true, subRel);
+    assert.equal(extractExports(subRel).has(requiredExport), true, subRel);
+    if (forbidDom) {
+      assert.deepEqual(
+        findGlobalAccesses(subRel, ['document', 'window']),
+        [],
+        subRel,
+      );
+    }
+    assert.equal(importsTarget(subRel, trackingRel), false, subRel);
   }
 });
 
 test('layerState split stays one-way and keeps token ledger isolated', () => {
-  const entry = read('src/state/layerState.js');
-  assert.match(entry, /from '\.\/layerStateOptionSpecs\.js'/);
-  assert.match(entry, /from '\.\/layerStateTokenLedger\.js'/);
-  assert.match(
-    entry,
-    /export \{ LEGACY_LAYER_STATE_TOKENS, LAYER_STATE_TOKEN_RESERVATIONS \}/,
-  );
-  assert.match(
-    entry,
-    /export \{[\s\S]*parseLayerStateTokenReservations[\s\S]*nextLayerStateToken[\s\S]*validateLayerStateAllocations[\s\S]*\} from '\.\/layerStateTokenLedger\.js'/,
-  );
-  assert.doesNotMatch(entry, /function booleanOption/);
-  assert.doesNotMatch(entry, /function parseLayerStateTokenReservations/);
-  assert.doesNotMatch(entry, /layerStateTokenReservations\.json/);
-  assert.doesNotMatch(entry, /idSwitches\.js/);
+  const entryRel = 'src/state/layerState.js';
+  const specsRel = 'src/state/layerStateOptionSpecs.js';
+  const ledgerRel = 'src/state/layerStateTokenLedger.js';
+  const idSwitchesRel = 'src/state/idSwitches.js';
 
-  const optionSpecs = read('src/state/layerStateOptionSpecs.js');
-  assert.match(optionSpecs, /export const OPTION_GROUPS/);
-  assert.match(optionSpecs, /export function absentTokenValue/);
-  assert.match(optionSpecs, /from '\.\/idSwitches\.js'/);
-  assert.doesNotMatch(
-    optionSpecs,
-    /\b(?:from\s+|import\s*\(\s*)['"]\.\/layerState(?:TokenLedger)?\.js['"]/,
+  assert.equal(importsTarget(entryRel, specsRel), true);
+  assert.equal(importsTarget(entryRel, ledgerRel), true);
+  assert.equal(importsTarget(entryRel, idSwitchesRel), false);
+  const entryExports = extractExports(entryRel);
+  assert.equal(entryExports.has('encodeLayerStateParams'), true);
+  assert.equal(entryExports.has('decodeLayerStateParams'), true);
+  assert.equal(entryExports.has('LEGACY_LAYER_STATE_TOKENS'), true);
+  assert.equal(entryExports.has('LAYER_STATE_TOKEN_RESERVATIONS'), true);
+  assert.equal(entryExports.has('parseLayerStateTokenReservations'), true);
+  assert.equal(entryExports.has('nextLayerStateToken'), true);
+  assert.equal(entryExports.has('validateLayerStateAllocations'), true);
+  assert.equal(hasFunctionDecl(entryRel, 'booleanOption'), false);
+  assert.equal(
+    hasFunctionDecl(entryRel, 'parseLayerStateTokenReservations'),
+    false,
   );
-  assert.doesNotMatch(optionSpecs, /\b(?:document|window)\s*\./);
+  assert.doesNotMatch(read(entryRel), /layerStateTokenReservations\.json/);
 
-  const ledger = read('src/state/layerStateTokenLedger.js');
-  assert.match(ledger, /export const LEGACY_LAYER_STATE_TOKENS/);
-  assert.match(ledger, /export function parseLayerStateTokenReservations/);
-  assert.match(ledger, /export const LAYER_STATE_TOKEN_RESERVATIONS/);
-  assert.match(ledger, /layerStateTokenReservations\.json/);
-  assert.doesNotMatch(
-    ledger,
-    /\b(?:from\s+|import\s*\(\s*)['"]\.\/layerState(?:OptionSpecs)?\.js['"]/,
+  assert.equal(extractExports(specsRel).has('OPTION_GROUPS'), true);
+  assert.equal(extractExports(specsRel).has('absentTokenValue'), true);
+  assert.equal(importsTarget(specsRel, idSwitchesRel), true);
+  assert.equal(importsTarget(specsRel, entryRel), false);
+  assert.equal(importsTarget(specsRel, ledgerRel), false);
+  assert.deepEqual(findGlobalAccesses(specsRel, ['document', 'window']), []);
+
+  assert.equal(extractExports(ledgerRel).has('LEGACY_LAYER_STATE_TOKENS'), true);
+  assert.equal(
+    extractExports(ledgerRel).has('parseLayerStateTokenReservations'),
+    true,
   );
-  assert.doesNotMatch(ledger, /idSwitches\.js/);
-  assert.doesNotMatch(ledger, /\b(?:document|window)\s*\./);
+  assert.equal(
+    extractExports(ledgerRel).has('LAYER_STATE_TOKEN_RESERVATIONS'),
+    true,
+  );
+  assert.match(read(ledgerRel), /layerStateTokenReservations\.json/);
+  assert.equal(importsTarget(ledgerRel, entryRel), false);
+  assert.equal(importsTarget(ledgerRel, specsRel), false);
+  assert.equal(importsTarget(ledgerRel, idSwitchesRel), false);
+  assert.deepEqual(findGlobalAccesses(ledgerRel, ['document', 'window']), []);
 });

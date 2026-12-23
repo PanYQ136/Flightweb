@@ -5,8 +5,9 @@
 const ROOT =
   (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const BASE = (
+  globalThis.__EGO_PARAMS?.[0] ||
   process.argv?.[2] ||
-  process.env.EGO_VERIFY_BASE ||
+  process.env?.EGO_VERIFY_BASE ||
   'http://127.0.0.1:4320/'
 ).replace(/\/$/, '');
 const { pathToFileURL } = await import('node:url');
@@ -17,7 +18,7 @@ const { ERROR_COUNTER } = await import(
   pathToFileURL(ROOT + 'scripts/livery-core.mjs').href
 );
 const task = await taskSpace('flight-web detail verify');
-const page = (await task.pages())[0];
+const page = await task.newPage();
 await page.cdp('Emulation.setDeviceMetricsOverride', {
   width: 1280,
   height: 800,

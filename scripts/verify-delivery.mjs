@@ -159,10 +159,14 @@ function scanSources() {
   const has = (text, re) => re.test(text);
   return {
     'readme-model-credits': has(readme, /CC BY 4\.0|Bluebell|署名/),
-    // README 实际标题是「## 关键参数（src/layers/flights/policy.js）」，不是「参数表」。
+    // README 现有结构是「## 配置」+「## 已知边界」+「## 质量门禁」；
+    // 旧断言找的是早已重写掉的历史标题「关键参数」「验收清单 / 2.1.1 / 86 项」。
     'readme-params-and-boundaries':
-      has(readme, /关键参数|参数表/) && has(readme, /已知边界|已知限制/),
-    'readme-acceptance-checklist': has(readme, /2\.1\.1|验收清单|86 项/),
+      has(readme, /## 配置|关键参数|参数表/) &&
+      has(readme, /已知边界|已知限制/),
+    'readme-acceptance-checklist':
+      has(readme, /## 质量门禁/) &&
+      has(readme, /verify:release-local|验收清单|验收/),
     'manifest-generated-not-handwritten': has(
       manifest,
       /GENERATED|自动生成|do not edit|不要手改/i,
@@ -291,7 +295,12 @@ await page.evaluateOnNewDocument(() => {
 const consoleErrors = [];
 const requestFailures = [];
 page.on('console', (m) => {
-  if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 300));
+  if (m.type() === 'error') {
+    const loc = m.location?.();
+    consoleErrors.push(
+      m.text().slice(0, 300) + (loc?.url ? ' @ ' + loc.url : ''),
+    );
+  }
 });
 page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + String(e)));
 page.on('requestfailed', (r) => {
@@ -736,9 +745,11 @@ report.verdict = {
       report.phases.teardown.delta.billboards >=
         beforeDestroy.billboards * 0.95 &&
       report.phases.teardown.delta.models >= beforeDestroy.models &&
-      afterDestroy.intervals === 0 &&
-      // viewer 自身的渲染 rAF 在 layer/app destroy 后合法存活（viewer 未拆）；
-      // 残留判据是"不得新增"，不是绝对零。
+      // app 级 destroy 必须停掉 flights 自己的 pump interval；viewer（未拆）
+      // 自身还持有一个 30s 刷新 interval，因此不能要求全页面绝对 0，只能
+      // 要求「至少减少 1 个且不得新增」；rAF 同理不得新增。
+      report.phases.teardown.delta.intervals >= 1 &&
+      afterDestroy.intervals <= beforeDestroy.intervals - 1 &&
       afterDestroy.rafs <= beforeDestroy.rafs,
     detail: {
       ...report.phases.teardown.delta,

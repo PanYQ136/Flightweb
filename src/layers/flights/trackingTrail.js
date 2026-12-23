@@ -59,6 +59,45 @@ export function createTrackingTrail({ flightState, parts, services }) {
   /** Separate pool for the scrub path curve (never shared with the draw path). */
   const scrubHeadPool = [];
   const scrubHeadStart = new Cesium.Cartesian3();
+  /** Per-instance handle so clearTrail/startTrail cancels pending retries cleanly. */
+  let backfillRetryTimer = null;
+
+  function cancelBackfillRetry() {
+    if (backfillRetryTimer != null) {
+      clearTimeout(backfillRetryTimer);
+      backfillRetryTimer = null;
+    }
+  }
+
+  function scheduleBackfillRetry(
+    icao24,
+    token,
+    oldestFixEpochSec,
+    attempt,
+    delayMs,
+  ) {
+    if (
+      attempt >= 2 ||
+      token !== flightState.tracking.trailBackfillToken ||
+      icao24 !== flightState.tracking.icao ||
+      flightState.lifetime?.signal?.aborted
+    ) {
+      return;
+    }
+    cancelBackfillRetry();
+    backfillRetryTimer = setTimeout(() => {
+      backfillRetryTimer = null;
+      if (
+        token === flightState.tracking.trailBackfillToken &&
+        icao24 === flightState.tracking.icao &&
+        !flightState.lifetime?.signal?.aborted
+      ) {
+        backfillTrail(icao24, token, oldestFixEpochSec, attempt + 1).catch(
+          () => {},
+        );
+      }
+    }, delayMs);
+  }
 
   /**
    * Append one real fix to the tracked aircraft's trail accumulation. The
@@ -199,6 +238,7 @@ export function createTrackingTrail({ flightState, parts, services }) {
    * @param {string} icao24 - ICAO 24-bit transponder address being tracked.
    */
   function startTrail(icao24) {
+    cancelBackfillRetry();
     flightState.tracking.trailBackfillToken += 1;
     flightState.tracking.trailFixes = [];
     flightState.tracking.trailBodyEndFix = null;
@@ -330,15 +370,17 @@ export function createTrackingTrail({ flightState, parts, services }) {
   async function backfillTrail(icao24, token, oldestFixEpochSec, attempt = 0) {
     let path = null;
     let replace = false;
+    let incomplete = false;
     try {
       const timeoutSignal =
         typeof AbortSignal.timeout === 'function'
           ? AbortSignal.timeout(8000)
           : undefined;
+      const lifeSignal = flightState.lifetime?.signal;
       const signal =
-        typeof AbortSignal.any === 'function' && timeoutSignal
-          ? AbortSignal.any([flightState.lifetime.signal, timeoutSignal])
-          : flightState.lifetime.signal;
+        lifeSignal && typeof AbortSignal.any === 'function' && timeoutSignal
+          ? AbortSignal.any([lifeSignal, timeoutSignal])
+          : (lifeSignal ?? timeoutSignal);
       const track = await flightState.store.feed._source.getTrack?.(
         flightState.store.records.data.get(icao24)?.sourceReference ?? icao24,
         { signal },
@@ -347,41 +389,38 @@ export function createTrackingTrail({ flightState, parts, services }) {
       // 源声明“这是一整段完整历史”（离线演示）时，替换本地按 30 s 快照
       // 累积的种子，避免旧的最近点把回填挡在 `oldestFixEpochSec` 之外。
       replace = track?.replace === true;
+      incomplete = track?.complete === false;
     } catch {
+      if (flightState.lifetime?.signal?.aborted) return;
       // OpenSky 429/timeout is transient; a single failed attempt used to
       // leave the rest of the session with no history at all. Retry twice with
       // a short backoff while this aircraft is still the tracked target.
-      if (
-        attempt < 2 &&
-        token === flightState.tracking.trailBackfillToken &&
-        icao24 === flightState.tracking.icao &&
-        !flightState.lifetime.signal.aborted
-      ) {
-        setTimeout(
-          () => {
-            if (
-              token === flightState.tracking.trailBackfillToken &&
-              icao24 === flightState.tracking.icao
-            ) {
-              backfillTrail(
-                icao24,
-                token,
-                oldestFixEpochSec,
-                attempt + 1,
-              ).catch(() => {});
-            }
-          },
-          15_000 * (attempt + 1),
-        );
-      }
+      scheduleBackfillRetry(
+        icao24,
+        token,
+        oldestFixEpochSec,
+        attempt,
+        15_000 * (attempt + 1),
+      );
       return; // silent fallback to the accumulated trail
     }
     if (
       !path ||
       token !== flightState.tracking.trailBackfillToken ||
-      icao24 !== flightState.tracking.icao
+      icao24 !== flightState.tracking.icao ||
+      flightState.lifetime?.signal?.aborted
     )
       return;
+    if (Array.isArray(path) && !path.length && replace && incomplete) {
+      scheduleBackfillRetry(
+        icao24,
+        token,
+        oldestFixEpochSec,
+        attempt,
+        1_500 * (attempt + 1),
+      );
+      return;
+    }
 
     // OpenSky track waypoints: [time, latitude, longitude, baro_altitude, true_track, on_ground]
     // Height-datum fix (Task 6): /tracks only ever reports barometric/MSL altitude
@@ -400,6 +439,14 @@ export function createTrackingTrail({ flightState, parts, services }) {
       );
       return;
     }
+    // The target/token may have changed while the geoid grid was loading;
+    // stop before parsing and resolving terrain for a stale aircraft.
+    if (
+      token !== flightState.tracking.trailBackfillToken ||
+      icao24 !== flightState.tracking.icao ||
+      flightState.lifetime?.signal?.aborted
+    )
+      return;
     const parsed = [];
     for (const waypoint of path) {
       const {
@@ -414,7 +461,18 @@ export function createTrackingTrail({ flightState, parts, services }) {
         continue;
       parsed.push({ lat, lon, baroAlt, timeSec: time });
     }
-    if (!parsed.length) return;
+    if (!parsed.length) {
+      if (replace && incomplete) {
+        scheduleBackfillRetry(
+          icao24,
+          token,
+          oldestFixEpochSec,
+          attempt,
+          1_500 * (attempt + 1),
+        );
+      }
+      return;
+    }
 
     // Field-test fix (WAKE01 trail-underground, 2026-07-06): resolve the coarse
     // ellipsoidal ground along the track and floor every waypoint at it so low
@@ -439,7 +497,8 @@ export function createTrackingTrail({ flightState, parts, services }) {
     // tracking may have moved on while the terrain race was in flight.
     if (
       token !== flightState.tracking.trailBackfillToken ||
-      icao24 !== flightState.tracking.icao
+      icao24 !== flightState.tracking.icao ||
+      flightState.lifetime?.signal?.aborted
     )
       return;
 
@@ -480,6 +539,7 @@ export function createTrackingTrail({ flightState, parts, services }) {
   /** Clear the rendered trail and accumulation; invalidate pending backfills. */
   function clearTrail() {
     scrub.dispose();
+    cancelBackfillRetry();
     flightState.tracking.trailBackfillToken += 1;
     flightState.tracking.trailFixes = [];
     flightState.tracking.trailBodyEndFix = null;

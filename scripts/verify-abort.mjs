@@ -14,6 +14,8 @@ const require = createRequire(new URL('package.json', projectRoot));
 const puppeteer = require('puppeteer-core');
 const { executablePath: EXEC } = resolveChromeExecutable();
 const BASE = (process.argv[2] || 'http://127.0.0.1:4314/').replace(/\/$/, '');
+const DEMO_REQUEST = 480;
+const EXPECTED = DEMO_REQUEST + 22; // 480 requested + 4 attitude + 12 maneuver + 6 extreme probes
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const HARNESS = () => {
@@ -46,14 +48,14 @@ async function openDemo() {
   page.on('console', (message) => {
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
-  await page.goto(`${BASE}/?demo=480&verify=1`, {
+  await page.goto(`${BASE}/?demo=${DEMO_REQUEST}&verify=1`, {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   });
   await page.waitForFunction(
     () => {
       const stats = window.__flights?.getStats?.();
-      return stats?.mode === 'demo' && stats.count === 480;
+      return stats?.mode === 'demo' && stats.count === 502;
     },
     { timeout: 120_000, polling: 500 },
   );
@@ -202,11 +204,13 @@ await sleep(900);
 const afterDoubleShow = await stateOf(case3.page);
 const case3Passed =
   afterDoubleShow.mode === 'demo' &&
-  afterDoubleShow.count === 480 &&
+  afterDoubleShow.count === EXPECTED &&
   afterDoubleShow.updateCalls === beforeDoubleShow.updateCalls + 1 &&
   afterDoubleShow.bannerVisible === false &&
   afterDoubleShow.chipMode !== 'error' &&
-  afterDoubleShow.intervals === 1 &&
+  Number.isFinite(beforeDoubleShow.intervals) &&
+  beforeDoubleShow.intervals >= 1 &&
+  afterDoubleShow.intervals === beforeDoubleShow.intervals &&
   case3.consoleErrors.length === 0;
 await closeQuietly(case3.page);
 

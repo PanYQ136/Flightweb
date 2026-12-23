@@ -13,7 +13,8 @@ const puppeteer = require('puppeteer-core');
 const { executablePath: EXEC } = resolveChromeExecutable();
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:4314/').replace(/\/$/, '');
-const EXPECTED = 480;
+const DEMO_REQUEST = 480;
+const EXPECTED = DEMO_REQUEST + 22; // 480 requested + 4 attitude + 12 maneuver + 6 extreme probes
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const browser = await puppeteer.launch({
@@ -35,14 +36,14 @@ page.on('console', (message) => {
 });
 page.on('pageerror', (error) => consoleErrors.push(String(error)));
 
-await page.goto(`${BASE}/?demo=${EXPECTED}&verify=1`, {
+await page.goto(`${BASE}/?demo=${DEMO_REQUEST}&verify=1`, {
   waitUntil: 'domcontentloaded',
   timeout: 60_000,
 });
 await page.waitForFunction(
   () => {
     const stats = window.__flights?.getStats?.();
-    return stats?.mode === 'demo' && stats.count === 480;
+    return stats?.mode === 'demo' && stats.count === 502;
   },
   { timeout: 120_000, polling: 500 },
 );
@@ -83,7 +84,7 @@ if (afterLive.mode === 'demo') {
       return (
         window.__flightsDebug?.switching === false &&
         stats?.mode === 'demo' &&
-        stats.count === 480
+        stats.count === 502
       );
     },
     { timeout: 120_000, polling: 500 },

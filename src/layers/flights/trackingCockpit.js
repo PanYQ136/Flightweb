@@ -11,7 +11,7 @@ export function createTrackingCockpit({ flightState, parts }) {
    * Near contacts keep their 2D aircraft silhouette when 3D is off, loading, or
    * capped; only a ready admitted model may take that silhouette over later.
    */
-  function _refreshCockpitNearContacts() {
+  function _refreshCockpitNearContacts({ applyPresentation = true } = {}) {
     if (
       !flightState._cockpitContactMode ||
       !flightState._viewer?.camera?.positionWC
@@ -39,6 +39,7 @@ export function createTrackingCockpit({ flightState, parts }) {
       parts.rendering._modelKeepDistM(),
     );
     flightState._cockpitNearContacts = next;
+    if (!applyPresentation) return;
     let presentationChanged = false;
     for (const [icao24, bb] of flightState.fleetView.billboards) {
       if (previous.has(icao24) === next.has(icao24)) continue;
@@ -53,7 +54,7 @@ export function createTrackingCockpit({ flightState, parts }) {
     const next = active === true;
     if (flightState._cockpitContactMode === next) return;
     flightState._cockpitContactMode = next;
-    if (next) _refreshCockpitNearContacts();
+    if (next) _refreshCockpitNearContacts({ applyPresentation: false });
     else flightState._cockpitNearContacts = new Set();
     if (flightState.fleetView.modelCollection)
       flightState.fleetView.modelCollection.show = true;

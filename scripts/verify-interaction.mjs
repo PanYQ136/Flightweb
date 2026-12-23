@@ -33,6 +33,9 @@ const browser = await puppeteer.launch({
 
 const page = await browser.newPage();
 await page.setViewport({ width: 1600, height: 900 });
+// 该脚本断言设置胶囊的终态位置；无头软件光栅在 live 全量机队下帧率低，
+// 280ms 过渡可能跨多个帧才推进。仅禁用设置胶囊的过渡（不能用 reduced-motion，
+// 否则同时关掉 .fd-more 淡入，影响 2.5.12 的动画名断言）。
 await page.evaluateOnNewDocument(() => {
   window.__gevEvents = [];
   for (const type of [
@@ -56,6 +59,13 @@ await page.waitForFunction(
     ) > 0,
   { timeout: 240_000, polling: 1000 },
 );
+await page.evaluate(() => {
+  const style = document.createElement('style');
+  style.id = '__verify_no_tab_transition';
+  style.textContent =
+    '#settings-panel .sp-tab-indicator{transition:none !important}';
+  document.head.appendChild(style);
+});
 await sleep(5000);
 
 /* 取一个周围 40px 内无邻机的 billboard，换算成画布坐标，降低误点概率。 */
@@ -535,11 +545,18 @@ if (target?.best) {
     }
     const released = !btn.classList.contains('is-busy');
     // 若已经进入回放，点一下停下，避免把相机留在回放里影响后续清理。
-    if (btn.textContent === '■') btn.click();
+    const iconText =
+      btn.querySelector('.dock-tab-icon')?.textContent?.trim() || '';
+    if (iconText === '■' || btn.getAttribute('aria-pressed') === 'true') {
+      btn.click();
+    }
     await wait(200);
     return {
       busy,
       widthStable: Math.abs(during - before) < 1,
+      before,
+      during,
+      iconText,
       released,
       elapsed,
     };
@@ -554,6 +571,11 @@ if (target?.best) {
       window.dispatchEvent(new Event('gev:awareness-subject-selected'));
     const card = document.getElementById('flight-detail');
     const orig = flights.getTrackedDetail.bind(flights);
+    const origDesc = Object.getOwnPropertyDescriptor(
+      flights,
+      'getTrackedDetail',
+    );
+    const hadOwn = Boolean(origDesc);
     if (!card) return { skipped: 'no card' };
     if (card.querySelector('.fd-more')?.hidden) {
       card.querySelector('.fd-toggle')?.click();
@@ -566,6 +588,7 @@ if (target?.best) {
         ...d,
         typeName: null,
         typeCode: null,
+        typeFullName: null,
         enrichment: { ...(d?.enrichment || {}), type: 'pending' },
       };
     };
@@ -575,8 +598,14 @@ if (target?.best) {
     const busy = cell()?.getAttribute('aria-busy');
     const minH = cell()?.style.minHeight || '';
     const skeletH = Math.round(cell()?.getBoundingClientRect().height || 0);
-    flights.getTrackedDetail = orig;
+    if (hadOwn) Object.defineProperty(flights, 'getTrackedDetail', origDesc);
+    else delete flights.getTrackedDetail;
     refresh();
+    const origDetail = orig();
+    const origTypeState = origDetail?.enrichment?.type ?? null;
+    const origHasTypeValue = Boolean(
+      origDetail?.typeFullName || origDetail?.typeName || origDetail?.typeCode,
+    );
     // 还原同步数据后，详情更新仍是异步落地；固定等 150ms 会抢跑。
     // 这里按真实状态轮询 aria-busy 收尾，最多等 5s；仍不释放才算失败。
     let clearWait = 0;
@@ -592,6 +621,10 @@ if (target?.best) {
       delta: Math.abs(skeletH - textH),
       text: cell()?.textContent || '',
       ariaBusyCleared: !cell()?.hasAttribute('aria-busy'),
+      clearWait,
+      origTypeState,
+      origHasTypeValue,
+      hasSkelAfterRestore: Boolean(cell()?.querySelector('.fd-skel')),
     };
   });
 

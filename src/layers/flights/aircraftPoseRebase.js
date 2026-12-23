@@ -129,6 +129,7 @@ export function rebaseToTarget(node, src, targetRest) {
 export function rebaseOnto(src, target, conjugate = false) {
   const rot = src.tracks && src.tracks.rotation;
   if (!rot || !rot.keys || rot.keys.length < 2) return null;
+  if (!src?.rest?.r) return null;
   const srcRest = Quaternion.unpack(src.rest.r, 0, new Quaternion());
   const invSrc = Quaternion.inverse(srcRest, new Quaternion());
   const tgtM = Matrix4.clone(target.matrix, new Matrix4());

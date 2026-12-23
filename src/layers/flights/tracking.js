@@ -219,7 +219,7 @@ export function createTracking({
       flightState._viewer.trackedEntity = undefined;
     }
     if (flightState.tracking.entity) {
-      flightState._viewer.entities.remove(flightState.tracking.entity);
+      flightState._viewer?.entities?.remove(flightState.tracking.entity);
       flightState.tracking.entity = null;
     }
     parts.rendering._releaseTrackedModel();

@@ -336,23 +336,28 @@ try {
           document.querySelector('#flight-status [data-field="count"]')
             ?.textContent || 0,
         );
-        return (
+        if (
           count > 0 &&
-          Boolean(window.__viewer) &&
+          Boolean(window.__viewer?.camera?.positionWC) &&
           Boolean(window.__flights?.trackById) &&
           Boolean(window.__flights?.trailScrubStats)
-        );
+        ) {
+          const near =
+            window.__flights?.getNearby?.(
+              window.__viewer.camera.positionWC,
+              50_000_000,
+              2500,
+              { includeHidden: true },
+            ) || [];
+          return near.some((n) => n && n.icao24 && n.onGround !== true);
+        }
+        return false;
       }),
     60_000,
     500,
   );
   check('页面就绪：demo 机队已发布且 verify 钩子可用', Boolean(ready));
   if (!ready) throw new Error('页面未就绪');
-
-  // Demo 源在启动后 1 s 内还没有可回填的显示时差（demoTrackHistory 返回空），
-  // 此时立刻选目标会让种子与回填同时为空，只能等 30 s 后新一帧且再滞后 30 s。
-  // 等过这个冷启动窗口再选目标，避免把启动时序当成航迹功能回归。
-  await sleep(1500);
 
   // 选中一架有足够尾迹的合成航班；不依赖具体呼号，按屏幕位置挑。
   const target = await page.evaluate(() => {
@@ -475,13 +480,18 @@ try {
       ? { x: Math.round(grabScreen.x), y: Math.round(grabScreen.y) }
       : null,
   );
-  const rangeErr = grabHover?.cameraRangeM
-    ? Math.abs(grabHover.cameraRangeM - hoverTransition.entryRangeM) /
-      hoverTransition.entryRangeM
-    : NaN;
-  const pitchErr = grabHover?.cameraPitchDeg
-    ? Math.abs(grabHover.cameraPitchDeg - hoverTransition.entryPitchDeg)
-    : NaN;
+  const rangeErr =
+    Number.isFinite(grabHover?.cameraRangeM) &&
+    Number.isFinite(hoverTransition?.entryRangeM) &&
+    hoverTransition.entryRangeM > 0
+      ? Math.abs(grabHover.cameraRangeM - hoverTransition.entryRangeM) /
+        hoverTransition.entryRangeM
+      : NaN;
+  const pitchErr =
+    Number.isFinite(grabHover?.cameraPitchDeg) &&
+    Number.isFinite(hoverTransition?.entryPitchDeg)
+      ? Math.abs(grabHover.cameraPitchDeg - hoverTransition.entryPitchDeg)
+      : NaN;
   check(
     '镜头转移后保持进入前观察距离（偏差 < 2%）与俯角（偏差 < 0.6°）',
     rangeErr < 0.02 && pitchErr < 0.6,
@@ -842,13 +852,18 @@ try {
       elapsedMs: exitRun.elapsedMs,
     },
   );
-  const rangeRestoreErr = cameraAfterExit?.rangeToEntity
-    ? Math.abs(cameraAfterExit.rangeToEntity - preEntryCamera.rangeToEntity) /
-      preEntryCamera.rangeToEntity
-    : NaN;
-  const pitchRestoreErr = Math.abs(
-    (cameraAfterExit?.pitchDeg ?? 0) - (preEntryCamera.pitchDeg ?? 0),
-  );
+  const rangeRestoreErr =
+    Number.isFinite(cameraAfterExit?.rangeToEntity) &&
+    Number.isFinite(preEntryCamera?.rangeToEntity) &&
+    preEntryCamera.rangeToEntity > 0
+      ? Math.abs(cameraAfterExit.rangeToEntity - preEntryCamera.rangeToEntity) /
+        preEntryCamera.rangeToEntity
+      : NaN;
+  const pitchRestoreErr =
+    Number.isFinite(cameraAfterExit?.pitchDeg) &&
+    Number.isFinite(preEntryCamera?.pitchDeg)
+      ? Math.abs(cameraAfterExit.pitchDeg - preEntryCamera.pitchDeg)
+      : NaN;
   check(
     '退出后镜头回到跟随飞机（距离偏差 < 3%、俯角偏差 < 1.5°）',
     rangeRestoreErr < 0.03 && pitchRestoreErr < 1.5,
@@ -906,9 +921,13 @@ try {
     );
     if (clickTransition) {
       const rangeErrClick =
-        Math.abs(
-          clickTransition.grab.cameraRangeM - clickTransition.entryRangeM,
-        ) / clickTransition.entryRangeM;
+        Number.isFinite(clickTransition.grab?.cameraRangeM) &&
+        Number.isFinite(clickTransition.entryRangeM) &&
+        clickTransition.entryRangeM > 0
+          ? Math.abs(
+              clickTransition.grab.cameraRangeM - clickTransition.entryRangeM,
+            ) / clickTransition.entryRangeM
+          : NaN;
       check(
         '点击进入与悬停进入状态一致（距离/俯角保持）',
         rangeErrClick < 0.02,

@@ -55,16 +55,15 @@ export function createBuiltinAnimDriver(model, options = {}) {
     if (skipLiftDevices && (isFlapChannel(name) || isSlatChannel(name)))
       continue;
     if (skipFlaps && isFlapChannel(name)) continue;
-    targets.set(name, 0);
     try {
-      added.push(
-        model.activeAnimations.add({
-          name,
-          animationTime: () => targets.get(name) ?? 0,
-        }),
-      );
+      const anim = model.activeAnimations.add({
+        name,
+        animationTime: () => targets.get(name) ?? 0,
+      });
+      targets.set(name, 0);
+      added.push(anim);
     } catch {
-      // 同名动画缺失时跳过，不影响其余通道
+      // 同名动画缺失或 add 失败时跳过，不污染 targets/added/animNames
     }
   }
   function setState({
@@ -84,6 +83,12 @@ export function createBuiltinAnimDriver(model, options = {}) {
     for (const name of targets.keys()) targets.set(name, targetFor(name));
   }
   function reset() {
+    state.gear = 1;
+    state.flaps = 0;
+    state.slats = 0;
+    state.spoiler = 0;
+    state.reverser = 0;
+    state.doors = 0;
     for (const name of targets.keys()) targets.set(name, 0);
   }
   /** 验收/调试用：单独驱动升力面百分比（襟翼与缝翼联动）。 */
@@ -99,6 +104,29 @@ export function createBuiltinAnimDriver(model, options = {}) {
     if (!a) return 0;
     return a.runtimeChannels?.length || 1;
   }
+  function getLiftChannels() {
+    return [...targets.keys()]
+      .filter((name) => isFlapChannel(name) || isSlatChannel(name))
+      .map((name) => ({ name, target: targets.get(name) }));
+  }
+  function getFlapChannels() {
+    return getLiftChannels()
+      .filter((c) => isFlapChannel(c.name))
+      .map((c) => ({
+        name: c.name,
+        nodes: nodesOf(c.name),
+        target: c.target,
+      }));
+  }
+  function getSlatChannels() {
+    return getLiftChannels()
+      .filter((c) => isSlatChannel(c.name))
+      .map((c) => ({
+        name: c.name,
+        nodes: nodesOf(c.name),
+        target: c.target,
+      }));
+  }
   return {
     setState,
     reset,
@@ -108,9 +136,7 @@ export function createBuiltinAnimDriver(model, options = {}) {
       return [...targets.keys()];
     },
     get liftChannels() {
-      return [...targets.keys()]
-        .filter((name) => isFlapChannel(name) || isSlatChannel(name))
-        .map((name) => ({ name, target: targets.get(name) }));
+      return getLiftChannels();
     },
     // 与 createPoseDriver 同形的验收字段：让 trackedModelStats 对内置动画
     // 路线也能报出 flapBound/slatBound/flapChannelNames（R25 A388 涂装解冻）。
@@ -118,28 +144,16 @@ export function createBuiltinAnimDriver(model, options = {}) {
     // 实际带动 11 个转轴节点）；动画未注册成功时返回 0（不虚报），只有已注册
     // 但 Cesium 尚未暴露 runtimeChannels 时才退化为 1。
     get flapChannels() {
-      return this.liftChannels
-        .filter((c) => isFlapChannel(c.name))
-        .map((c) => ({
-          name: c.name,
-          nodes: nodesOf(c.name),
-          target: c.target,
-        }));
+      return getFlapChannels();
     },
     get slatChannels() {
-      return this.liftChannels
-        .filter((c) => isSlatChannel(c.name))
-        .map((c) => ({
-          name: c.name,
-          nodes: nodesOf(c.name),
-          target: c.target,
-        }));
+      return getSlatChannels();
     },
     get flapBound() {
-      return this.flapChannels.length;
+      return getFlapChannels().length;
     },
     get slatBound() {
-      return this.slatChannels.length;
+      return getSlatChannels().length;
     },
     get nodeCount() {
       return added.reduce(

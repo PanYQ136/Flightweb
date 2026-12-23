@@ -26,7 +26,7 @@ await fs.mkdir(OUT, { recursive: true });
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const task = await taskSpace('flight-web dock consistency 20261127');
-const page = (await task.pages())[0];
+const page = await task.newPage();
 await page.cdp('Emulation.setDeviceMetricsOverride', {
   width: 1280,
   height: 800,

@@ -1,10 +1,10 @@
 /**
- * R7 图标统一验收核心（chrome/ego 共用）。
- * 真断言：同屏 20 架 2D 图标屏幕像素极差 ≤1；相机 500m ↔ 8,000,000m
- * 同一架未选中机尺寸恒定（≤1px）；scaleByDistance 已移除、sizeInMeters=false；
- * 选中机与追踪机同尺寸（颜色区分而非尺寸）；depth-test-free 保持 Infinity。
- * 任一项漂移即 fail —— 断言直接读 BillboardCollection 的 width/height/scale。
- */
+ * 图标验收核心（chrome/ego 共用，已对齐 P1-1 高度 LOD 契约）。
+ * 真断言：同屏 20 架 2D 图标屏幕像素极差 ≤1；未选中机队按相机高度
+ * 500m→22px / 1,500km→12px / 8,000km→6px 分档；scaleByDistance 已移除、
+ * sizeInMeters=false、depth-test-free 保持 Infinity；选中/追踪机保持近档
+ * 22px（可读性优先，颜色区分）；任一项漂移即 fail —— 断言直接读
+ * BillboardCollection 的 width/height/scale。 */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function runIconsVerify({ evaluate, base }) {
@@ -45,7 +45,7 @@ export async function runIconsVerify({ evaluate, base }) {
     for (const c of cols) {
       for (let i = 0; i < c.length && rows.length < 20; i++) {
         const b = c.get(i);
-        if (!b || !b.id || b.show === false) continue;
+        if (!b || !b.id) continue;
         rows.push({
           icao24: b.id,
           px: (b.width || 0) * (b.scale || 1),
@@ -54,6 +54,7 @@ export async function runIconsVerify({ evaluate, base }) {
           sizeInMeters: b.sizeInMeters === true,
           depthFree: b.disableDepthTestDistance === Number.POSITIVE_INFINITY,
           vOrigin: b.verticalOrigin,
+          show: b.show !== false,
         });
       }
     }
@@ -75,6 +76,9 @@ export async function runIconsVerify({ evaluate, base }) {
   };
   report.steps.spreadSameScreen = spread(report.steps.fleet || []);
 
+  const NEAR_PX = 22;
+  const MID_PX = 12;
+  const FAR_PX = 6;
   const target = (report.steps.fleet || [])[0]?.icao24 || null;
   const readOne = (id) =>
     evaluate(`(() => {
@@ -82,13 +86,16 @@ export async function runIconsVerify({ evaluate, base }) {
       const cols = (v?.scene?.primitives?._primitives || []).filter(p => typeof p?.length === 'number' && typeof p?.get === 'function');
       for (const c of cols) for (let i = 0; i < c.length; i++) {
         const b = c.get(i);
-        if (b && b.id === ${JSON.stringify(id)}) return { px: (b.width || 0) * (b.scale || 1), hasDistanceScale: b.scaleByDistance != null };
+        if (b && b.id === ${JSON.stringify(id)}) return { px: (b.width || 0) * (b.scale || 1), width: b.width || 0, scale: b.scale ?? 1, hasDistanceScale: b.scaleByDistance != null };
       }
       return null;
     })()`);
   await setHeight(500);
   await sleep(2500);
   report.steps.at500 = target ? await readOne(target) : null;
+  await setHeight(1_500_000);
+  await sleep(2500);
+  report.steps.atMid = target ? await readOne(target) : null;
   await setHeight(8000000);
   await sleep(2500);
   report.steps.at8000km = target ? await readOne(target) : null;
@@ -118,6 +125,10 @@ export async function runIconsVerify({ evaluate, base }) {
   }
 
   const fleet = report.steps.fleet || [];
+  const near = report.steps.at500;
+  const mid = report.steps.atMid;
+  const far = report.steps.at8000km;
+  const tracked = report.steps.tracked;
   const ok =
     report.steps.demoUp &&
     fleet.length >= 20 &&
@@ -128,11 +139,20 @@ export async function runIconsVerify({ evaluate, base }) {
     ) &&
     fleet.every((r) => r.depthFree === true) &&
     fleet.every((r) => r.vOrigin === 0) &&
-    report.steps.zoomSpread != null &&
-    report.steps.zoomSpread <= 1 &&
-    (!report.steps.tracked ||
-      (Math.abs(report.steps.tracked.px - fleet[0].px) <= 1 &&
-        report.steps.tracked.hasDistanceScale === false));
+    near?.width === NEAR_PX &&
+    near?.hasDistanceScale === false &&
+    mid?.width === MID_PX &&
+    mid?.hasDistanceScale === false &&
+    far?.width === FAR_PX &&
+    far?.hasDistanceScale === false &&
+    (!tracked ||
+      (tracked.px === NEAR_PX && tracked.hasDistanceScale === false));
   report.ok = Boolean(ok);
+  report.expect = {
+    nearPx: NEAR_PX,
+    midPx: MID_PX,
+    farPx: FAR_PX,
+    trackedPx: NEAR_PX,
+  };
   return report;
 }

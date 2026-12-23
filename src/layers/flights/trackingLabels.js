@@ -53,24 +53,22 @@ export function createTrackingLabels({ flightState, parts, services }) {
       described.route && _routeIsPlausible(icao24, described.route)
         ? `${described.route.origin.code} → ${described.route.destination.code}`
         : null;
+    const contactLabel = parts.queries._contactLabel(
+      icao24,
+      flightState.store.records.data.get(icao24),
+    );
     return {
       id: icao24,
       layerId: 'flights',
       layerName: 'Live Flights',
       source: flightState.store.feed._lastSource,
-      label: parts.queries._contactLabel(
-        icao24,
-        flightState.store.records.data.get(icao24),
-      ),
+      label: contactLabel,
       latitude: described.latitude,
       longitude: described.longitude,
       // Flat text only: the voice payload compacts properties through a
       // string cleaner that drops nested objects.
       properties: {
-        name: parts.queries._contactLabel(
-          icao24,
-          flightState.store.records.data.get(icao24),
-        ),
+        name: contactLabel,
         operator: described.airline || '',
         callsign: described.callsign || '',
         registration: described.registration || '',
@@ -106,7 +104,7 @@ export function createTrackingLabels({ flightState, parts, services }) {
       `${formatNumber(value, { useGrouping: false })} ${unitLabel(unit)}`;
     const fl =
       altFt >= 18000 ? `FL${Math.round(altFt / 100)}` : quantity(altFt, 'ft');
-    const spd = info.velocity
+    const spd = Number.isFinite(info.velocity)
       ? quantity(Math.round(info.velocity * 1.944), 'kts')
       : '';
     const staleActive = trackedLabelStaleActive({

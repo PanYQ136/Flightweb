@@ -11,6 +11,8 @@ const BASE = (
   process.env.EGO_VERIFY_BASE ||
   'http://127.0.0.1:4320/'
 ).replace(/\/$/, '');
+const DEMO_REQUEST = 480;
+const EXPECTED = DEMO_REQUEST + 22; // 480 requested + 4 attitude + 12 maneuver + 6 extreme probes
 
 const ERROR_HARNESS = `(() => {
   window.__pageErrors = [];
@@ -44,14 +46,14 @@ await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
 });
 
 async function openDemo() {
-  await page.goto(`${BASE}/?demo=480&verify=1`, {
+  await page.goto(`${BASE}/?demo=${DEMO_REQUEST}&verify=1`, {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   });
   await page.waitForFunction(
     () => {
       const stats = window.__flights?.getStats?.();
-      return stats?.mode === 'demo' && stats.count === 480;
+      return stats?.mode === 'demo' && stats.count === 502;
     },
     undefined,
     { timeout: 120_000, polling: 500 },
@@ -205,7 +207,7 @@ await page.waitForTimeout(900);
 const afterDoubleShow = await stateOf();
 const case3Passed =
   afterDoubleShow.mode === 'demo' &&
-  afterDoubleShow.count === 480 &&
+  afterDoubleShow.count === EXPECTED &&
   afterDoubleShow.updateCalls === beforeDoubleShow.updateCalls + 1 &&
   afterDoubleShow.bannerVisible === false &&
   afterDoubleShow.chipMode !== 'error' &&

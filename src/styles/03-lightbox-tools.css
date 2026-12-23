@@ -338,6 +338,15 @@ body.panels-hidden #view3d-badge {
   font-size: 15px;
   line-height: 1;
 }
+/* 回放按钮在「▶」与「■」之间切换，不同字形宽度不同；固定图标槽避免
+   is-busy 原地转圈时按钮宽度跳动（Windows Segoe UI Symbol 下 ■ 更窄）。 */
+#command-dock #cd-btn-replay .dock-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 15px;
+  width: 15px;
+}
 #command-dock .dock-tab-label {
   white-space: nowrap;
 }

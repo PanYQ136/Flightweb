@@ -45,7 +45,9 @@ function normalizeRadioFilter(value) {
 }
 
 function encodeRadioFilter(value) {
-  return RADIO_FILTER_CODES[value] || `g-${value.slice('genre:'.length)}`;
+  return Object.hasOwn(RADIO_FILTER_CODES, value)
+    ? RADIO_FILTER_CODES[value]
+    : `g-${value.slice('genre:'.length)}`;
 }
 
 function decodeRadioFilter(value) {
@@ -146,7 +148,10 @@ function enumOption(
     absentValue,
     normalize: (value) => normalizeEnum(values, value),
     encode: (value) => codes[value],
-    decode: (value) => reverse[value] || null,
+    decode: (value) =>
+      typeof value === 'string' && Object.hasOwn(reverse, value)
+        ? reverse[value]
+        : null,
   });
 }
 
@@ -275,8 +280,8 @@ export const OPTION_GROUPS = Object.freeze({
   // the codec side; the panel's log slider rounds to it. Both default to
   // "show everything": many of the strongest fires are rated low confidence.
   // The bounds and modes mirror MIN_FRP_MW_MAX / FIRMS_CONFIDENCE_MODES in
-  // firmsIntensity.js (pinned by layerState.test); spelled out here because
-  // this file runs in isolation in the token-ledger tests.
+  // firmsIntensity.js (pinned by layerState.test); spelled out here to keep
+  // layerStateOptionSpecs.js free of layer/domain imports.
   'local-firms': Object.freeze([
     boundedIntegerOption('minFrp', 'f', 0, { min: 0, max: 10000 }),
     enumOption('confidence', 'c', 'all', ['all', 'nominal', 'high'], {
@@ -344,7 +349,7 @@ export const OPTION_GROUPS = Object.freeze({
     // This default must stay in lockstep with `_models3dEnabled` in BOTH flight
     // layers, `this._models3dEnabled` in ui.js, and the `active` / `visible`
     // classes in index.html: the fresh-boot path skips restoration entirely (see
-    // `start()` below), so nothing ever pushes this value into the layers — those
+    // the layer-state controller's `start()`), so nothing ever pushes this value into the layers — those
     // four initializers ARE the agreement, and they are pinned together in
     // layerState.test.mjs.
     //

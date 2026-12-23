@@ -827,13 +827,13 @@ export function demoTrackHistory(
   if (!aircraft || aircraft.ground || !(stepSec > 0)) return [];
 
   const nowElapsedSec = Math.max(0, (nowMs - startedAtMs) / 1000);
-  if (nowElapsedSec <= 1) return [];
-  // 启动最初 30 s 还没有可退的显示时差；先退 1 s 给出一条短尾迹，
-  // 满 31 s 后固定退 31 s，线头始终贴在 now−30 s 的显示机身后。
-  const lagSec = Math.min(
-    DEMO_TRACK_DISPLAY_LAG_SEC,
-    Math.max(1, nowElapsedSec - 1),
-  );
+  // 启动最初 31 s 还没有可退的显示时差：0..1 s 冷启动固定取 endSec=0
+  // （立即给出当前帧位置或此前连续历史，避免返回 [] 触发冷启动竞态）；
+  // 1..32 s 先退至 1 s，满 32 s 后固定退 31 s，线头贴在 now−30 s 机身后。
+  const lagSec =
+    nowElapsedSec <= 1
+      ? nowElapsedSec
+      : Math.min(DEMO_TRACK_DISPLAY_LAG_SEC, Math.max(1, nowElapsedSec - 1));
   const endSec = nowElapsedSec - lagSec;
   const isOrbit = aircraft.route.kind === 'orbit';
   const rawEnd = aircraft.progress0 + endSec / aircraft.durationSec;

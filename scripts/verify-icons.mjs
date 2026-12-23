@@ -30,7 +30,7 @@ const browser = await puppeteer.launch({
   ],
 });
 const page = await browser.newPage();
-await page.goto(`${BASE}/?verify=1`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/?verify=1&demo=1`, { waitUntil: 'domcontentloaded' });
 const report = await runIconsVerify({
   base: BASE,
   evaluate: (fn) => page.evaluate(fn),

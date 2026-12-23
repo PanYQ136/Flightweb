@@ -112,7 +112,7 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
   // unknown layer token makes `decodeLayerStateParams` reject the WHOLE
   // payload, so dropping 'm' would break every share link that was authored
   // with the military layer enabled. The entry is inert; only the layer is
-  // gone. The token stays permanently reserved in the ledger below.
+  // gone. The token stays permanently reserved in layerStateTokenLedger.js.
   Object.freeze({
     id: 'military',
     token: 'm',
@@ -396,7 +396,9 @@ export function decodeLayerStateParams(params) {
   )
     return null;
   const rawLayers = layerFields[0];
-  const rawOptionsField = String(params.get('lo') || '');
+  const optionFields = params.getAll('lo');
+  if (optionFields.length > 1) return null;
+  const rawOptionsField = optionFields.length === 1 ? optionFields[0] : '';
   // Fail closed on an oversized payload rather than decoding a truncated one.
   if (rawLayers.length > MAX_ENABLED_LAYERS_CHARS) return null;
   if (rawOptionsField.length > MAX_LAYER_OPTIONS_CHARS) return null;
@@ -413,6 +415,8 @@ export function decodeLayerStateParams(params) {
     (token) => REGISTRY_BY_TOKEN.get(token).id,
   );
   const rawOptions = {};
+  // Individual malformed `lo` assignments are skipped to stay forward-compatible
+  // with unknown/retired option tokens (unlike `l`, which rejects the whole payload).
   for (const assignment of rawOptionsField.split('_')) {
     if (!assignment) continue;
     const [layerToken, optionToken, encodedValue, ...extra] =

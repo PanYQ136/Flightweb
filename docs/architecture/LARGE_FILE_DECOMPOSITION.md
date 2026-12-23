@@ -6,7 +6,7 @@
 
 ### 三张自动生成表评估结论
 
-`liveryPalette.js`（5,936 行，121.1 KiB raw / 8.7 KiB gzip）、`liveryManifest.js`（4,756 行，51.7 KiB / 5.4 KiB）、`aircraftLightAnchors.js`（3,672 行，79.1 KiB / 9.2 KiB）合计 gzip 23.3 KiB。三表当前同步导出、随 `flightsLayer` 加载；实测 gzip 合计仅 23.3 KiB，拆成异步/JSON 会改变取色、灯光与涂装查表的同步契约，收益远小于风险。**已评估保留，不做手拆、不 JSON 化、不懒加载。**
+`liveryPalette.js`（5,936 行，121.1 KiB raw / 8.7 KiB gzip）、`liveryManifest.js`（当前与父提交 `3961579` 均为 4,364 行；2026-12-22 旧记录为 4,756 行，51.7 KiB / 5.4 KiB）、`aircraftLightAnchors.js`（3,672 行，79.1 KiB / 9.2 KiB）合计 gzip 23.3 KiB。三表当前同步导出、随 `flightsLayer` 加载；实测 gzip 合计仅 23.3 KiB，拆成异步/JSON 会改变取色、灯光与涂装查表的同步契约，收益远小于风险。**已评估保留，不做手拆、不 JSON 化、不懒加载。**
 
 重评硬阈值：三表合并 gzip 超过 **45 KiB**，或 `flightsLayer` raw 逼近 **580 KiB** 时，启动生成器改造评估并记录本文件。
 
@@ -16,8 +16,8 @@
 
 1. 架构解耦达标：`flightDetailCard` 已从 `createFlightsApp` 独立为动态 chunk（62.12 KiB raw / 18.89 KiB gzip，`createFlightsApp` 降至 23.10 KiB）；`queriesMethods` 与 `opensky.js` 已按职责完成静态拆分。
 2. 体积与预算达标：`flightsLayer` 实测基线为 545.1 KiB raw / 141.7 KiB gzip（原 `<500/130` 预期因归属误判作废）；全部 JS 95 文件 6,582.1 KiB raw / 1,597.4 KiB gzip。硬预算门禁（单 chunk 600/170、总量 8192/2048）全部 PASS。
-3. 质量门禁达标：全部单元测试（555/555）、性能单测、构建、边界检查通过；三张自动生成表维持同步导出（合并 gzip 23.3 KiB）。
-4. 后续重评条件：仅当三张自动生成表合并 gzip > 45 KiB 或 `flightsLayer` raw > 580 KiB 时，重新立项评估分包或异步表加载方案。阶段 5（`aircraftPose.js` / `airportDetail.js`）维持可选，暂不启动。
+3. 质量门禁达标：全部单元测试（基线随分支更新；2026-12-22 记录为 555/555，P0 仅在 `unit-module-boundaries.test.js` 新增 3 个 `test()`，增量以提交 diff 为准）、性能单测、构建、边界检查通过；三张自动生成表维持同步导出（合并 gzip 23.3 KiB）。
+4. 后续重评条件：仅当三张自动生成表合并 gzip > 45 KiB 或 `flightsLayer` raw > 580 KiB 时，重新立项评估分包或异步表加载方案。`aircraftPose.js` 已在 2026-12-23 P0 落地拆分（`aircraftPoseBuiltin.js` / `aircraftPoseRebase.js` / `aircraftPoseSpinners.js` / `aircraftPoseDiagnostics.js`）；仅 `airportDetail.js` 维持可选、暂不启动。
 5. OpenSky 状态约束：保留 `openSkyPolicyState`（ttl/冷却/策略）与 `openSkySnapshotState`（cache/inFlight）双状态容器；调用方直接访问对象属性，不做顶层解构，避免 ESM 实时绑定丢失和引用快照过期。
 
 ### 首屏大文件与体积基线
@@ -50,7 +50,7 @@
 
 ### 固定执行顺序
 
-阶段 0 文档冻结 → 阶段 1 CSS 拆分 → 阶段 2A 详情卡懒加载门面 → 阶段 2B 详情卡内拆 Sources/Panels → 阶段 3 queriesMethods 拆分 → 阶段 4 OpenSky 拆分 → 阶段 5 可选评估（`aircraftPose.js` / `airportDetail.js` 暂不硬拆）。
+阶段 0 文档冻结 → 阶段 1 CSS 拆分 → 阶段 2A 详情卡懒加载门面 → 阶段 2B 详情卡内拆 Sources/Panels → 阶段 3 queriesMethods 拆分 → 阶段 4 OpenSky 拆分 → P0（`aircraftPose.js` / `tracking.js` / `layerState.js` 已落地）→ 阶段 5 可选评估（`airportDetail.js` 暂不硬拆）。
 
 ## 2026-12-23 三刀落地（P0）
 
@@ -66,13 +66,13 @@
 
 ### 2026-12-23 P0 后实测
 
-`flightsLayer-*.js` 550.2 KiB raw / 142.8 KiB gzip（硬预算 600/170）；全部 JS 95 文件 6,583.1 KiB raw / 1,595.0 KiB gzip（硬预算 8192/2048）。体积较 2026-12-22 基线增加约 5.1 KiB raw / 1.1 KiB gzip，来自新模块入口与边界胶水，仍在预算内。
+`flightsLayer-*.js` 550.2 KiB raw / 142.8 KiB gzip（硬预算 600/170）；全部 JS 95 文件 6,583.1 KiB raw / 1,595.0 KiB gzip（硬预算 8192/2048）。体积较 2026-12-22 基线增加约 5.1 KiB raw / 1.1 KiB gzip（逐模块来源待复核），仍在预算内。
 
 ## 已落地
 
 | 原文件                                 | 抽出的模块                                                                                                 | 职责                                                                                        |                                                                                                    行数变化 |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------: |
-| `src/ui/flightDetailCard.js`           | `flightDetailHistory.js`                                                                                   | 收藏/分享 localStorage、损坏降级、12 条上限                                                 |                                               2,046 → 1,971 → 现 1,133（`flightDetailCardPaint.js` 930 行） |
+| `src/ui/flightDetailCard.js`           | `flightDetailHistory.js`                                                                                   | 收藏/分享 localStorage、损坏降级、12 条上限                                                 | 2,046 → 1,971 → 1,172（后续 2B 降至现 631 行；`flightDetailCardPaint.js` 930 行） |
 | `src/ui/flightDetailCard.js`           | `flightDetailFormatters.js`                                                                                | 时钟、相对时间、航线标签、历史条目（纯函数）                                                |                                                                                                        同上 |
 | `src/ui/flightDetailCard.js`           | `flightDetailWeather.js`                                                                                   | METAR/TAF/当前天气请求、按当前机场丢弃过期响应                                              |                                                                                                        同上 |
 | `src/styles/04-settings-panels.css`    | `04a-settings-panels.css` / `04b-airport-card.css` / `04c-airport-fullscreen.css` / `04d-layer-search.css` | 设置/机场/搜索样式按原层叠顺序拆分                                                          |                                                                               1,489 → 四文件按 04a→04d 导入 |

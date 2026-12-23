@@ -50,6 +50,7 @@ const result = await page.evaluate(() => {
       return { threw: String(error?.message) } ?? fallback;
     }
   };
+  const cleanText = (val) => String(val ?? '').trim();
 
   const stats = safe(() => f.getStats());
   out.checks.getStats = {
@@ -137,19 +138,77 @@ const result = await page.evaluate(() => {
     miss: safe(() => f.hasContact('zzzzzz')),
   };
 
-  const q = safe(() => f.findByQuery('UAL'));
+  // 从当前快照确定性选取真实查询样本（不硬编码 UAL/'A'，不使用随机/时间）：
+  // getAllPositions 暴露 id/label/registration（无 callsign），
+  // getNearby 暴露 icao24/callsign（无 registration）。按优先级选择：
+  // 1) near.callsign；2) all.registration；3) all.id；4) near.icao24。
+  const nearArr = Array.isArray(near) ? near : [];
+  const allArr = Array.isArray(all) ? all : [];
+  const nearWithCallsign = nearArr.find((r) => cleanText(r?.callsign));
+  const allWithReg = allArr.find((r) => cleanText(r?.registration));
+  const allWithId = allArr.find((r) => cleanText(r?.id ?? r?.icao24));
+  const nearWithId = nearArr.find((r) => cleanText(r?.icao24 ?? r?.id));
+
+  let query = null;
+  let querySourceField = null;
+  let sampleCallsign = null;
+  let sampleRegistration = null;
+  let querySampleId = null;
+
+  if (nearWithCallsign) {
+    query = cleanText(nearWithCallsign.callsign);
+    querySourceField = 'getNearby.callsign';
+    sampleCallsign = query;
+    querySampleId =
+      cleanText(nearWithCallsign.icao24 ?? nearWithCallsign.id) || null;
+  } else if (allWithReg) {
+    query = cleanText(allWithReg.registration);
+    querySourceField = 'getAllPositions.registration';
+    sampleRegistration = query;
+    querySampleId = cleanText(allWithReg.id ?? allWithReg.icao24) || null;
+  } else if (allWithId) {
+    query = cleanText(allWithId.id ?? allWithId.icao24);
+    querySourceField = 'getAllPositions.id';
+    querySampleId = query;
+  } else if (nearWithId) {
+    query = cleanText(nearWithId.icao24 ?? nearWithId.id);
+    querySourceField = 'getNearby.icao24';
+    querySampleId = query;
+  }
+
+  const candidateQuery = query;
+  const q = query ? safe(() => f.findByQuery(query)) : null;
   out.checks.findByQuery = {
     present: typeof f.findByQuery === 'function',
+    query,
+    sourceField: querySourceField,
+    sampleId: querySampleId,
+    callsign: sampleCallsign,
+    registration: sampleRegistration,
     kind: Array.isArray(q) ? 'array' : typeof q,
     keys: q && !Array.isArray(q) ? Object.keys(q).length : null,
+    matchedId: q && !Array.isArray(q) ? (q.icao24 ?? null) : null,
     miss: safe(() => f.findByQuery('@@@')),
+    reason: query
+      ? q
+        ? null
+        : `findByQuery(${JSON.stringify(query)}) returned null`
+      : 'no queryable contact (callsign/registration/icao24) in current snapshot',
   };
 
   // R5：候选列表必须存在、受 limit 约束、无重复，且首选与 findByQuery 一致。
-  const cands = safe(() => f.findCandidates?.('A', { limit: 8 }));
+  // 使用与 findByQuery 相同的真实样本查询词，保证非空且首选一致。
+  const cands = candidateQuery
+    ? safe(() => f.findCandidates?.(candidateQuery, { limit: 8 }))
+    : [];
   const singleId = q && !Array.isArray(q) ? q.icao24 : null;
   out.checks.findCandidates = {
     present: typeof f.findCandidates === 'function',
+    query: candidateQuery,
+    sourceField: querySourceField,
+    sampleId: querySampleId,
+    callsign: sampleCallsign,
+    registration: sampleRegistration,
     isArray: Array.isArray(cands),
     length: Array.isArray(cands) ? cands.length : null,
     withinLimit: Array.isArray(cands) ? cands.length <= 8 : null,
@@ -161,6 +220,11 @@ const result = await page.evaluate(() => {
       Array.isArray(cands) && cands.length && singleId
         ? cands[0]?.icao24 === singleId
         : null,
+    reason: candidateQuery
+      ? Array.isArray(cands) && cands.length > 0
+        ? null
+        : `findCandidates(${JSON.stringify(candidateQuery)}, { limit: 8 }) returned empty`
+      : 'no queryable contact (callsign/registration/icao24) in current snapshot',
   };
 
   const params = safe(() => f.getParams());
@@ -230,22 +294,37 @@ console.log(JSON.stringify({ url: URL0, ...result }, null, 2));
 /* H1 真断言：距离必须有限、升序、不超 range，小 range 返回子集。 */
 const g = result?.checks?.getNearby;
 const c = result?.checks?.findCandidates;
+const qCheck = result?.checks?.findByQuery;
 const assertions = [
-  g?.present === true,
-  g?.length != null && g.length > 0,
-  g?.distancesFinite === true,
-  g?.distancesAscending === true,
-  g?.withinRange === true,
-  g?.smallRangeSubset === true,
-  c?.present === true,
-  c?.isArray === true,
-  c?.length != null && c.length > 0,
-  c?.withinLimit === true,
-  c?.unique === true,
-  c?.bestMatchesFindByQuery === true,
+  { name: 'getNearby.present', ok: g?.present === true },
+  { name: 'getNearby.nonEmpty', ok: g?.length != null && g.length > 0 },
+  { name: 'getNearby.distancesFinite', ok: g?.distancesFinite === true },
+  { name: 'getNearby.distancesAscending', ok: g?.distancesAscending === true },
+  { name: 'getNearby.withinRange', ok: g?.withinRange === true },
+  { name: 'getNearby.smallRangeSubset', ok: g?.smallRangeSubset === true },
+  { name: 'findCandidates.present', ok: c?.present === true },
+  { name: 'findCandidates.isArray', ok: c?.isArray === true },
+  {
+    name: 'findCandidates.nonEmpty',
+    ok: c?.length != null && c.length > 0,
+    reason: c?.reason ?? qCheck?.reason ?? null,
+  },
+  { name: 'findCandidates.withinLimit', ok: c?.withinLimit === true },
+  { name: 'findCandidates.unique', ok: c?.unique === true },
+  {
+    name: 'findCandidates.bestMatchesFindByQuery',
+    ok: c?.bestMatchesFindByQuery === true,
+    reason: c?.reason ?? qCheck?.reason ?? null,
+  },
 ];
-const failed = assertions.filter((ok) => !ok).length;
+const failedItems = assertions.filter((a) => !a.ok);
+const failed = failedItems.length;
 console.log(
-  JSON.stringify({ gate: 'h-queries', assertions: assertions.length, failed }),
+  JSON.stringify({
+    gate: 'h-queries',
+    assertions: assertions.length,
+    failed,
+    ...(failed > 0 ? { failures: failedItems } : {}),
+  }),
 );
 if (failed > 0) process.exitCode = 1;
