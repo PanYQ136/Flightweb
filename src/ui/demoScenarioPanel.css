@@ -7,6 +7,7 @@
   width: min(350px, calc(100vw - 24px));
   border: 1px solid var(--hud-border, var(--line));
   border-radius: var(--hud-radius-lg, 16px);
+  background: rgba(16, 20, 26, 0.94);
   background: color-mix(
     in srgb,
     var(--hud-surface, var(--surface-raised)) 94%,
@@ -14,6 +15,7 @@
   );
   box-shadow: var(--hud-shadow, 0 12px 34px rgb(0 0 0 / 35%));
   color: var(--text);
+  -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   overflow: hidden;
 }
@@ -23,6 +25,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 10px 12px;
+  border-bottom: 1px solid rgba(36, 49, 61, 0.75);
   border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
   background: linear-gradient(90deg, rgb(85 183 255 / 12%), transparent 70%);
 }

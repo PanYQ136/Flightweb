@@ -12,10 +12,18 @@ import { locateDevice, wgsToGcj } from '../compat/legacyCapabilities.js';
 import { safeObliquePitch } from './viewPitch.js';
 import { createMapControlsToast } from './toast.js';
 import { createToolbarButton } from './button.js';
+import { getRenderGpuLabel } from '../data/renderGpu.js';
 
 const VIEWS = ['topdown', 'oblique', 'follow'];
 
-export function createMapControls({ viewer, host, getTrackedId, flights, t }) {
+export function createMapControls({
+  viewer,
+  host,
+  getTrackedId,
+  flights,
+  t,
+  gpuLabel,
+}) {
   const root = document.createElement('div');
   root.id = 'map-controls';
   root.setAttribute('role', 'toolbar');
@@ -24,12 +32,27 @@ export function createMapControls({ viewer, host, getTrackedId, flights, t }) {
   const toast = createMapControlsToast();
   const notify = toast.notify;
 
+  // R11 had appended this badge after an async renderGpu import, shifting the
+  // right-aligned toolbar left by ~222px (CLS 0.0147). Build it in the same
+  // synchronous frame as the toolbar and only update its text afterwards.
+  const renderGpuLabel =
+    gpuLabel !== undefined ? gpuLabel : getRenderGpuLabel(viewer);
+  const gpuBadge = document.createElement('span');
+  gpuBadge.id = 'gpu-label';
+  const paintGpuBadge = () => {
+    gpuBadge.textContent = `${t('High performance')} · ${
+      renderGpuLabel || t('GPU model unreadable')
+    }`;
+    gpuBadge.title = gpuBadge.textContent;
+  };
+  paintGpuBadge();
+
   const mkBtn = (id, label) =>
     createToolbarButton({ id, className: 'mc-btn', text: label, label });
   const northBtn = mkBtn('mc-north', t('North up'));
   const locateBtn = mkBtn('mc-locate', t('Locate me'));
   const viewBtn = mkBtn('mc-view', t('View: top-down'));
-  root.append(northBtn, locateBtn, viewBtn);
+  root.append(gpuBadge, northBtn, locateBtn, viewBtn);
   host.appendChild(root);
   // P1-2：提示条改为 body 级浮层。留在 #map-controls 内时它没有独立 z-index，
   // 会被后挂载的 #map-tools / 详情卡盖住（三视口实测均被覆盖）。
@@ -314,6 +337,7 @@ export function createMapControls({ viewer, host, getTrackedId, flights, t }) {
 
   return {
     element: root,
+    renderGpuLabel,
     /** 语言切换后重刷文案（不重建 DOM、不新增监听）。 */
     refresh() {
       northBtn.textContent = t('North up');
@@ -321,6 +345,7 @@ export function createMapControls({ viewer, host, getTrackedId, flights, t }) {
       locateBtn.textContent = t('Locate me');
       locateBtn.title = t('Locate me');
       root.setAttribute('aria-label', t('Map controls'));
+      paintGpuBadge();
       applyViewLabel();
     },
     dispose() {

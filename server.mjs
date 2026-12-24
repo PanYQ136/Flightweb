@@ -39,6 +39,7 @@ import { isPathInside, resolveFsltlBakedRoot } from './server/fsltl-baked.mjs';
 import { attachRealtime, internalFlightFetcher } from './server/realtime.js';
 import { admitSameSiteKeyless } from './server/providers/common/same-site.js';
 import { cacheControlFor } from './server/cache-policy.mjs';
+import { isEtagHit, pickEncoding } from './server/encoding.mjs';
 import { applySecurityHeaders } from './server/security-headers.mjs';
 import {
   clientNetworkKey,
@@ -329,40 +330,82 @@ function sendFile(req, res, abs) {
   }
   // Weak ETag from size+mtime: lets must-revalidate paths (cesium/, html)
   // answer 304 instead of re-shipping megabytes on every reload.
-  const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
-  headers.etag = etag;
+  const etagBase = `${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}`;
+  const etagFor = (variant) => `W/"${etagBase}${variant ? `-${variant}` : ''}"`;
+  const compressible = COMPRESSIBLE.has(ext) && stat.size > 1024;
+  if (compressible) headers.vary = 'Accept-Encoding';
   headers['last-modified'] = stat.mtime.toUTCString();
-  // P2-10：If-None-Match 可以是逗号列表或 '*'，严格全等会漏掉合法 304。
-  const inm = String(req.headers['if-none-match'] || '');
-  const etagHit =
-    inm.trim() === '*' ||
-    inm
-      .split(',')
-      .map((s) => s.trim())
-      .includes(etag);
-  if (etagHit) {
-    res.writeHead(304, {
-      etag,
-      'last-modified': headers['last-modified'],
-      'cache-control': headers['cache-control'],
-    });
-    return res.end();
-  }
-  const gzip =
-    COMPRESSIBLE.has(ext) &&
-    stat.size > 1024 &&
-    /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
-  if (gzip) headers['content-encoding'] = 'gzip';
-  else headers['content-length'] = stat.size;
   if (req.method === 'HEAD') {
     // P2-10：HEAD 给出可监控的 content-length（identity 口径），不承诺 gzip
     // 编码——压缩后长度未知，空 content-length 会让缓存/监控误判。
-    delete headers['content-encoding'];
+    const headEtag = etagFor();
+    headers.etag = headEtag;
+    if (isEtagHit(req.headers['if-none-match'], headEtag)) {
+      res.writeHead(304, {
+        etag: headEtag,
+        'last-modified': headers['last-modified'],
+        'cache-control': headers['cache-control'],
+        ...(compressible ? { vary: headers.vary } : {}),
+      });
+      return res.end();
+    }
     headers['content-length'] = stat.size;
     res.writeHead(200, headers);
     return res.end();
   }
-  const stream = createReadStream(abs);
+
+  // Prefer a build-time sidecar when the client negotiates it; otherwise keep
+  // the original streaming-gzip fallback for trees built without sidecars.
+  const negotiated = compressible
+    ? pickEncoding(req.headers['accept-encoding'])
+    : 'identity';
+  let coding = null;
+  let filePath = abs;
+  let fileStat = stat;
+  if (negotiated === 'br') {
+    const br = sidecarFor(abs, 'br', stat);
+    if (br) ({ path: filePath, stat: fileStat, coding } = br);
+  }
+  if (!coding && negotiated !== 'identity') {
+    const gzipAllowed =
+      negotiated === 'gzip' ||
+      pickEncoding(req.headers['accept-encoding'], { allowBr: false }) ===
+        'gzip';
+    if (gzipAllowed) {
+      const gz = sidecarFor(abs, 'gzip', stat);
+      if (gz) ({ path: filePath, stat: fileStat, coding } = gz);
+    }
+  }
+  const streamGzip =
+    !coding &&
+    negotiated !== 'identity' &&
+    (negotiated === 'gzip' ||
+      pickEncoding(req.headers['accept-encoding'], { allowBr: false }) ===
+        'gzip');
+
+  const etag = etagFor(coding || null);
+  // Streamed gzip bytes depend on the zlib build: omit the validator so no
+  // cache or monitor treats it as the deterministic sidecar representation.
+  if (!streamGzip) headers.etag = etag;
+  if (!streamGzip && isEtagHit(req.headers['if-none-match'], etag)) {
+    res.writeHead(304, {
+      etag,
+      'last-modified': headers['last-modified'],
+      'cache-control': headers['cache-control'],
+      ...(compressible ? { vary: headers.vary } : {}),
+    });
+    return res.end();
+  }
+  if (coding) {
+    headers['content-encoding'] = coding;
+    headers['content-length'] = fileStat.size;
+  } else if (streamGzip) {
+    headers['content-encoding'] = 'gzip';
+  } else {
+    headers['content-length'] = stat.size;
+  }
+
+  const stream = createReadStream(filePath);
   // A read error mid-stream (unlinked file, EIO) would otherwise surface as an
   // unhandled 'error' event and take the process down.
   let headersWritten = false;
@@ -393,7 +436,7 @@ function sendFile(req, res, abs) {
   stream.once('open', () => {
     headersWritten = true;
     res.writeHead(200, headers);
-    if (gzip) {
+    if (streamGzip) {
       gz = createGzip();
       gz.once('error', fail);
       stream.pipe(gz).pipe(res);
@@ -401,6 +444,28 @@ function sendFile(req, res, abs) {
       stream.pipe(res);
     }
   });
+}
+
+/** Return a fresh `<abs>.br` / `<abs>.gz` sidecar, or null when absent/stale. */
+function sidecarFor(abs, coding, sourceStat) {
+  const suffix = coding === 'br' ? '.br' : '.gz';
+  const path = `${abs}${suffix}`;
+  let sidecarStat;
+  try {
+    sidecarStat = statSync(path);
+  } catch {
+    return null;
+  }
+  // Allow small clock skew: sidecar written just after source is valid; a
+  // sidecar older than its source belongs to a previous build and is ignored.
+  if (
+    !sidecarStat.isFile() ||
+    sidecarStat.size === 0 ||
+    sidecarStat.mtimeMs + 1000 < sourceStat.mtimeMs
+  ) {
+    return null;
+  }
+  return { path, stat: sidecarStat, coding };
 }
 
 const proxies = createMiddlewareStack();
@@ -562,16 +627,30 @@ function handleRequest(req, res, url) {
     // FLIGHTWEB_EXPOSE_TOOLS=1，或改用独立静态服务器。
     if (isTools && process.env.FLIGHTWEB_EXPOSE_TOOLS !== '1')
       return notFound(res);
-    const base = isPhotos
-      ? join(ROOT, 'data', 'photos')
-      : isTools
-        ? join(ROOT, 'tools')
-        : join(ROOT, 'node_modules', 'cesium', 'Build', 'Cesium');
+    const nodeCesium = join(ROOT, 'node_modules', 'cesium', 'Build', 'Cesium');
     const sub = isPhotos
       ? rel.slice('photos/'.length)
       : isTools
         ? rel.slice('tools/'.length)
         : rel.slice('cesium/'.length);
+    if (!isPhotos && !isTools) {
+      // Prefer the built copy so precompressed sidecars (`.br`/`.gz`) apply;
+      // fall back to node_modules when dist was built without Cesium assets.
+      const distBase = join(DIST, 'cesium');
+      const distAbs = join(distBase, sub);
+      if (
+        distAbs.startsWith(distBase + sep) &&
+        existsSync(distAbs) &&
+        statSync(distAbs).isFile()
+      ) {
+        return sendFile(req, res, distAbs);
+      }
+    }
+    const base = isPhotos
+      ? join(ROOT, 'data', 'photos')
+      : isTools
+        ? join(ROOT, 'tools')
+        : nodeCesium;
     const abs = join(base, sub);
     if (abs.startsWith(base + sep) && existsSync(abs) && statSync(abs).isFile())
       return sendFile(req, res, abs);

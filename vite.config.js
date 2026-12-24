@@ -175,7 +175,9 @@ function bakedModelAssets() {
     let name = null;
     try {
       if (pathname.startsWith('/models/fsltl/baked/')) {
-        name = decodeURIComponent(pathname.slice('/models/fsltl/baked/'.length));
+        name = decodeURIComponent(
+          pathname.slice('/models/fsltl/baked/'.length),
+        );
       } else if (pathname.startsWith('/models/fsltl/official/')) {
         name =
           'FSLTL_' +

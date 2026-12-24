@@ -135,7 +135,9 @@
   display: flex;
   flex-direction: column;
   width: min(430px, calc(100vw - 20px));
+  height: min(760px, calc(100vh - 140px));
   height: min(760px, calc(100dvh - 140px));
+  max-height: calc(100vh - 140px);
   max-height: calc(100dvh - 140px);
   overflow: hidden;
   padding-bottom: 12px;
@@ -534,7 +536,9 @@
     width: auto;
     /* 旧 150px 让 320/390 的顶边落到 62px，压住 40-68px 的地图工具条；
        减到 160px 后顶边 72px，留 4px 间隙。 */
+    height: calc(100vh - 160px);
     height: calc(100dvh - 160px);
+    max-height: calc(100vh - 160px);
     max-height: calc(100dvh - 160px);
     transform: none;
   }
@@ -566,7 +570,9 @@
 @media (orientation: landscape) and (max-height: 420px) and (max-width: 720px) {
   #settings-panel.is-quality-page {
     bottom: 56px;
+    height: calc(100vh - 76px);
     height: calc(100dvh - 76px);
+    max-height: calc(100vh - 76px);
     max-height: calc(100dvh - 76px);
   }
   #settings-panel .sp-quality-page {
@@ -578,7 +584,9 @@
   #settings-panel.is-quality-page {
     bottom: 56px;
     width: min(520px, calc(100vw - 16px));
+    height: calc(100vh - 72px);
     height: calc(100dvh - 72px);
+    max-height: calc(100vh - 72px);
     max-height: calc(100dvh - 72px);
   }
   #settings-panel .sp-quality-page {

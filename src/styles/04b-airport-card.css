@@ -185,6 +185,7 @@ body:has(#airport-detail:not([hidden])) #demo-scenario-panel {
   line-height: 1;
   transform: translateY(-50%);
   cursor: pointer;
+  -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }
 #airport-detail .ad-photo-prev {

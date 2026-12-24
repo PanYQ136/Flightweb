@@ -98,6 +98,7 @@
 }
 @media (max-width: 480px) {
   #flight-detail.is-expanded {
+    max-height: 70vh;
     max-height: 70dvh;
   }
   #flight-detail .fd-photo-large {
@@ -305,6 +306,7 @@ body.panels-hidden #view3d-badge {
   box-shadow:
     0 14px 36px rgba(0, 0, 0, 0.46),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
 }
 #command-dock .dock-tabs {

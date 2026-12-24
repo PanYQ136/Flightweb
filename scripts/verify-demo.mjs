@@ -192,6 +192,11 @@ async function checkOfflineFallback() {
     { timeout: 45_000 },
   );
   const liveState = await snapshot(page);
+  await waitFor(
+    page,
+    () => typeof window.__flightsDebug?.switchTo === 'function',
+    { timeout: 30_000 },
+  );
   const switched = await page.evaluate(() =>
     window.__flightsDebug ? window.__flightsDebug.switchTo('demo') : false,
   );
@@ -278,6 +283,8 @@ async function checkDemoColdStart() {
   return {
     ok,
     firstFrameMs,
+    thresholdMs: 3000,
+    exceeded: firstFrameMs > 3000,
     count: state.count,
     chip: state.chip,
     freshness: state.freshness,
@@ -298,7 +305,9 @@ async function checkSwitchResidue() {
   });
   await waitFor(
     page,
-    () => (window.__flights?.getStats?.()?.count ?? 0) >= 300,
+    () =>
+      (window.__flights?.getStats?.()?.count ?? 0) >= 300 &&
+      typeof window.__flightsDebug?.switchTo === 'function',
     { timeout: 30_000 },
   );
 

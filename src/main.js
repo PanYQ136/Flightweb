@@ -11,6 +11,7 @@ import { applyDocumentLanguage, resolveLocale } from './i18n/locale.js';
 import { installButtonJelly } from './ui/buttonJelly.js';
 import { createLocaleSelector } from './ui/localeSelect.js';
 import { installPanelJelly } from './ui/panelJelly.js';
+import { getRenderGpuLabel } from './data/renderGpu.js';
 
 function showStartupFailure(error) {
   console.error('[Flights] startup failed', error);
@@ -190,99 +191,39 @@ async function boot() {
   };
   window.addEventListener('keydown', onEntryKey);
 
-  // 增强 A：历史航迹面板（折叠态零请求）+ 增强 D：FPS 自动降档监控。
-  const { createHistoryPanel } = await import('./ui/historyPanel.js');
-  historyPanel = createHistoryPanel({
-    host:
-      document.querySelector('#flight-status .status-body') ||
-      document.querySelector('#flight-status'),
-    getTrackedId: () => flightsLayer.getTrackedSubject?.()?.id || null,
-    getTrackedInfo: () => flightsLayer.getTrackedInfo?.() ?? null,
+  // Boot UI（历史面板 / 工具栏 / 命令坞 / 机场 / 设置天气等）由一个动态
+  // chunk 一次性加载；内部模块静态导入并行到达，构造顺序与旧串行版本一致。
+  // 这样既去掉了十余跳串行请求瀑布，也保留了 __variflight 的同步 seam。
+  const renderGpuLabel = getRenderGpuLabel(viewer);
+  const { mountBootUi } = await import('./ui/bootUi.js');
+  const ui = mountBootUi({
+    viewer,
+    flights: flightsLayer,
     history: historyTrack,
+    t,
+    gpuLabel: renderGpuLabel,
   });
+  historyPanel = ui.historyPanel;
+  const {
+    mapControls,
+    weatherRadar,
+    commandDock,
+    statusFold,
+    mapTools,
+    cameraAltitude,
+    weatherSuite,
+    airportDetail,
+    airportScene,
+    airportLayer,
+    dockExtras,
+  } = ui;
   let lastHistRefreshMs = 0;
 
-  // R9：独立地图工具栏（朝北/定位/视角三态），不占 status-head 布局断言。
-  const { createMapControls } = await import('./ui/mapControls.js');
-  const mapControls = createMapControls({
-    viewer,
-    host: document.querySelector('#cesiumContainer'),
-    getTrackedId: () => flightsLayer.getTrackedSubject?.()?.id || null,
-    flights: flightsLayer,
-    t,
-  });
-
-  // R12：天气雷达控制器。入口只保留底部“天气”面板，不再挂右上角按钮。
-  const { createWeatherRadar } = await import('./ui/weatherLayer.js');
-  const weatherRadar = createWeatherRadar({ viewer });
-
-  // UI 广度扩展：底部命令坞（搜索/组件/回放），全部复用既有 API，boot 零请求。
-  const { createCommandDock } = await import('./ui/commandDock.js');
-  const commandDock = createCommandDock({
-    host: document.querySelector('#cesiumContainer'),
-    viewer,
-    flights: flightsLayer,
-    history: historyTrack,
-    getTrackedId: () => flightsLayer.getTrackedSubject?.()?.id || null,
-    t,
-  });
-
-  // 状态卡折叠控制器：标题按钮 + 详情卡 / 命令坞两处附加触发面（点击 + 悬停）。
-  const { createStatusFold } = await import('./ui/statusFold.js');
-  const statusFold = createStatusFold();
-
-  // R14：Variflight 对标功能套件（右侧工具 / 天气六层 / 机场详情 / 底部扩展），
-  // 全部 additive、独立容器、默认关闭、boot 零请求；不碰 3 键/3 按钮门禁断言。
-  let airportLayer = null;
-  const { createMapTools } = await import('./ui/mapTools.js');
-  const mapTools = createMapTools({
-    viewer,
-    host: document.querySelector('#cesiumContainer'),
-    t,
-    onAirportToggle: () => airportLayer?.toggle() === true,
-  });
-  // 右下角镜头高度读数：独立小卡，放在详情卡右侧留白，默认常显。
-  const { createCameraAltitude } = await import('./ui/cameraAltitude.js');
-  const cameraAltitude = createCameraAltitude({
-    viewer,
-    host: document.body,
-    t,
-  });
-  const { createWeatherSuite } = await import('./ui/weatherSuite.js');
-  const weatherSuite = createWeatherSuite({
-    viewer,
-    host: document.querySelector('#cesiumContainer'),
-    t,
-    flights: flightsLayer,
-    radar: weatherRadar,
-  });
-  const { createAirportDetail } = await import('./ui/airportDetail.js');
-  const { createAirportScene } = await import('./view/airportScene.js');
-  const airportScene = createAirportScene({ viewer });
-  const airportDetail = createAirportDetail({
-    host: document.querySelector('#cesiumContainer'),
-    viewer,
-    flights: flightsLayer,
-    t,
-    onAirport: (airport) => airportScene.show(airport),
-    onSceneClear: () => airportScene.clear(),
-  });
-  const { createAirportLayer } = await import('./ui/airportLayer.js');
-  airportLayer = createAirportLayer({
-    host: document.querySelector('#cesiumContainer'),
-    viewer,
-    t,
-    onSelect: (airport) => airportDetail.load(airport?.icao),
-    onStateChange: (active) => mapTools.setAirportActive(active),
-  });
-  const { createDockExtras } = await import('./ui/dockExtras.js');
-  const dockExtras = createDockExtras({
-    host: document.querySelector('#cesiumContainer'),
-    viewer,
-    t,
-    flights: flightsLayer,
-    tabsHost: commandDock.tabsHost,
-  });
+  // R11：主渲染 context 的 GPU 型号徽标（与分档/__GEV_GPU_NAME 完全解耦）。
+  // 徽标已在 mapControls 创建时同步挂载；这里只发布验收只读探针。
+  globalThis.__renderGpuLabel = renderGpuLabel;
+  // 验收探针：主 context 复读（与显示同源），不新增网络/定时器。
+  globalThis.__gpuProbe = () => getRenderGpuLabel(viewer);
 
   /*
    * 极端场景面板跟当前数据源模式绑定：demo 时挂载、live 时立即卸载。
@@ -335,24 +276,6 @@ async function boot() {
   // 显式参数才触发，普通启动仍保持零额外请求。
   const bootAirport = bootParams.get('airport');
   if (bootAirport) void airportDetail.load(bootAirport);
-
-  // R11：主渲染 context 的 GPU 型号徽标（与分档/__GEV_GPU_NAME 完全解耦）。
-  const { getRenderGpuLabel } = await import('./data/renderGpu.js');
-  const renderGpuLabel = getRenderGpuLabel(viewer);
-  globalThis.__renderGpuLabel = renderGpuLabel;
-  // 验收探针：主 context 复读（与显示同源），不新增网络/定时器。
-  globalThis.__gpuProbe = () => getRenderGpuLabel(viewer);
-  const gpuBadge = document.createElement('span');
-  gpuBadge.id = 'gpu-label';
-  const paintGpuBadge = () => {
-    gpuBadge.textContent = `${t('High performance')} · ${
-      renderGpuLabel || t('GPU model unreadable')
-    }`;
-    // 徽标宽度受限会截断长型号（如 RTX 3060 Laptop GPU），hover 可见全文。
-    gpuBadge.title = gpuBadge.textContent;
-  };
-  paintGpuBadge();
-  mapControls.element.appendChild(gpuBadge);
 
   // 增强 D：FPS 自动降档监控（10 s 一窗）。
   const FPS_WINDOW_MS = 10_000;
@@ -518,7 +441,6 @@ async function boot() {
       airportDetail.refresh();
       airportLayer?.refresh();
       dockExtras.refresh();
-      paintGpuBadge();
     },
   });
 

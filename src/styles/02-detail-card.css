@@ -352,6 +352,7 @@
   border: 1px solid rgb(255 255 255 / 16%);
   border-radius: 8px;
   background: rgb(7 12 18 / 72%);
+  -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }
 #flight-detail .fd-photo-tools[hidden] {
