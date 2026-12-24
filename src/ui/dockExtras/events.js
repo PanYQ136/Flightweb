@@ -1,19 +1,23 @@
 /**
- * E-3：dockExtras 事件接线（纯结构提取，零行为改动）。
- * 接线顺序、初始更新时机与 dispose 拆卸顺序与原内联实现逐位一致。
+ * E-3：dockExtras 事件接线。
  * 4A：设置面板改为三 tab（常规 / 画质 / 地形），Esc 一次关闭。
+ * 后续拆分：定位、配置/高级工具、Tab 导航分别下沉到独立模块；
+ * 本文件只保留面板/天气互斥、悬停预览和顶层接线。
  */
+import { BASEMAP_MODE_STORAGE_KEY, BASEMAP_MODES } from '../../maps/imagery.js';
 import {
-  BASEMAP_MODE_STORAGE_KEY,
-  BASEMAP_MODES,
-  DEFAULT_BASEMAP_MODE,
-} from '../../maps/imagery.js';
-import { locateDevice } from '../../compat/legacyCapabilities.js';
+  writeStoredCityBuildingsEnabled,
+  writeStoredCityBuildingsTier,
+} from '../../maps/buildings.js';
+import { normalizeBuildingsTier } from '../../quality/buildingsBudget.js';
 import {
   markOverlayOpened,
   markOverlayClosed,
   isTopmostOverlay,
 } from '../escapeStack.js';
+import { createLocationControl } from './locationControl.js';
+import { createConfigTools } from './configTools.js';
+import { createSettingsTabs } from './settingsTabs.js';
 
 /** 009：设置在 Esc 归属表里的 id。 */
 const SETTINGS_OVERLAY_ID = 'settings';
@@ -44,63 +48,26 @@ export function wireDockExtrasEvents({
     qualityPage,
     terrainPage,
     terrainRadios,
+    buildingsToggle,
+    buildingsTierRadios = [],
     radios,
     locateBtn,
     closeBtn,
-    resetAllBtn,
-    exportConfigBtn,
-    importConfigInput,
-    mobilePresetBtn,
-    restoreRenderBtn,
-    healthEl,
   } = refs;
   const { setStatus, updateQuality, updateTerrain, updateStatus } = updates;
   const panels = [mainPage, qualityPage, terrainPage];
 
-  let locating = false;
-  let locationAttempted = false;
   let disposed = false;
 
-  const requestLocation = async ({ force = false } = {}) => {
-    if (locating || disposed) return;
-    locating = true;
-    locationAttempted = true;
-    locateBtn.disabled = true;
-    setStatus(t('Locating…'));
-    try {
-      const pos = await locateDevice({
-        timeoutMs: 8000,
-        // 「重新定位」必须绕过浏览器缓存；启动/首次打开可复用近期定位，
-        // 但上限压到 1 分钟，避免跨城/跨境后沿用旧位置。
-        maximumAgeMs: force ? 0 : 60_000,
-        enableHighAccuracy: force,
-      });
-      if (disposed) return;
-      viewer?.__setUserLocation?.(pos);
-      notify(t('Location updated'));
-    } catch (err) {
-      if (disposed) return;
-      viewer?.__setUserLocation?.(null);
-      const code = err?.code;
-      notify(
-        code === 1
-          ? t('Location permission denied')
-          : code === 3
-            ? t('Location timed out')
-            : code === 2
-              ? t('Location unavailable')
-              : /geolocation-unavailable/.test(String(err?.message || ''))
-                ? t('Location unsupported')
-                : t('Location failed'),
-      );
-    } finally {
-      locating = false;
-      if (!disposed) {
-        locateBtn.disabled = false;
-        updateStatus();
-      }
-    }
-  };
+  const location = createLocationControl({
+    viewer,
+    locateBtn,
+    notify,
+    t,
+    setStatus,
+    updateStatus,
+  });
+  const { requestLocation } = location;
 
   const onModeChange = (event) => {
     const next = event.target?.value;
@@ -112,7 +79,7 @@ export function wireDockExtrasEvents({
       /* 隐私模式忽略持久化 */
     }
     updateStatus();
-    if (next === 'auto' && !locationAttempted) void requestLocation();
+    if (next === 'auto' && !location.wasAttempted()) void requestLocation();
   };
   for (const radio of radios) radio.addEventListener('change', onModeChange);
 
@@ -135,184 +102,65 @@ export function wireDockExtrasEvents({
     radio.addEventListener('change', onTerrainChange);
   }
 
-  /* ── 高级：诊断、配置快照、恢复默认、移动端渲染预设 ───────────── */
-  let renderBeforeMobile = null;
-  const setCheckedRadio = (list, value) => {
-    const radio = list.find((r) => r.value === value);
-    if (!radio) return false;
-    if (!radio.checked) {
-      radio.checked = true;
-      radio.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    return true;
-  };
-  const updateAdvanced = () => {
-    if (!healthEl) return;
-    const stats =
-      flights?.getStats?.() || globalThis.__flights?.getStats?.() || {};
-    const source = stats.source || t('Unknown source');
-    const count = Number.isFinite(stats.count) ? stats.count : 0;
-    const state = stats.stale
-      ? t('Stale')
-      : stats.error
-        ? t('Degraded')
-        : t('Live');
-    const updated = Number.isFinite(stats.lastUpdate)
-      ? new Date(stats.lastUpdate).toLocaleTimeString()
-      : '—';
-    const base =
-      viewer?.__getBaseImageryState?.()?.label ||
-      viewer?.__getBaseImageryState?.()?.mode ||
-      '—';
-    const gpu =
-      doc.getElementById('gpu-label')?.textContent?.trim() || t('Unknown GPU');
-    healthEl.textContent = `${t('Data source health')} · ${count.toLocaleString()} ${t('aircraft')} · ${state} · ${source} · ${updated} · ${base} · ${gpu}`;
-  };
-  const downloadJson = (name, payload) => {
-    const blob = new globalThis.Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = doc.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.rel = 'noopener';
-    doc.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1200);
-  };
-  const onResetAll = () => {
-    qualityPageUi?.reset();
-    setCheckedRadio(radios, DEFAULT_BASEMAP_MODE);
-    setCheckedRadio(terrainRadios, 'off');
-    try {
-      globalThis.localStorage?.removeItem(BASEMAP_MODE_STORAGE_KEY);
-    } catch {
-      /* 隐私模式忽略 */
-    }
-    updateAdvanced();
-    notify(t('Settings restored'));
-  };
-  const onExportConfig = () => {
-    const basemap =
-      viewer?.__getBaseImageryState?.()?.mode ||
-      globalThis.localStorage?.getItem(BASEMAP_MODE_STORAGE_KEY) ||
-      null;
-    downloadJson(
-      `flightweb-config-${new Date().toISOString().slice(0, 10)}.json`,
-      {
-        schema: 'flightweb-config/v1',
-        exportedAt: new Date().toISOString(),
-        basemap,
-        terrain: viewer?.__terrain?.state?.mode ?? null,
-        quality: viewer?.__quality?.state ?? null,
-        diagnostics: globalThis.__flights?.getStats?.() ?? null,
+  const setBuildingsEnabled = (enabled, { persist = true } = {}) => {
+    const next = Boolean(enabled);
+    if (persist) writeStoredCityBuildingsEnabled(next);
+    const pending = viewer?.__cityBuildings?.setEnabled?.(next);
+    updateTerrain();
+    Promise.resolve(pending).then(
+      () => {
+        if (!disposed) updateTerrain();
+      },
+      () => {
+        if (!disposed) updateTerrain();
       },
     );
-    notify(t('Config exported'));
-  };
-  const onImportConfig = async () => {
-    const file = importConfigInput?.files?.[0];
-    if (!file) return;
-    try {
-      const payload = JSON.parse(await file.text());
-      if (payload?.basemap) setCheckedRadio(radios, payload.basemap);
-      if (payload?.terrain) setCheckedRadio(terrainRadios, payload.terrain);
-      if (payload?.quality && typeof payload.quality === 'object') {
-        for (const [key, value] of Object.entries(payload.quality)) {
-          try {
-            viewer?.__quality?.set?.(key, value);
-          } catch {
-            /* 单项未知/只读，跳过 */
-          }
-        }
-        qualityPageUi?.refresh();
-      }
-      updateAdvanced();
-      notify(t('Config imported'));
-    } catch {
-      notify(t('Config import failed'));
-    } finally {
-      if (importConfigInput) importConfigInput.value = '';
-    }
-  };
-  const onMobilePreset = () => {
-    if (!viewer) return;
-    renderBeforeMobile = {
-      resolutionScale: viewer.resolutionScale,
-      targetFrameRate: viewer.targetFrameRate,
-      fog: viewer.scene?.fog?.enabled,
-    };
-    viewer.resolutionScale = 0.8;
-    viewer.targetFrameRate = 30;
-    if (viewer.scene?.fog) viewer.scene.fog.enabled = false;
-    updateAdvanced();
-    notify(t('Mobile power saving applied'));
-  };
-  const onRestoreRender = () => {
-    if (!viewer) return;
-    viewer.resolutionScale = renderBeforeMobile?.resolutionScale ?? 1;
-    viewer.targetFrameRate = renderBeforeMobile?.targetFrameRate ?? 60;
-    if (viewer.scene?.fog)
-      viewer.scene.fog.enabled = renderBeforeMobile?.fog ?? true;
-    renderBeforeMobile = null;
-    updateAdvanced();
-    notify(t('Rendering restored'));
-  };
-  resetAllBtn?.addEventListener('click', onResetAll);
-  exportConfigBtn?.addEventListener('click', onExportConfig);
-  importConfigInput?.addEventListener('change', onImportConfig);
-  mobilePresetBtn?.addEventListener('click', onMobilePreset);
-  restoreRenderBtn?.addEventListener('click', onRestoreRender);
-
-  /** 4A：切换 tab，更新 aria-selected / roving tabindex / 可见 panel / 胶囊。 */
-  const setActiveTab = (index, { focusTab = false } = {}) => {
-    if (!tabs[index] || index < 0 || index >= tabs.length) return;
-    tabs.forEach((tab, i) => {
-      const selected = i === index;
-      tab.setAttribute('aria-selected', String(selected));
-      tab.tabIndex = selected ? 0 : -1;
-      panels[i].hidden = !selected;
-    });
-    panel.classList.toggle('is-quality-page', index === 1);
-    if (indicator) indicator.style.transform = `translateX(${index * 100}%)`;
-    if (index === 1) qualityPageUi?.refresh();
-    else if (index === 2) updateTerrain();
-    else updateStatus();
-    if (focusTab) tabs[index].focus?.();
   };
 
-  const onTabClick = (event) => {
-    const index = tabs.indexOf(event.currentTarget);
-    if (index >= 0) setActiveTab(index, { focusTab: true });
+  const onBuildingsToggle = (event) => {
+    setBuildingsEnabled(Boolean(event.target?.checked));
   };
-  const onTabKeyDown = (event) => {
-    const index = tabs.indexOf(event.currentTarget);
-    if (index < 0) return;
-    let next = index;
-    switch (event.key) {
-      case 'ArrowRight':
-        next = (index + 1) % tabs.length;
-        break;
-      case 'ArrowLeft':
-        next = (index - 1 + tabs.length) % tabs.length;
-        break;
-      case 'Home':
-        next = 0;
-        break;
-      case 'End':
-        next = tabs.length - 1;
-        break;
-      case 'Enter':
-      case ' ':
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
-    setActiveTab(next, { focusTab: true });
+  buildingsToggle?.addEventListener('change', onBuildingsToggle);
+
+  const setBuildingsTier = (tier, { persist = true } = {}) => {
+    const normalized = normalizeBuildingsTier(tier);
+    if (!normalized) return;
+    if (persist) writeStoredCityBuildingsTier(normalized);
+    viewer?.__cityBuildings?.setTier?.(normalized);
+    updateTerrain();
   };
+  const onBuildingsTierChange = (event) => {
+    setBuildingsTier(event.target?.value);
+  };
+  for (const radio of buildingsTierRadios) {
+    radio.addEventListener('change', onBuildingsTierChange);
+  }
+
+  const configTools = createConfigTools({
+    doc,
+    viewer,
+    flights,
+    qualityPageUi,
+    refs,
+    radios,
+    terrainRadios,
+    t,
+    notify,
+    setBuildingsEnabled,
+    setBuildingsTier,
+  });
+  const updateAdvanced = configTools.updateAdvanced;
+
+  const tabsUi = createSettingsTabs({
+    tabs,
+    panels,
+    panel,
+    indicator,
+    qualityPageUi,
+    updateStatus,
+    updateTerrain,
+  });
+  const { setActiveTab } = tabsUi;
 
   let peek = ''; // 'settings' | 'weather' | ''
   const PEEK_OPEN_MS = 140;
@@ -403,7 +251,7 @@ export function wireDockExtrasEvents({
     updateQuality();
     updateTerrain();
     updateAdvanced();
-    if (!locationAttempted) {
+    if (!location.wasAttempted()) {
       const state = viewer?.__getBaseImageryState?.();
       if (state?.mode === 'auto') void requestLocation();
     }
@@ -470,10 +318,6 @@ export function wireDockExtrasEvents({
   syncWeatherButton();
   const onLocate = () => void requestLocation({ force: true });
   closeBtn?.addEventListener('click', onClose);
-  for (const tab of tabs) {
-    tab.addEventListener('click', onTabClick);
-    tab.addEventListener('keydown', onTabKeyDown);
-  }
   locateBtn?.addEventListener('click', onLocate);
   doc.addEventListener('keydown', onKeyDown);
   doc.addEventListener('pointerdown', onDocPointer);
@@ -580,13 +424,15 @@ export function wireDockExtrasEvents({
         radio.removeEventListener('change', onModeChange);
       for (const radio of terrainRadios)
         radio.removeEventListener('change', onTerrainChange);
+      buildingsToggle?.removeEventListener('change', onBuildingsToggle);
+      for (const radio of buildingsTierRadios)
+        radio.removeEventListener('change', onBuildingsTierChange);
       closeBtn?.removeEventListener('click', onClose);
-      for (const tab of tabs) {
-        tab.removeEventListener('click', onTabClick);
-        tab.removeEventListener('keydown', onTabKeyDown);
-      }
+      tabsUi.dispose();
       locateBtn?.removeEventListener('click', onLocate);
       unsubscribeTerrain?.();
+      location.dispose();
+      configTools.dispose();
       qualityPageUi?.dispose?.();
       markOverlayClosed(SETTINGS_OVERLAY_ID);
       markOverlayClosed(WEATHER_OVERLAY_ID);
@@ -597,11 +443,6 @@ export function wireDockExtrasEvents({
       doc.removeEventListener('pointerover', onPeekOver);
       doc.removeEventListener('pointerout', onPeekOut);
       doc.removeEventListener('pointerdown', onPeekDown);
-      resetAllBtn?.removeEventListener('click', onResetAll);
-      exportConfigBtn?.removeEventListener('click', onExportConfig);
-      importConfigInput?.removeEventListener('change', onImportConfig);
-      mobilePresetBtn?.removeEventListener('click', onMobilePreset);
-      restoreRenderBtn?.removeEventListener('click', onRestoreRender);
     },
   };
 }

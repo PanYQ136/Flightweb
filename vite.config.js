@@ -7,7 +7,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { cp } from 'node:fs/promises';
+import { copyFile, cp, rm, writeFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cesium from 'vite-plugin-cesium';
@@ -253,13 +253,33 @@ function realtimeChannel() {
   };
 }
 
+/** Tiny module shim that exposes Cesium's official ESM build as the same global. */
+const CESIUM_ESM_BOOT_SOURCE = `(async () => {
+  try {
+    const Cesium = await import('./index.js');
+    globalThis.Cesium = Cesium;
+    if (globalThis.CESIUM_VERSION === undefined) {
+      globalThis.CESIUM_VERSION = Cesium.VERSION;
+    }
+    globalThis.dispatchEvent(new Event('cesium-runtime-ready'));
+  } catch (error) {
+    globalThis.__cesiumRuntimeError = 1;
+    globalThis.dispatchEvent(new Event('cesium-runtime-error'));
+    console.error('[Cesium] runtime failed to load', error);
+  }
+})();
+`;
+
 /**
- * vite-plugin-cesium injects its runtime as a classic script in production.
- * Cesium is a 5.7 MB global that every scene module depends on, but it must
- * not hold DOMContentLoaded hostage: load it asynchronously and let
- * src/adapter/cesium/runtime.js gate the first Viewer creation. A preload is
- * still emitted so the download starts during HTML parse, not after it.
- * GEV_NO_PRELOAD=1 keeps the A/B switch for load-order evidence.
+ * Production Cesium runtime.
+ *
+ * vite-plugin-cesium's default classic Cesium.js is 5.7 MB and evaluates ~240ms
+ * slower on the main thread than the official 4.48 MB ESM build (index.js) in
+ * cold-start A/B measurements. We keep the plugin for dev/assets/widgets.css,
+ * but in production serve its ESM build through a tiny boot module that
+ * publishes the same `globalThis.Cesium` global consumed by the app chunks.
+ * The modulepreload starts the fetch during HTML parse; runtime.js still gates
+ * the first Viewer creation. GEV_NO_PRELOAD=1 keeps the A/B switch.
  */
 function deferCesiumRuntime() {
   return {
@@ -268,15 +288,55 @@ function deferCesiumRuntime() {
     transformIndexHtml: {
       order: 'post',
       handler(html) {
-        const asyncHtml = html.replace(
+        const match = html.match(
           /<script\s+src="([^"]*\/Cesium\.js)"\s*><\/script>/i,
-          '<script async src="$1" onerror="window.__cesiumRuntimeError=1"></script>',
         );
-        if (process.env.GEV_NO_PRELOAD) return asyncHtml;
-        return asyncHtml.replace(
-          /<script async src="([^"]*\/Cesium\.js)"[^>]*><\/script>/i,
-          '<link rel="preload" as="script" href="$1" fetchpriority="high" />\n    <script async src="$1" onerror="window.__cesiumRuntimeError=1"></script>',
-        );
+        if (!match) return html;
+        const bootSrc = match[1].replace(/Cesium\.js$/i, 'boot.js');
+        const esmHref = match[1].replace(/Cesium\.js$/i, 'index.js');
+        const tag = `<script type="module" async data-cesium-runtime src="${bootSrc}" onerror="window.__cesiumRuntimeError=1"></script>`;
+        const replacement = process.env.GEV_NO_PRELOAD
+          ? tag
+          : `<link rel="modulepreload" href="${esmHref}" fetchpriority="high" />\n    ${tag}`;
+        return html.replace(match[0], replacement);
+      },
+    },
+  };
+}
+
+/**
+ * Copy Cesium's official ESM bundle plus the boot shim into dist/cesium, and
+ * drop the unused classic Cesium.js (plus stale sidecars) so precompress and
+ * disk do not carry a dead 5.7 MB artifact.
+ */
+function cesiumEsmRuntime() {
+  let builtOutDir = null;
+  return {
+    name: 'cesium-esm-runtime',
+    apply: 'build',
+    async writeBundle(options) {
+      builtOutDir = resolve(options.dir || join(_configRoot, 'dist'));
+      const targetDir = join(builtOutDir, 'cesium');
+      mkdirSync(targetDir, { recursive: true });
+      await copyFile(
+        join(_configRoot, 'node_modules/cesium/Build/Cesium/index.js'),
+        join(targetDir, 'index.js'),
+      );
+      await writeFile(
+        join(targetDir, 'boot.js'),
+        CESIUM_ESM_BOOT_SOURCE,
+        'utf8',
+      );
+    },
+    closeBundle: {
+      order: 'post',
+      sequential: true,
+      async handler() {
+        if (!builtOutDir) return;
+        const cesiumDir = join(builtOutDir, 'cesium');
+        for (const name of ['Cesium.js', 'Cesium.js.br', 'Cesium.js.gz']) {
+          await rm(join(cesiumDir, name), { force: true });
+        }
       },
     },
   };
@@ -313,6 +373,7 @@ export default defineConfig({
     copySmallPublicAssets(),
     cesium(),
     deferCesiumRuntime(),
+    cesiumEsmRuntime(),
     photoAssets(),
     bakedModelAssets(),
     ...createApiProxyPlugins({ root: _configRoot }),

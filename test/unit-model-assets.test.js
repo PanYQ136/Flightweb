@@ -165,6 +165,35 @@ test('Cesium runtime gate times out without a global', async () => {
   );
 });
 
+test('Cesium runtime gate waits for the module boot ready event', async () => {
+  const script = new globalThis.EventTarget();
+  const win = Object.assign(new globalThis.EventTarget(), {
+    Cesium: null,
+    document: { querySelector: () => script },
+  });
+  const gate = waitForCesiumRuntime({ win, timeoutMs: 1000, intervalMs: 1000 });
+  // A module script's load fires before its dynamic import resolves; it must
+  // not reject the gate or settle it without a global.
+  script.dispatchEvent(new globalThis.Event('load'));
+  await Promise.resolve();
+  assert.equal(win.Cesium, null);
+  win.Cesium = { Scene: {} };
+  win.dispatchEvent(new globalThis.Event('cesium-runtime-ready'));
+  assert.equal(await gate, win.Cesium);
+});
+
+test('Cesium runtime gate rejects on the module boot error event', async () => {
+  const script = new globalThis.EventTarget();
+  const win = Object.assign(new globalThis.EventTarget(), {
+    Cesium: null,
+    document: { querySelector: () => script },
+  });
+  const gate = waitForCesiumRuntime({ win, timeoutMs: 1000, intervalMs: 1000 });
+  win.__cesiumRuntimeError = 1;
+  win.dispatchEvent(new globalThis.Event('cesium-runtime-error'));
+  await assert.rejects(gate, /failed to load/);
+});
+
 test('FSLTL near assets are enabled after acceptance', () => {
   assert.equal(FSLTL_NEAR_ENABLED, true);
   assert.equal(isNearTierEnabled(), true);

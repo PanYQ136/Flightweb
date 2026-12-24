@@ -96,6 +96,16 @@
 | `src/data/weatherAirports.js`                |    1,807 | 自动生成查表 | 已动态 import；保持按需加载即可                                                                                               |
 | `src/ui/airportDetail.js`                    |    1,099 | 交互 UI      | 阶段 5 可选：先补 DOM 边界测试再拆渲染/请求（暂缓）                                                                           |
 
+## 2026-12-24 入口与设置事件层收口
+
+| 原文件 | 新模块 | 行数变化 |
+| --- | --- | --- |
+| `src/main.js` | `src/boot/bootConfig.js` / `src/ui/entryShortcuts.js` | 518 → 301 |
+| `src/ui/dockExtras/events.js` | `src/ui/dockExtras/locationControl.js`(64) / `configTools.js`(186) / `settingsTabs.js`(72) | 582 → 421 |
+| `src/adapter/cesium/cityBuildings.js` | `src/quality/buildingsBudget.js`(99) | 3D 建筑独立三档画质/帧率显存预算，不随底图自动降档 |
+
+验证（2026-12-24）：`test:unit` 604/604 PASS，`test:unit:perf` 13/13 PASS；新增 `test/unit-boot-settings-integration.test.js` 覆盖启动档位/旧 `gev:gpu-tier` 忽略、GCJ 持久化、建筑开关/档位从存储恢复到控制器、画质保存加载与面板预算行渲染。完整细节见 `docs/performance/WEB_OPTIMIZATION_20261224.md`。
+
 ## 治理约定（R26）
 
 - 自动生成查表（preceded by “自动生成/生成脚本”注释）**禁止手改**，改造必须回到生成脚本。

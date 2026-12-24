@@ -159,6 +159,8 @@ test('E-5 设置面板模板：恶意文案不得以原始 HTML 进入 innerHTML
   assert.ok(html.includes('id="sp-main-page"'));
   assert.ok(html.includes('id="quality-settings-host"'));
   assert.ok(html.includes('name="settings-basemap"'));
+  assert.ok(html.includes('id="sp-buildings-toggle"'));
+  assert.ok(html.includes('sp-buildings-status'));
 });
 
 test('E-5 机场面板 body：跑道/METAR/呼号等外部数据全部转义，数值字段不受影响', () => {

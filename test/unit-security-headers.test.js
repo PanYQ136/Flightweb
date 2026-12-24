@@ -14,7 +14,12 @@ test('基础安全响应头齐全且取值合理', () => {
     'strict-origin-when-cross-origin',
   );
   const permissions = SECURITY_HEADERS['permissions-policy'];
-  for (const feature of ['camera=()', 'microphone=()', 'payment=()', 'usb=()']) {
+  for (const feature of [
+    'camera=()',
+    'microphone=()',
+    'payment=()',
+    'usb=()',
+  ]) {
     assert.match(permissions, new RegExp(feature.replace(/[()]/g, '\\$&')));
   }
   // 应用保留了“定位到我”，权限策略不得把 geolocation 一并禁用。
@@ -40,6 +45,7 @@ test('CSP 以 Report-Only 下发并覆盖瓦片/地形/Worker 来源', () => {
     'https://*.is.autonavi.com',
     'https://*.tianditu.gov.cn',
     'https://terrain.reearth.land',
+    'https://buildings.reearth.land',
   ]) {
     assert.ok(csp.includes(origin), `CSP 缺少来源：${origin}`);
   }

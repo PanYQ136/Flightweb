@@ -4,7 +4,7 @@
  * 设置面板改为三 tab：
  *   1) 常规：天地图 WGS84 / 自动 / 高德 / Esri，定位与状态；
  *   2) 画质：由 qualitySettings.js 渲染的 11 组 Cesium 控件；
- *   3) 地形：off / Re:Earth / 本地福州切片。
+ *   3) 地形：off / Re:Earth / 本地福州切片，以及 3D 建筑开关。
  * 面板不新增定时器；定位只走浏览器官方 Geolocation API。
  *
  * 默认追加到 #command-dock 的 #dock-tabs 统一 Tab 坞；无 tabsHost 时退化为
@@ -16,6 +16,11 @@
 import { createToolbarButton } from './button.js';
 import { notifyMapControlsToast } from './toast.js';
 import { createQualitySettingsPage } from './qualitySettings.js';
+import {
+  BUILDINGS_TIER_IDS,
+  buildingsTierDetail,
+  getBuildingsTier,
+} from '../quality/buildingsBudget.js';
 import { createSettingsPanel } from './dockExtras/panel.js';
 import { createPanelUpdates } from './dockExtras/updates.js';
 import { wireDockExtrasEvents } from './dockExtras/events.js';
@@ -120,6 +125,17 @@ export function createDockExtras({
       setSp('amap-note', t('China satellite · GCJ-02'));
       setSp('esri-title', t('Esri (global)'));
       setSp('esri-note', t('Global satellite · WGS-84'));
+      setSp('buildings-label', t('3D buildings'));
+      setSp('buildings-title', t('Re:Earth global building models'));
+      setSp(
+        'buildings-note',
+        t('Loads on demand; needs Re:Earth online terrain'),
+      );
+      setSp('buildings-tier-label', t('3D buildings quality'));
+      for (const id of BUILDINGS_TIER_IDS) {
+        setSp(`buildings-tier-${id}`, t(getBuildingsTier(id).labelKey));
+        setSp(`buildings-tier-detail-${id}`, buildingsTierDetail(id, t));
+      }
       refs.closeBtn?.setAttribute('aria-label', t('Close'));
       refs.locateBtn.textContent = t('Retry location');
       refs.tabs.forEach((tab, i) => {
@@ -145,7 +161,7 @@ export function createDockExtras({
         t('Restore rendering');
       panel.querySelector('.sp-health').textContent = t('Data source health');
       panel.querySelector('.sp-advanced-note').textContent = t(
-        'Config export includes basemap, terrain, quality and feed diagnostics; imports only known keys.',
+        'Config export includes basemap, terrain, 3D buildings, quality and feed diagnostics; imports only known keys.',
       );
       updates.updateStatus();
       updates.updateQuality();

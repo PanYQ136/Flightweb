@@ -152,18 +152,44 @@
 /* P2-12：底图数据来源署名。
    桌面端：Cesium ion 官方署名保留在左下角（其 Data attribution 链接不可隐藏），
    本行叠在其上方，显式写明高德/Esri 口径，避免 only-ion 的误读。
-   移动端：Cesium 长署名会和命令坞/详情卡抢底部空间，改为一行紧凑署名贴底。 */
-#imagery-credit {
+   移动端：Cesium 长署名会和命令坞/详情卡抢底部空间，改为一行紧凑署名贴底。
+   3D 建筑署名与底图署名放在同一列，按内容高度向上堆叠，避免多行底图署名
+   或不同视口宽度下与固定 bottom 的建筑署名互相覆盖。
+   桌面端 Cesium 官方署名（logo 138×15 + Data attribution 文本）视觉顶边距底部
+   约 32px；行底留 38px 才能与官方 link 保持净空，26px 会压住其上半行。 */
+#credit-stack {
   position: fixed;
   left: 10px;
-  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(38px + env(safe-area-inset-bottom, 0px));
   z-index: 5;
-  max-width: 40vw;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 48vw;
+  pointer-events: none;
+}
+
+#imagery-credit {
+  max-width: 100%;
+  margin: 0;
   font-size: 9px;
   line-height: 12px;
   color: rgba(214, 228, 244, 0.78);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
-  pointer-events: none;
+}
+
+#buildings-credit {
+  max-width: 100%;
+  margin: 0;
+  font-size: 8px;
+  line-height: 10px;
+  color: rgba(214, 228, 244, 0.72);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#buildings-credit[hidden] {
+  display: none;
 }
 
 @media (max-width: 720px) {
@@ -171,11 +197,24 @@
     display: none;
   }
 
-  #imagery-credit {
+  #credit-stack {
     left: 8px;
-    right: auto;
     bottom: calc(2px + env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 96px);
+    max-width: none;
+    gap: 2px;
+  }
+
+  #imagery-credit {
     max-width: calc(50vw - 64px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #buildings-credit {
+    max-width: 100%;
+    margin-bottom: 48px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

@@ -13,15 +13,15 @@
 
 /**
  * 前端运行时会访问的外部来源（与 `src/maps/imagery.js`、`src/maps/terrain.js`、
- * 地形代理保持一致）：Esri 全球影像、高德卫星、天地图（直连兜底）、NASA GIBS、
- * Re:Earth 地形服务，以及可选配置的 Cesium ion。
+ * `src/adapter/cesium/cityBuildings.js`、地形代理保持一致）：Esri 全球影像、
+ * 高德卫星、天地图（直连兜底）、NASA GIBS、Re:Earth 地形/建筑服务，以及可选配置的 Cesium ion。
  */
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://server.arcgisonline.com https://*.is.autonavi.com https://*.tianditu.gov.cn https://gibs.earthdata.nasa.gov https://*.cesium.com",
-  "connect-src 'self' https://terrain.reearth.land https://*.cesium.com",
+  "img-src 'self' data: blob: https://server.arcgisonline.com https://*.is.autonavi.com https://*.tianditu.gov.cn https://gibs.earthdata.nasa.gov https://*.cesium.com https://buildings.reearth.land",
+  "connect-src 'self' https://terrain.reearth.land https://buildings.reearth.land https://*.cesium.com",
   "worker-src 'self' blob:",
   "font-src 'self' data:",
   "object-src 'none'",

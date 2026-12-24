@@ -3,6 +3,7 @@
  * 状态文案全部走 textContent，不经 innerHTML。
  */
 import { getLocale } from '../../i18n/index.js';
+import { summarizeBuildingsBudget } from '../../quality/buildingsBudget.js';
 import { qualitySummary } from '../../quality/schema.js';
 
 function qualityLocale() {
@@ -18,6 +19,10 @@ export function createPanelUpdates({ panel, refs, viewer, t }) {
     terrainSum,
     terrainNote,
     terrainStatus,
+    buildingsToggle,
+    buildingsStatus,
+    buildingsTierRadios = [],
+    buildingsBudgetEl,
     qualitySum,
     qualityNote,
   } = refs;
@@ -99,6 +104,18 @@ export function createPanelUpdates({ panel, refs, viewer, t }) {
     return t('Global 30 m DEM');
   };
 
+  const buildingsStatusText = (controller, state) => {
+    if (!controller || !state) return t('3D buildings unavailable');
+    if (!state.enabled) return t('Off by default; loads on demand');
+    if (state.blockedByTerrain)
+      return t('Hidden on this terrain; switch to Re:Earth online to show');
+    if (state.status === 'loading') return t('Loading 3D buildings…');
+    if (state.status === 'error')
+      return t('3D buildings failed; retry in 60 s');
+    if (state.visible) return t('Re:Earth Buildings · visible');
+    return t('Off by default; loads on demand');
+  };
+
   const updateTerrain = () => {
     const controller = viewer?.__terrain;
     const state = controller?.state;
@@ -106,22 +123,53 @@ export function createPanelUpdates({ panel, refs, viewer, t }) {
       if (terrainSum) terrainSum.textContent = '';
       if (terrainNote) terrainNote.textContent = t('Terrain unavailable');
       if (terrainStatus) terrainStatus.textContent = t('Terrain unavailable');
-      return;
-    }
-    const detail = terrainDetail(state);
-    if (terrainSum) {
-      terrainSum.textContent = t('Current: {mode}', {
-        mode: terrainLabel(state.mode),
-      });
-    }
-    if (terrainNote) terrainNote.textContent = detail;
-    if (terrainStatus) {
-      terrainStatus.textContent = `${terrainLabel(state.mode)} · ${detail}`;
+    } else {
+      const detail = terrainDetail(state);
+      if (terrainSum) {
+        terrainSum.textContent = t('Current: {mode}', {
+          mode: terrainLabel(state.mode),
+        });
+      }
+      if (terrainNote) terrainNote.textContent = detail;
+      if (terrainStatus) {
+        terrainStatus.textContent = `${terrainLabel(state.mode)} · ${detail}`;
+      }
     }
     for (const radio of terrainRadios) {
-      const checked = radio.value === state.mode;
+      const checked = radio.value === state?.mode;
       radio.checked = checked;
       radio.closest('label')?.classList.toggle('is-selected', checked);
+    }
+    const buildings = viewer?.__cityBuildings;
+    const buildingsState = buildings?.state;
+    if (buildingsToggle) {
+      const enabled = Boolean(buildingsState?.enabled);
+      buildingsToggle.disabled = !buildings;
+      buildingsToggle.checked = enabled;
+      buildingsToggle
+        .closest('label')
+        ?.classList.toggle('is-selected', enabled);
+    }
+    if (buildingsStatus) {
+      buildingsStatus.textContent = buildingsStatusText(
+        buildings,
+        buildingsState,
+      );
+    }
+    const tier = buildingsState?.tier;
+    for (const radio of buildingsTierRadios) {
+      const checked = radio.value === tier;
+      radio.checked = checked;
+      radio.disabled = !buildings;
+      radio.closest('label')?.classList.toggle('is-selected', checked);
+    }
+    if (buildingsBudgetEl) {
+      buildingsBudgetEl.textContent = buildings
+        ? summarizeBuildingsBudget(tier, {
+            measuredFps: buildingsState?.measuredFps,
+            t,
+          })
+        : '';
     }
   };
 

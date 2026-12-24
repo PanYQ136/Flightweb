@@ -35,7 +35,7 @@ export function mountBootUi({
   const host = doc.querySelector('#cesiumContainer');
   const getTrackedId = () => flights.getTrackedSubject?.()?.id || null;
 
-  // 增强 A：历史航迹面板（折叠态零请求）+ 增强 D：FPS 自动降档监控。
+  // 增强 A：历史航迹面板（折叠态零请求）。
   const historyPanel = createHistoryPanel({
     host:
       doc.querySelector('#flight-status .status-body') ||

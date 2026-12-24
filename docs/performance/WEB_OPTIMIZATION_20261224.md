@@ -41,3 +41,16 @@
 - `verify-demo` 使用 SwiftShader（`--use-angle=swiftshader`）保证无 GPU 环境可运行；首次 WebGL 上下文初始化在该模式下本身约需 1.2s，不能代表真实 GPU 首屏。
 - 预压缩默认 br q11 针对发版构建优先体积与传输；如需更快本地构建，可设 `FLIGHTWEB_BROTLI_QUALITY=9` 或 `FLIGHTWEB_SKIP_PRECOMPRESS=1`，发版验收仍应使用默认配置。
 - `reg-index.json` 保持启动加载（惰性/空闲升级需补跟踪状态机，暂不引入）。
+
+## 2026-12-24 补记：3D 建筑独立画质档位与启动/UI 事件层收口
+
+- **3D 建筑独立预算**（`src/quality/buildingsBudget.js`）：三档均由 `maximumScreenSpaceError` + `cacheBytes` + `maximumCacheOverflowBytes` 组成，与底图 `globeSse`/`resolutionScale` 解耦。
+  | 档位 | SSE | 瓦片缓存 + 溢出 | 目标帧率 |
+  | --- | ---: | ---: | ---: |
+  | 省显存 `eco` | 24 | 96 + 16 MiB | 30 fps |
+  | 均衡 `balanced`（默认） | 16 | 256 + 64 MiB | 45 fps |
+  | 精细 `detail` | 8 | 512 + 128 MiB | 60 fps |
+- **用户可见且可持久化**：设置「地形」页新增三档单选与独立预算/实测帧率行；`gev:city-buildings-tier` 记住选择，配置导出含 `buildingsTier`，恢复默认清除。已加载 tileset 改档原地更新预算，不重新下载。
+- **只观测不自动降档**：`cityBuildings` 在可见期间用场景 `preRender` 采样平滑帧率，仅写入状态供面板显示；切档/隐藏/销毁重置并解绑。预算不足不会改 `resolutionScale`、`globeSse` 或档位。
+- **启动与事件层拆分**：`src/main.js` 518 → 301 行（`boot/bootConfig.js` 承接 GPU/GCJ 启动决策，`ui/entryShortcuts.js` 承接 T/C 入口键）；`ui/dockExtras/events.js` 582 → 421 行，定位、配置/高级工具、三 Tab 导航分别拆到 `locationControl.js` / `configTools.js` / `settingsTabs.js`。
+- **验证（2026-12-24，4325 真 GPU）**：`test:unit` 604/604、`test:unit:perf` 13/13、`verify:static`/`verify:boundaries`/`format:check`/`build:api`/`build`/`budget:bundle`/`check:model-assets:files` 全部通过。桌面 907×550 与 390×844 实测：三档/预算行可见、无横向溢出；`detail` 档在 RTX 3060 上实测约 35–52 fps（低于 60 fps 预算，仅显示“低于预算”），`__GEV_GPU_TIER=high`、`resolutionScale=1`、`globeSse=1` 保持不变，确认没有自动降档。刷新后从 `localStorage` 恢复开启状态与 `detail` 档，`localStorage.gev:gpu-tier='low'` 旧键不再影响启动。

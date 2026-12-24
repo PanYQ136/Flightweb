@@ -12,6 +12,14 @@ import { createQualityController } from '../../quality/apply.js';
 import { loadQualitySettings } from '../../quality/store.js';
 import { msaaSamplesForAntiAliasing } from '../../quality/schema.js';
 import { installRenderGovernor } from '../../renderGovernor.js';
+import {
+  createCityBuildingsController,
+  REEARTH_BUILDINGS_URL,
+} from './cityBuildings.js';
+import {
+  readStoredCityBuildingsEnabled,
+  readStoredCityBuildingsTier,
+} from '../../maps/buildings.js';
 import { createTerrainController } from './terrain.js';
 
 const INITIAL_VIEW = {
@@ -293,6 +301,14 @@ export async function createViewer({
   // that follows talks to the governor rather than to the raw scene flag.
   installRenderGovernor(viewer);
 
+  // 3D 城市叠加层：默认关闭、零首屏请求；设置面板「地形」页可开关并按需加载。
+  viewer.__cityBuildings = createCityBuildingsController(viewer, {
+    url: import.meta.env?.VITE_BUILDINGS_TILESET_URL || REEARTH_BUILDINGS_URL,
+    tier: readStoredCityBuildingsTier() || undefined,
+    fromUrl: (targetUrl, requestOptions) =>
+      Cesium.Cesium3DTileset.fromUrl(targetUrl, requestOptions),
+  });
+
   const quality = createQualityController(viewer, {
     profile: qualityProfile,
     settings: qualitySettings,
@@ -310,6 +326,11 @@ export async function createViewer({
     ),
   });
   syncBaseLayer();
+
+  // 仅在用户显式开启过时恢复，且不阻塞首屏；缺失/默认情况下保持零请求。
+  if (readStoredCityBuildingsEnabled() === true) {
+    void viewer.__cityBuildings.setEnabled(true);
+  }
 
   return viewer;
 }

@@ -12,6 +12,8 @@ import { installButtonJelly } from './ui/buttonJelly.js';
 import { createLocaleSelector } from './ui/localeSelect.js';
 import { installPanelJelly } from './ui/panelJelly.js';
 import { getRenderGpuLabel } from './data/renderGpu.js';
+import { resolveBootGcjMode, resolveBootGpuTier } from './boot/bootConfig.js';
+import { installEntryShortcuts } from './ui/entryShortcuts.js';
 
 function showStartupFailure(error) {
   console.error('[Flights] startup failed', error);
@@ -78,41 +80,21 @@ async function boot() {
   ]);
 
   // 增强 D：GPU 探测必须在 createViewer 之前（探测上下文会主动 lose）。
-  // ?gpu=low|medium|high 覆盖；localStorage 记住自动降档结果。
-  const bootParams = new URLSearchParams(globalThis.location?.search || '');
-  const gpuOverride = ['low', 'medium', 'high'].includes(bootParams.get('gpu'))
-    ? bootParams.get('gpu')
-    : null;
-  let storedTier = null;
-  try {
-    storedTier = globalThis.localStorage?.getItem('gev:gpu-tier');
-  } catch {
-    /* 忽略 */
-  }
+  // 启动档位与 ?gpu= 覆盖由 bootConfig 解析；不读取/写入 FPS 自动降档结果，
+  // 避免一次低帧窗口把整幅底图永久降成低分辨率。
+  const search = globalThis.location?.search || '';
+  const bootParams = new URLSearchParams(search);
   const gpuProfile = detectGpuProfile();
-  // RTX 3060：固定从 high 起步，避免沿用上一块核显留下的低档；后续仍由
-  // 既有的 FPS 自动降档兜底。
-  const isRtx3060 = /RTX\s*3060/i.test(gpuProfile.name);
-  const gpuTier =
-    gpuOverride ||
-    (isRtx3060
-      ? 'high'
-      : ['low', 'medium', 'high'].includes(storedTier)
-        ? storedTier
-        : gpuProfile.tier);
+  const { gpuTier } = resolveBootGpuTier({ search, profile: gpuProfile });
   globalThis.__GEV_GPU_TIER = gpuTier;
   globalThis.__GEV_GPU_NAME = gpuProfile.name;
 
   // 增强 B：高德（GCJ-02）底图时可选显示对齐；?gcj=1 或持久化选择开启。
   // 默认 GIBS / ion 为 WGS-84，无需纠偏。
-  let gcjStored = null;
-  try {
-    gcjStored = globalThis.localStorage?.getItem('gev:gcj');
-  } catch {
-    /* 忽略 */
-  }
   setCoordFrame(
-    bootParams.get('gcj') === '1' || gcjStored === '1' ? 'gcj' : 'wgs',
+    resolveBootGcjMode({ search, storage: globalThis.localStorage }) === true
+      ? 'gcj'
+      : 'wgs',
   );
 
   const viewer = await createViewer({ gpuTier, gpuName: gpuProfile.name });
@@ -161,35 +143,12 @@ async function boot() {
    */
   const { toggleTr3b } = await import('./domain/tr3bRegistry.js');
   const { default: flightsLayer } = await import('./app/flightsLayer.js');
-  let cockpitOn = document.body.classList.contains('cockpit-mode');
-  const onEntryKey = (event) => {
-    const tag = event.target?.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-    const key = String(event.key || '').toLowerCase();
-    if (key === 't') {
-      const id = flightsLayer.getTrackedSubject?.()?.id;
-      if (id) {
-        toggleTr3b(id);
-        // P3-2：立即刷新已跟随标签/卡片，不等下一次快照更新。
-        flightsLayer.refreshTr3b?.(id);
-      }
-      return;
-    }
-    if (key === 'c') {
-      cockpitOn = !cockpitOn;
-      document.body.classList.toggle('cockpit-mode', cockpitOn);
-      window.dispatchEvent(
-        new CustomEvent('gev:cockpit-mode-changed', {
-          detail: {
-            active: cockpitOn,
-            on: cockpitOn,
-            subjectId: flightsLayer.getTrackedSubject?.()?.id || null,
-          },
-        }),
-      );
-    }
-  };
-  window.addEventListener('keydown', onEntryKey);
+  const entryShortcuts = installEntryShortcuts({
+    win: window,
+    doc: document,
+    flightsLayer,
+    toggleTr3b,
+  });
 
   // Boot UI（历史面板 / 工具栏 / 命令坞 / 机场 / 设置天气等）由一个动态
   // chunk 一次性加载；内部模块静态导入并行到达，构造顺序与旧串行版本一致。
@@ -277,128 +236,24 @@ async function boot() {
   const bootAirport = bootParams.get('airport');
   if (bootAirport) void airportDetail.load(bootAirport);
 
-  // 增强 D：FPS 自动降档监控（10 s 一窗）。
-  const FPS_WINDOW_MS = 10_000;
-  // 首窗不计：启动时在载瓦片/编译着色器，帧率天然偏低，与 GPU 档位无关。
-  const FPS_WARMUP_MS = 15_000;
-  // 连续 2 个低帧窗口（约 20 s）才降档：一次卡顿——弹窗、拖拽、切回标签页——
-  // 不足以判定 GPU 跟不上。
-  const FPS_LOW_WINDOWS = 2;
-  const FPS_LOW = 30;
-  // 回升：连续 12 个窗口（约 2 min）≥ 58 fps，且当前档位低于"启动检测档位"
-  // （即曾被自动降档）。每会话最多回升一次，避免上下抖动。
-  const FPS_GOOD_WINDOWS = 12;
-  const FPS_GOOD = 58;
-  const GPU_TIERS = ['high', 'medium', 'low'];
-  const bootAtMs = performance.now();
-  let fpsFrames = 0;
-  let fpsWindowStart = performance.now();
-  let lowWindows = 0;
-  let goodWindows = 0;
-  let autoUpgraded = false;
-  // 上次会话的自动降档结果（localStorage）比检测档位低 → 同样允许回升。
-  let recoverable =
-    gpuProfile.tier !== gpuTier &&
-    GPU_TIERS.indexOf(gpuTier) > GPU_TIERS.indexOf(gpuProfile.tier);
-  // 页面不可见时 postRender 停摆：旧实现按墙钟计窗，切回标签页后首窗 elapsed
-  // 巨大而帧数≈0 → fps≈0 → 误降档并永久写入 localStorage。可见性变化时重开
-  // 窗口，隐藏期间的时间与帧数一概不计。
-  const onFpsVisibility = () => {
-    fpsFrames = 0;
-    fpsWindowStart = performance.now();
-    lowWindows = 0;
-    goodWindows = 0;
-  };
-  document.addEventListener('visibilitychange', onFpsVisibility);
-  const applyGpuTier = (next, kind, fps) => {
-    globalThis.__GEV_GPU_TIER = next;
-    // #3：降档交给画质控制器，让它同时管 globe SSE、MSAA/抗锯齿与渲染分辨率。
-    // 只写 SSE 是原来的天花板 —— rtx3060 档的 4×MSAA 与 devicePixelRatio
-    // 全分辨率在构造期写死，降档碰不到，降到最低档仍只有 ~35 fps。
-    // applyAutoTier 内部已处理「用户显式接管画质页则完全让路」，并且不会把
-    // 自动值持久化成用户设置。
-    if (typeof viewer.__quality?.applyAutoTier === 'function') {
-      viewer.__quality.applyAutoTier(next);
-    } else if (!viewer.__qualityManaged) {
-      // 无画质控制器时的兜底：保持旧语义。
-      viewer.scene.globe.maximumScreenSpaceError = next === 'low' ? 4 : 2;
-    }
-    try {
-      globalThis.localStorage?.setItem('gev:gpu-tier', next);
-    } catch {
-      /* 忽略 */
-    }
-    // 落盘 _logs/gpu-tier.json（服务端有界写入），供验收取证。
-    fetch('/api/gpu-tier', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(5_000),
-      body: JSON.stringify({
-        tier: next,
-        reason: kind,
-        fps: Math.round(fps),
-        renderer: globalThis.__GEV_GPU_NAME || null,
-        at: new Date().toISOString(),
-      }),
-    }).catch(() => {});
-  };
-  const removeFpsListener = viewer.scene.postRender.addEventListener(() => {
-    // 历史面板可见性刷新（1s 节流，复用 postRender，BFCache 冻结时自然停摆）。
-    const nowMs = performance.now();
-    if (nowMs - lastHistRefreshMs > 1000) {
-      lastHistRefreshMs = nowMs;
-      historyPanel.refresh();
-    }
-    fpsFrames += 1;
-    if (nowMs - fpsWindowStart < FPS_WINDOW_MS) return;
-    const elapsed = nowMs - fpsWindowStart;
-    const fps = (fpsFrames * 1000) / elapsed;
-    fpsFrames = 0;
-    fpsWindowStart = nowMs;
-    if (nowMs - bootAtMs < FPS_WARMUP_MS) return; // 预热期不参与判定
-    if (fps < FPS_LOW) {
-      lowWindows += 1;
-      goodWindows = 0;
-    } else if (fps >= FPS_GOOD) {
-      goodWindows += 1;
-      lowWindows = 0;
-    } else {
-      lowWindows = 0;
-      goodWindows = 0;
-    }
-    // ?gpu= 显式钉档时不自动升降档（operator 意图优先）。
-    if (gpuOverride) return;
-    const idx = GPU_TIERS.indexOf(globalThis.__GEV_GPU_TIER || 'high');
-    const detectedIdx = GPU_TIERS.indexOf(gpuProfile.tier);
-    if (
-      lowWindows >= FPS_LOW_WINDOWS &&
-      idx >= 0 &&
-      idx < GPU_TIERS.length - 1
-    ) {
-      lowWindows = 0;
-      recoverable = true;
-      applyGpuTier(GPU_TIERS[idx + 1], 'auto-down', fps);
-      return;
-    }
-    if (
-      goodWindows >= FPS_GOOD_WINDOWS &&
-      recoverable &&
-      !autoUpgraded &&
-      idx - 1 >= detectedIdx
-    ) {
-      goodWindows = 0;
-      autoUpgraded = true;
-      applyGpuTier(GPU_TIERS[idx - 1], 'auto-recover', fps);
-    }
-  });
+  // 历史面板可见性刷新（1s 节流，复用 postRender，BFCache 冻结时自然停摆）。
+  // 不再附带 FPS 自动降档监控：画质只由启动探测档位、?gpu= 与画质页手动设置决定。
+  const removeHistRefreshListener = viewer.scene.postRender.addEventListener(
+    () => {
+      const nowMs = performance.now();
+      if (nowMs - lastHistRefreshMs > 1000) {
+        lastHistRefreshMs = nowMs;
+        historyPanel.refresh();
+      }
+    },
+  );
 
   // P2-13：pagehide 单一 owner。顺序固定为"停数据源/拆 layer（app.destroy，
   // 幂等）→ 拆 tracked readout → 拆 world overlay → 解键盘"，不再依赖三个
   // 独立监听器的注册顺序；BFCache（persisted）由 app 内部监听器挂起/恢复。
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
-    removeFpsListener();
-    document.removeEventListener('visibilitychange', onFpsVisibility);
+    removeHistRefreshListener();
     mapControls.dispose();
     statusFold.dispose();
     commandDock.dispose();
@@ -411,6 +266,7 @@ async function boot() {
     airportLayer?.dispose();
     dockExtras.dispose();
     demoScenarioPanel?.dispose();
+    viewer.__cityBuildings?.destroy?.();
     viewer.__terrain?.dispose?.();
     viewer.__quality?.dispose?.();
     historyPanel.dispose();
@@ -420,7 +276,7 @@ async function boot() {
     destroyWorldOverlay();
     disposeButtonJelly();
     disposePanelJelly();
-    window.removeEventListener('keydown', onEntryKey);
+    entryShortcuts.dispose();
   });
 
   createLocaleSelector({

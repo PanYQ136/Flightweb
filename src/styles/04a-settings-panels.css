@@ -96,6 +96,15 @@
 #settings-panel .sp-option input:disabled + span {
   opacity: 0.55;
 }
+#settings-panel .sp-buildings-tiers {
+  margin-top: 6px;
+}
+#settings-panel .sp-buildings-tier-option {
+  padding: 6px 8px;
+}
+#settings-panel .sp-buildings-budget {
+  margin-top: 6px;
+}
 #settings-panel .sp-source-status {
   margin: 8px 0 6px;
   padding: 8px 8px;

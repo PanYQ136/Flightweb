@@ -5,9 +5,21 @@
  * 4A：设置面板改为「常规 / 画质 / 地形」三 tab，删除下钻按钮与返回键。
  */
 import { esc } from '../escape.js';
+import {
+  BUILDINGS_TIER_IDS,
+  buildingsTierDetail,
+  getBuildingsTier,
+} from '../../quality/buildingsBudget.js';
 
 /** 面板 HTML（独立导出便于单测断言转义行为）。 */
 export function buildSettingsPanelHtml(t) {
+  const buildingTierRows = BUILDINGS_TIER_IDS.map((id) => {
+    const def = getBuildingsTier(id);
+    return `<label class="sp-option sp-buildings-tier-option">
+          <input type="radio" name="settings-buildings-tier" value="${id}" />
+          <span><b data-sp="buildings-tier-${id}">${esc(t(def.labelKey))}</b><small data-sp="buildings-tier-detail-${id}">${esc(buildingsTierDetail(id, t))}</small></span>
+        </label>`;
+  }).join('');
   return `
     <div class="sp-head">
       <b id="settings-title">${esc(t('Map settings'))}</b>
@@ -51,7 +63,7 @@ export function buildSettingsPanelHtml(t) {
               <button type="button" class="sp-action" id="sp-restore-render">${esc(t('Restore rendering'))}</button>
             </div>
             <p class="sp-health" id="sp-health" role="status" aria-live="polite">${esc(t('Data source health'))}</p>
-            <p class="sp-advanced-note">${esc(t('Config export includes basemap, terrain, quality and feed diagnostics; imports only known keys.'))}</p>
+            <p class="sp-advanced-note">${esc(t('Config export includes basemap, terrain, 3D buildings, quality and feed diagnostics; imports only known keys.'))}</p>
             <ul class="sp-shortcuts">
               <li><kbd>Esc</kbd> ${esc(t('Close overlay / stop tracking'))}</li>
               <li><kbd>⌘K</kbd> ${esc(t('Search shortcut on macOS'))}</li>
@@ -86,6 +98,19 @@ export function buildSettingsPanelHtml(t) {
         </label>
         <p class="sp-source-status sp-terrain-status" role="status" aria-live="polite"></p>
       </div>
+      <div class="sp-section sp-buildings-section">
+        <div class="sp-label" data-sp="buildings-label">${esc(t('3D buildings'))}</div>
+        <label class="sp-option sp-buildings-option">
+          <input type="checkbox" id="sp-buildings-toggle" />
+          <span><b data-sp="buildings-title">${esc(t('Re:Earth global building models'))}</b><small data-sp="buildings-note">${esc(t('Loads on demand; needs Re:Earth online terrain'))}</small></span>
+        </label>
+        <p class="sp-source-status sp-buildings-status" role="status" aria-live="polite"></p>
+        <div class="sp-buildings-tiers">
+          <div class="sp-label" data-sp="buildings-tier-label">${esc(t('3D buildings quality'))}</div>
+          ${buildingTierRows}
+        </div>
+        <p class="sp-source-status sp-buildings-budget" role="status" aria-live="polite"></p>
+      </div>
     </div>`;
 }
 
@@ -110,6 +135,12 @@ export function createSettingsPanel({ doc, t }) {
       ...panel.querySelectorAll('input[name="settings-terrain"]'),
     ],
     terrainStatus: panel.querySelector('.sp-terrain-status'),
+    buildingsToggle: panel.querySelector('#sp-buildings-toggle'),
+    buildingsStatus: panel.querySelector('.sp-buildings-status'),
+    buildingsTierRadios: [
+      ...panel.querySelectorAll('input[name="settings-buildings-tier"]'),
+    ],
+    buildingsBudgetEl: panel.querySelector('.sp-buildings-budget'),
     radios: [...panel.querySelectorAll('input[name="settings-basemap"]')],
     statusEl: panel.querySelector('.sp-source-status'),
     locateBtn: panel.querySelector('.sp-locate'),
