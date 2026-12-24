@@ -754,5 +754,18 @@
   "Arrival airport weather (Open-Meteo)": "到达机场天气（实时）",
   "Arrival airport TAF": "到达机场 TAF",
   "Departure airport weather (METAR)": "出发机场天气（METAR）",
-  "Departure airport weather (Open-Meteo)": "出发机场天气（实时）"
+  "Departure airport weather (Open-Meteo)": "出发机场天气（实时）",
+  "Earthquakes": "地震",
+  "Aviation SIGMET": "航空气象重要情报（SIGMET）",
+  "USGS 2.5+ / 24h": "美国地质调查局 2.5+ / 24 小时",
+  "AWC international + CONUS": "NOAA AWC 国际 + 美国本土",
+  "Hazard data unavailable": "灾害数据不可用",
+  "Hazard layer unavailable": "灾害图层不可用",
+  "No active events": "暂无活跃事件",
+  "No active SIGMET": "暂无活跃 SIGMET",
+  "Events: {n}": "事件：{n}",
+  "Major: {n}": "M5+：{n}",
+  "Updated {time}": "更新于 {time}",
+  "Tsunami": "海啸",
+  "Skipped: {n}": "已跳过：{n}"
 }

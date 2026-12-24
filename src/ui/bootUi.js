@@ -19,6 +19,7 @@ import { createStatusFold } from './statusFold.js';
 import { createMapTools } from './mapTools.js';
 import { createCameraAltitude } from './cameraAltitude.js';
 import { createWeatherSuite } from './weatherSuite.js';
+import { createHazardLayers } from './hazardLayers.js';
 import { createAirportDetail } from './airportDetail.js';
 import { createAirportScene } from '../view/airportScene.js';
 import { createAirportLayer } from './airportLayer.js';
@@ -86,12 +87,14 @@ export function mountBootUi({
     host: doc.body,
     t,
   });
+  const hazardLayers = createHazardLayers({ viewer });
   const weatherSuite = createWeatherSuite({
     viewer,
     host,
     t,
     flights,
     radar: weatherRadar,
+    hazards: hazardLayers,
   });
   const airportScene = createAirportScene({ viewer });
   const airportDetail = createAirportDetail({
@@ -126,6 +129,7 @@ export function mountBootUi({
     mapTools,
     cameraAltitude,
     weatherSuite,
+    hazardLayers,
     airportDetail,
     airportScene,
     airportLayer,

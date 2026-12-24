@@ -13,6 +13,7 @@
  */
 import * as Cesium from 'cesium';
 import { notifyMapControlsToast } from './toast.js';
+import { earthquakeColorCss, sigmetColorCss } from './hazardLayers.js';
 
 const NHC_URL = 'https://www.nhc.noaa.gov/CurrentStorms.json';
 const OPEN_METEO_PROXY = '/api/open-meteo?lat={lat}&lon={lon}';
@@ -110,12 +111,29 @@ function formatObserved(value) {
   return `${pick('month')}-${pick('day')} ${pick('hour')}:${pick('minute')}`;
 }
 
+function formatAltitudeFt(value) {
+  if (value == null || !Number.isFinite(value)) return '—';
+  if (value <= 0) return 'SFC';
+  return `FL${String(Math.round(value / 100)).padStart(3, '0')}`;
+}
+
+/** SIGMET 高度范围：英尺转飞行高度层；测试可直接断言字符串。 */
+export function formatAltitudeRange(baseFt, topFt) {
+  const base = formatAltitudeFt(baseFt);
+  const top = formatAltitudeFt(topFt);
+  if (base === '—' && top === '—') return '';
+  if (base === '—') return `≤${top}`;
+  if (top === '—') return `${base}+`;
+  return `${base}–${top}`;
+}
+
 export function createWeatherSuite({
   viewer,
   host,
   t,
   flights,
   radar,
+  hazards,
   doc = globalThis.document,
 }) {
   if (!viewer || !host?.appendChild) return { element: null, dispose() {} };
@@ -181,6 +199,10 @@ export function createWeatherSuite({
 
   const layersTitle = mk('div', 'ws-section-title', t('Weather layers'));
   const layerList = mk('div', 'ws-layer-list');
+  const hazardBriefing = mk('div', 'ws-hazard-briefing');
+  hazardBriefing.id = 'ws-hazard-briefing';
+  hazardBriefing.hidden = true;
+  hazardBriefing.setAttribute('aria-live', 'polite');
 
   const items = [
     ['metar', 'Airport METAR/TAF'],
@@ -188,6 +210,8 @@ export function createWeatherSuite({
     ['route', 'Route weather'],
     ['radar', 'Weather radar'],
     ['typhoon', 'Typhoons'],
+    ['earthquakes', 'Earthquakes'],
+    ['sigmet', 'Aviation SIGMET'],
     ['lightning', 'Lightning'],
     ['cloud', 'Cloud coverage'],
   ];
@@ -257,6 +281,7 @@ export function createWeatherSuite({
     legend,
     layersTitle,
     layerList,
+    hazardBriefing,
     radarControls,
     routeBriefing,
     foot,
@@ -279,6 +304,165 @@ export function createWeatherSuite({
     clearGroup('typhoon');
     clearGroup('airport');
     clearGroup('route');
+  };
+
+  const hazardBadges = (summary) => {
+    const badges = [];
+    if (summary?.stale) badges.push(['stale', t('stale')]);
+    if (summary?.partial) badges.push(['partial', t('partial')]);
+    else if (summary?.degraded && !summary.stale) {
+      badges.push(['degraded', t('degraded')]);
+    }
+    return badges;
+  };
+
+  const hazardBlockShell = ({ kind, title, subtitle, summary }) => {
+    const block = mk('div', 'ws-hazard-block');
+    block.dataset.hazard = kind;
+    const head = mk('div', 'ws-hazard-head');
+    const titles = mk('div', 'ws-hazard-titles');
+    titles.append(
+      mk('b', 'ws-hazard-title', title),
+      mk('span', 'ws-hazard-sub', subtitle),
+    );
+    head.append(titles);
+    for (const [cls, label] of hazardBadges(summary)) {
+      const badge = mk('span', `ws-hazard-badge is-${cls}`, label);
+      if (summary?.error) badge.title = String(summary.error);
+      head.append(badge);
+    }
+    block.append(head);
+    return block;
+  };
+
+  const buildQuakeBlock = (summary) => {
+    const block = hazardBlockShell({
+      kind: 'earthquakes',
+      title: t('Earthquakes'),
+      subtitle: t('USGS 2.5+ / 24h'),
+      summary,
+    });
+    const updated = formatObserved(summary?.fetchedAt) || '—';
+    block.append(
+      mk(
+        'div',
+        'ws-hazard-meta',
+        `${t('Events: {n}', { n: summary?.count ?? 0 })} · ${t('Major: {n}', {
+          n: summary?.majorCount ?? 0,
+        })} · ${t('Updated {time}', { time: updated })}`,
+      ),
+    );
+    const top = Array.isArray(summary?.top) ? summary.top : [];
+    if (!top.length) {
+      block.append(mk('p', 'ws-hazard-empty', t('No active events')));
+      return block;
+    }
+    const list = mk('ul', 'ws-hazard-list');
+    for (const q of top) {
+      const li = mk('li', 'ws-hazard-item');
+      const dot = mk('i', 'ws-hazard-dot');
+      dot.style.background = earthquakeColorCss(q);
+      dot.setAttribute('aria-hidden', 'true');
+      const mag = q.mag == null ? 'M?' : `M${q.mag.toFixed(1)}`;
+      const depth = q.depthKm == null ? '' : ` · ${Math.round(q.depthKm)} km`;
+      const tsunami = q.tsunami ? ` · ${t('Tsunami')}` : '';
+      const line = mk(
+        'span',
+        'ws-hazard-text',
+        `${mag} · ${q.place || '—'}${depth}${tsunami}`,
+      );
+      li.title = [
+        q.place,
+        q.time ? formatObserved(q.time) : '',
+        q.alert ? `alert: ${q.alert}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      li.append(dot, line);
+      list.append(li);
+    }
+    block.append(list);
+    return block;
+  };
+
+  const buildSigmetBlock = (summary) => {
+    const block = hazardBlockShell({
+      kind: 'sigmet',
+      title: t('Aviation SIGMET'),
+      subtitle: t('AWC international + CONUS'),
+      summary,
+    });
+    const updated = formatObserved(summary?.fetchedAt) || '—';
+    const meta = [t('Events: {n}', { n: summary?.count ?? 0 })];
+    const skipped =
+      (Number.isFinite(summary?.skipped) ? summary.skipped : 0) +
+      (Number.isFinite(summary?.skippedRings) ? summary.skippedRings : 0);
+    if (skipped > 0) meta.push(t('Skipped: {n}', { n: skipped }));
+    meta.push(t('Updated {time}', { time: updated }));
+    block.append(mk('div', 'ws-hazard-meta', meta.join(' · ')));
+    const counts = Array.isArray(summary?.hazardCounts)
+      ? summary.hazardCounts
+      : [];
+    if (counts.length) {
+      const chips = mk('div', 'ws-hazard-chips');
+      for (const entry of counts) {
+        const chip = mk(
+          'span',
+          'ws-hazard-chip',
+          `${entry.group} ${entry.count}`,
+        );
+        chip.style.setProperty(
+          '--hazard-chip',
+          sigmetColorCss({ hazardGroup: entry.group }),
+        );
+        chips.append(chip);
+      }
+      block.append(chips);
+    }
+    const top = Array.isArray(summary?.top) ? summary.top : [];
+    if (!top.length) {
+      block.append(mk('p', 'ws-hazard-empty', t('No active SIGMET')));
+      return block;
+    }
+    const list = mk('ul', 'ws-hazard-list');
+    for (const item of top) {
+      const li = mk('li', 'ws-hazard-item');
+      const dot = mk('i', 'ws-hazard-dot');
+      dot.style.background = sigmetColorCss(item);
+      dot.setAttribute('aria-hidden', 'true');
+      const station = item.station || item.firId || 'SIGMET';
+      const alt = formatAltitudeRange(item.baseFt, item.topFt);
+      const line = mk(
+        'span',
+        'ws-hazard-text',
+        `${station} ${item.hazardGroup}${alt ? ` · ${alt}` : ''}`,
+      );
+      li.title = [
+        item.firName,
+        item.hazard,
+        alt,
+        item.validTo ? `valid ${formatObserved(item.validTo)}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      li.append(dot, line);
+      list.append(li);
+    }
+    block.append(list);
+    return block;
+  };
+
+  const renderHazardBriefing = () => {
+    const current = hazards?.getState?.();
+    const blocks = [];
+    if (current?.earthquakes?.active && current.earthquakes.summary) {
+      blocks.push(buildQuakeBlock(current.earthquakes.summary));
+    }
+    if (current?.sigmet?.active && current.sigmet.summary) {
+      blocks.push(buildSigmetBlock(current.sigmet.summary));
+    }
+    hazardBriefing.replaceChildren(...blocks);
+    hazardBriefing.hidden = blocks.length === 0;
   };
 
   const findAirport = (code) =>
@@ -751,6 +935,25 @@ export function createWeatherSuite({
         return false;
       }
     }
+    if (key === 'earthquakes' || key === 'sigmet') {
+      if (!hazards) {
+        showRowError(key, t('Hazard layer unavailable'));
+        return false;
+      }
+      try {
+        const summary = await hazards.enable(key);
+        if (summary) {
+          renderHazardBriefing();
+          return true;
+        }
+        showRowError(key, t('Hazard data unavailable'));
+        return false;
+      } catch {
+        renderHazardBriefing();
+        showRowError(key, t('Hazard data unavailable'));
+        return false;
+      }
+    }
     if (key === 'radar') {
       if (!radar) {
         showRowError(key);
@@ -778,6 +981,9 @@ export function createWeatherSuite({
     else if (key === 'route') {
       clearGroup('route');
       routeBriefing.hidden = true;
+    } else if (key === 'earthquakes' || key === 'sigmet') {
+      hazards?.disable(key);
+      renderHazardBriefing();
     } else if (key === 'radar' && radar) {
       radar.deactivate();
       radarControls.hidden = true;
@@ -888,11 +1094,16 @@ export function createWeatherSuite({
       radarFrameLabel.textContent = t('Frame');
       radarOpacityLabel.textContent = t('Opacity');
       syncRadar();
+      renderHazardBriefing();
+    },
+    get hazards() {
+      return hazards;
     },
     loadAirportWeather,
     dispose() {
       observer.disconnect();
       clearAll();
+      hazards?.dispose();
       for (const [key, handler] of handlers)
         buttons.get(key)?.removeEventListener('click', handler);
       select.replaceWith(select.cloneNode(true));
