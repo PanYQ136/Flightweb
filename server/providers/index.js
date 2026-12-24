@@ -22,6 +22,8 @@ import { openMeteoProxy } from './weather/openMeteo.js';
 import { currentWeatherProxy } from './weather/currentWeather.js';
 import { gibsImageryProxy } from './imagery/gibs.js';
 import { tiandituImageryProxy } from './imagery/tianditu.js';
+import { earthquakesProxy } from './hazards/earthquakes.js';
+import { sigmetProxy } from './weather/sigmet.js';
 
 /**
  * Shared ordered list of API proxy plugins for both Vite (dev/preview) and
@@ -61,5 +63,7 @@ export function createApiProxyPlugins({ root } = {}) {
     currentWeatherProxy(),
     gibsImageryProxy(),
     tiandituImageryProxy(),
+    earthquakesProxy(),
+    sigmetProxy(),
   ];
 }

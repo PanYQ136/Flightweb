@@ -100,3 +100,7 @@ export const VARIFLIGHT_CABIN_TIMEOUT_MS = 5_000;
  */
 export const VARIFLIGHT_BREAKER_FAIL_THRESHOLD = 3;
 export const VARIFLIGHT_BREAKER_COOLDOWN_MS = 60_000;
+/** Measured baseline: USGS 2.5_day GeoJSON (~31-120 KB), fast CDN edge. */
+export const USGS_QUAKES_TIMEOUT_MS = 5_000;
+/** Measured baseline: NOAA AWC isigmet (~127 KB) + airsigmet (~8 KB) concurrent JSON fetch. */
+export const AWC_SIGMET_TIMEOUT_MS = 6_000;

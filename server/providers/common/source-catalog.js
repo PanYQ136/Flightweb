@@ -191,6 +191,26 @@ export const SOURCE_CATALOG = Object.freeze([
     notes:
       'OAuth 客户端凭据由服务端持有；按 ICAO 查询，令牌与结果均缓存。NMS 返回的通告不等同于机场完整官方简报。',
   },
+  {
+    id: 'usgs-earthquakes',
+    label: 'USGS Earthquakes (2.5+ / 24h)',
+    capability: 'earthquakes',
+    access: 'direct',
+    status: 'active',
+    licence: 'Public Domain (U.S. Geological Survey)',
+    provider: 'server/providers/hazards/earthquakes.js',
+    notes: 'Direct global 2.5+ / 24h GeoJSON feed with priority preservation.',
+  },
+  {
+    id: 'awc-sigmet',
+    label: 'AWC SIGMET (Intl + CONUS)',
+    capability: 'aviation-hazards',
+    access: 'direct',
+    status: 'active',
+    licence: 'Public Domain (NOAA / Aviation Weather Center)',
+    provider: 'server/providers/weather/sigmet.js',
+    notes: 'Direct international isigmet and CONUS airsigmet JSON feeds.',
+  },
 ]);
 
 /** Catalog plus a compact count for diagnostics clients. */
