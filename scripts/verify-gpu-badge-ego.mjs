@@ -1,8 +1,10 @@
 /**
  * 独立 GPU 徽标实机验收（ego 通道）。
  * 断言：迷你态显示完整 GPU 名（无省略）、不在 #map-controls 内、3D 徽标已移除；
+ * 桌面端迷你态停在「指南针/定位/视角」三件套正上方（右缘对齐、不重叠、不碰工具列）；
  * 真实鼠标悬停后宽度/高度丝滑展开成完整卡片，展示 4 条实时曲线与参数；
- * 鼠标移出 260ms 后收回迷你态；桌面/手机竖屏/窄屏/矮横屏均不溢出、不遮工具栏。
+ * 鼠标移出 260ms 后收回迷你态；桌面/手机竖屏/窄屏/矮横屏均不溢出、不碰工具列与底部坞。
+ * 桌面展开卡片允许完整覆盖正下方的三件套（不允许半遮挡）；工具列、底部坞始终不得相交。
  *
  * 走 `node scripts/run-ego.mjs scripts/verify-gpu-badge-ego.mjs [url]`。
  */
@@ -108,6 +110,21 @@ const intersects = (a, b) => {
   );
 };
 
+const containsRect = (outer, inner) => {
+  if (!outer || !inner) return false;
+  return (
+    outer.left <= inner.left + 1 &&
+    outer.top <= inner.top + 1 &&
+    outer.right + 1 >= inner.right &&
+    outer.bottom + 1 >= inner.bottom
+  );
+};
+
+// 与 03-lightbox-tools.css / 08-gpu-badge.css 的断点一致：桌面端 GPU 徽标
+// 堆在三件套正上方；手机竖屏与矮横屏保留原有左右分列布局。
+const isDesktopStack = (width, height) =>
+  width > 720 && !(height <= 420 && width > height);
+
 const task = await taskSpace('flight-web gpu badge verify');
 const page = await task.newPage();
 const report = {
@@ -162,6 +179,12 @@ function failuresFor(state, label, viewport) {
     bad.push('迷你态与 #map-controls 相交');
   if (intersects(state.rect, state.mapTools))
     bad.push('迷你态与 #map-tools 相交');
+  if (isDesktopStack(width, height) && state.mapControls) {
+    if (state.rect.bottom > state.mapControls.top + 1)
+      bad.push('桌面端 GPU 徽标未停在 #map-controls 正上方');
+    if (Math.abs(state.rect.right - state.mapControls.right) > 1)
+      bad.push('桌面端 GPU 徽标未与 #map-controls 右缘对齐');
+  }
   return bad;
 }
 
@@ -197,8 +220,13 @@ function expandedFailures(state, viewport) {
   if (state.rect.top < 0 || state.rect.bottom > height + 1)
     bad.push(`垂直溢出: ${JSON.stringify(state.rect)} vs ${height}`);
   if (state.docOverflow) bad.push('展开后页面出现横向滚动');
-  if (intersects(state.rect, state.mapControls))
-    bad.push('展开态与 #map-controls 相交');
+  if (intersects(state.rect, state.mapControls)) {
+    if (
+      !isDesktopStack(width, height) ||
+      !containsRect(state.rect, state.mapControls)
+    )
+      bad.push('展开态与 #map-controls 半遮挡');
+  }
   if (intersects(state.rect, state.mapTools))
     bad.push('展开态与 #map-tools 相交');
   if (intersects(state.rect, state.commandDock))

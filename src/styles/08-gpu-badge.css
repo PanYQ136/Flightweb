@@ -1,12 +1,13 @@
 /* ── 独立 GPU 徽标 + 悬停监控卡 ─────────────────────────────────
    迷你态只展示主 WebGL context 的 GPU 全名；悬停像左侧航班状态栈一样
    展开（宽度/内边距 + grid 0fr→1fr，panelJelly 负责弹簧），移出后收回。
-   位于右上地图工具带左侧：top 与 #map-tools 对齐，right 留出工具带宽 + 8px。 */
+   桌面端停在右上「指南针 / 定位 / 视角」三件套正上方：右缘与三件套对齐，
+   整体位于右侧地图工具列左侧；三件套下移让位，迷你态与展开态均不碰工具列。 */
 #gpu-badge {
   --gpu-mini-w: 320px;
   --gpu-card-w: 380px;
   position: absolute;
-  top: 92px;
+  top: var(--hud-edge);
   right: calc(var(--hud-edge) + 48px);
   z-index: 25;
   display: flex;

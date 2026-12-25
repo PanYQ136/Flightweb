@@ -139,13 +139,13 @@
     cursor: grabbing;
   }
 }
-/* R9：独立紧凑地图工具栏（右上角、View 3D 徽标下方；严禁进 status-head）。
-   2026-12：三键与 GPU 徽标收进同一外框，外圆角 12、内衬 4 → 内按钮 8；
-   行动按钮靠右，GPU 作为次级状态靠左，形成「状态 | 操作」单行层级。 */
+/* R9：独立紧凑地图工具栏（右上角、GPU 徽标正下方；严禁进 status-head）。
+   2026-12：桌面端右上层级为「GPU 徽标 → 指南针/定位/视角三件套 → 右侧地图工具列」；
+   GPU 与三件套右缘对齐并左让 48px 工具带，展开卡片不碰工具列；外圆角 12、内衬 4 → 内按钮 8。 */
 #map-controls {
   position: absolute;
-  top: 40px;
-  right: var(--hud-edge);
+  top: 68px;
+  right: calc(var(--hud-edge) + 48px);
   z-index: 25;
   display: flex;
   flex-wrap: wrap;
@@ -160,6 +160,13 @@
   box-shadow: var(--hud-shadow);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
+}
+/* 手机竖屏保留原有顶部三件套位置，GPU 徽标与工具列仍在下方左右分列。 */
+@media (max-width: 720px) and (orientation: portrait) {
+  #map-controls {
+    top: 40px;
+    right: var(--hud-edge);
+  }
 }
 #map-controls .mc-btn {
   height: 30px;
@@ -694,10 +701,11 @@ body.panels-hidden #flight-detail {
 }
 
 /* R14：Variflight 对标套件——全部独立容器，不占 #map-controls/#command-dock 断言。
-   2026-12：天气按钮移除后，地图工具上移接在工具栏下方，外圆角 12、内衬 4 → 按钮 8。 */
+   2026-12：天气按钮移除后，地图工具上移接在工具栏下方，外圆角 12、内衬 4 → 按钮 8。
+   桌面端三件套下移到 GPU 徽标下方后，工具列同步下移到三件套下方 y116。 */
 #map-tools {
   position: absolute;
-  top: 92px;
+  top: 116px;
   right: var(--hud-edge);
   z-index: 25;
   display: flex;
@@ -737,6 +745,13 @@ body.panels-hidden #flight-detail {
     width: 26px;
     height: 26px;
     font-size: 13px;
+  }
+}
+/* 手机竖屏沿用原有紧凑排布：三件套保持右上 y40，GPU 徽标在下方左侧、工具列在右侧；
+   只有桌面端把 GPU 徽标堆到三件套上方，避免窄屏向上堆叠溢出。 */
+@media (max-width: 720px) and (orientation: portrait) {
+  #map-tools {
+    top: 92px;
   }
 }
 #weather-suite {
