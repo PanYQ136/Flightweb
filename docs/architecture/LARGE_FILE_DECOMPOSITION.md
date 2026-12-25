@@ -72,7 +72,7 @@
 
 | 原文件                                 | 抽出的模块                                                                                                 | 职责                                                                                        |                                                                                                    行数变化 |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------: |
-| `src/ui/flightDetailCard.js`           | `flightDetailHistory.js`                                                                                   | 收藏/分享 localStorage、损坏降级、12 条上限                                                 | 2,046 → 1,971 → 1,172（后续 2B 降至现 631 行；`flightDetailCardPaint.js` 930 行） |
+| `src/ui/flightDetailCard.js`           | `flightDetailHistory.js`                                                                                   | 收藏/分享 localStorage、损坏降级、12 条上限                                                 |                           2,046 → 1,971 → 1,172（后续 2B 降至现 631 行；`flightDetailCardPaint.js` 930 行） |
 | `src/ui/flightDetailCard.js`           | `flightDetailFormatters.js`                                                                                | 时钟、相对时间、航线标签、历史条目（纯函数）                                                |                                                                                                        同上 |
 | `src/ui/flightDetailCard.js`           | `flightDetailWeather.js`                                                                                   | METAR/TAF/当前天气请求、按当前机场丢弃过期响应                                              |                                                                                                        同上 |
 | `src/styles/04-settings-panels.css`    | `04a-settings-panels.css` / `04b-airport-card.css` / `04c-airport-fullscreen.css` / `04d-layer-search.css` | 设置/机场/搜索样式按原层叠顺序拆分                                                          |                                                                               1,489 → 四文件按 04a→04d 导入 |
@@ -98,11 +98,11 @@
 
 ## 2026-12-24 入口与设置事件层收口
 
-| 原文件 | 新模块 | 行数变化 |
-| --- | --- | --- |
-| `src/main.js` | `src/boot/bootConfig.js` / `src/ui/entryShortcuts.js` | 518 → 301 |
-| `src/ui/dockExtras/events.js` | `src/ui/dockExtras/locationControl.js`(64) / `configTools.js`(186) / `settingsTabs.js`(72) | 582 → 421 |
-| `src/adapter/cesium/cityBuildings.js` | `src/quality/buildingsBudget.js`(99) | 3D 建筑独立三档画质/帧率显存预算，不随底图自动降档 |
+| 原文件                                | 新模块                                                                                     | 行数变化                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| `src/main.js`                         | `src/boot/bootConfig.js` / `src/ui/entryShortcuts.js`                                      | 518 → 301                                          |
+| `src/ui/dockExtras/events.js`         | `src/ui/dockExtras/locationControl.js`(64) / `configTools.js`(186) / `settingsTabs.js`(72) | 582 → 421                                          |
+| `src/adapter/cesium/cityBuildings.js` | `src/quality/buildingsBudget.js`(99)                                                       | 3D 建筑独立三档画质/帧率显存预算，不随底图自动降档 |
 
 验证（2026-12-24）：`test:unit` 604/604 PASS，`test:unit:perf` 13/13 PASS；新增 `test/unit-boot-settings-integration.test.js` 覆盖启动档位/旧 `gev:gpu-tier` 忽略、GCJ 持久化、建筑开关/档位从存储恢复到控制器、画质保存加载与面板预算行渲染。完整细节见 `docs/performance/WEB_OPTIMIZATION_20261224.md`。
 
@@ -111,3 +111,15 @@
 - 自动生成查表（preceded by “自动生成/生成脚本”注释）**禁止手改**，改造必须回到生成脚本。
 - 新增/扩大静态依赖前先看 `docs/performance/BUNDLE_BUDGET.md`；`npm run budget:bundle` 是硬门禁。
 - 拆分顺序：交互 UI/服务端/CSS 优先（本轮按 CSS → 详情卡 → 查询层 → OpenSky 执行）；三张自动生成表仅在重评阈值触发时再改生成器（异步/分组加载）；每刀先补边界测试，禁止一次性大重构。
+
+## 2026-12-25 新增千行代码复核与拆分
+
+- `src/ui/weatherSuite.js` 在天气台图层面板扩展后涨至 1,866 行，超过 1,000 行阈值，已按职责拆为四个单向模块：
+  - `weatherSuiteModel.js`（272 行，纯常量、解析与格式化，无 DOM 全局访问）；
+  - `weatherSuiteBriefing.js`（445 行，灾害/图层简报 DOM 构建器）；
+  - `weatherSuiteOps.js`（485 行，机场索引、天气/风场/台风/航路抓取与绘制）；
+  - `weatherSuite.js`（693 行，面板装配、状态、事件与 dispose 门面，保留既有导出）。
+- 新增 `test/unit-module-boundaries.test.js` 断言：门面与三子模块单向、子模块互不反向依赖、纯模型无 `document/window` 全局、测试依赖的 4 个纯函数仍由门面导出。
+- `server/providers/cctv/generated/osirisCctv.mjs`（12,170 行 / 937,134 字节）是 `scripts/build-cctv-bundle.mjs` 从上游 OSIRIS CCTV 路由与约 200 个机构适配器打包出的自动生成产物，按治理约定不手改；其体积来自上游 `catalogue` 路由对适配器的静态 import，若需拆分必须回到上游适配器做按需加载改造，不在本仓库手拆生成文件。
+- 清理：删除零引用旧模块 `src/ui/historyPanel.js`、`src/ui/dockExtras/locationControl.js`，及其专属 CSS（`#flight-status .hist-*`）与 4 个 i18n 死键（`History track` / `{n} points` / `GCJ align` / `{n} h`），并移除仅由旧定位控件使用的 `Locating…` 键；清理 `_logs` 旧日志/探针/截图与 `.gev-cache` 可再生缓存，保留当前启动器 `current-port.txt` / `open-flightweb-launch.log`。
+- 2026-12-25 复验结果：`verify:static`（eslint/tsc/i18n 814 keys）、`verify:boundaries`（1037 tracked files / restricted 0）、`format:check` 全部 PASS；`test:unit` 705/705 PASS；`build:api`、`build`、`budget:bundle`（82 JS / 6662.9 KiB raw / 1619.1 KiB gzip）PASS；重启 4325 后用 Ego 在 1440×900 实测天气台：16 个图层、5 个分组正常渲染，开启地震后灾害简报 1 块且活跃计数/角标更新，关闭图层与面板恢复干净，console/page error 均为 0。

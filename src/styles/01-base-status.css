@@ -711,60 +711,6 @@ button.gev-jelly {
   text-align: left;
 }
 
-/* 增强 A / D-UI-1：历史航迹独立紧凑行，不挤占 status-head 的 177px 预算。 */
-#flight-status .row[hidden] {
-  display: none; /* .row 的 display:flex 会压过 hidden 属性，必须显式恢复 */
-}
-
-#flight-status .hist-row {
-  align-items: center;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
-
-#flight-status .hist-btn {
-  flex: none;
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-#flight-status .hist-btn:hover {
-  background: rgba(19, 27, 36, 0.7);
-  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
-}
-
-#flight-status #hist-hours {
-  flex: none;
-  padding: 2px 4px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface-raised);
-  color: var(--text);
-  font-size: 12px;
-}
-
-#flight-status .hist-state {
-  flex: 1 1 auto;
-  font-size: 12px;
-}
-
-#flight-status .hist-gcj {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-
 /* 系统开启“减少动态效果”时，折叠退化为瞬时切换（MDN prefers-reduced-motion）。 */
 @media (prefers-reduced-motion: reduce) {
   #flight-status,

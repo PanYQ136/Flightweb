@@ -67,7 +67,10 @@ function extractImports(rel) {
   const { sf } = parseFile(rel);
   const imports = [];
   const visit = (node) => {
-    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
       imports.push({
         specifier: node.moduleSpecifier.text,
         kind: 'import',
@@ -106,8 +109,12 @@ function extractExports(rel) {
   const exports = new Set();
   for (const stmt of sf.statements) {
     const mods = ts.canHaveModifiers(stmt) ? ts.getModifiers(stmt) : undefined;
-    const isExported = mods?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
-    const isDefault = mods?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+    const isExported = mods?.some(
+      (m) => m.kind === ts.SyntaxKind.ExportKeyword,
+    );
+    const isDefault = mods?.some(
+      (m) => m.kind === ts.SyntaxKind.DefaultKeyword,
+    );
 
     if (isDefault) {
       exports.add('default');
@@ -143,7 +150,10 @@ function hasCallTo(rel, calleeName) {
   const visit = (node) => {
     if (found) return;
     if (ts.isCallExpression(node)) {
-      if (ts.isIdentifier(node.expression) && node.expression.text === calleeName) {
+      if (
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === calleeName
+      ) {
         found = true;
         return;
       }
@@ -179,7 +189,10 @@ function findGlobalAccesses(rel, globals, allowList = []) {
   };
   const visit = (node) => {
     if (ts.isPropertyAccessExpression(node) || ts.isPropertyAccessChain(node)) {
-      if (ts.isIdentifier(node.expression) && targetSet.has(node.expression.text)) {
+      if (
+        ts.isIdentifier(node.expression) &&
+        targetSet.has(node.expression.text)
+      ) {
         pushIfForbidden(`${node.expression.text}.${node.name.text}`);
       }
       if (
@@ -193,7 +206,10 @@ function findGlobalAccesses(rel, globals, allowList = []) {
       ts.isElementAccessExpression(node) ||
       ts.isElementAccessChain(node)
     ) {
-      if (ts.isIdentifier(node.expression) && targetSet.has(node.expression.text)) {
+      if (
+        ts.isIdentifier(node.expression) &&
+        targetSet.has(node.expression.text)
+      ) {
         pushIfForbidden(`${node.expression.text}[...]`);
       }
       if (
@@ -407,7 +423,10 @@ test('detail-card sources and panels stay one-way and DOM-free', () => {
   assert.equal(hasFunctionDecl(cardRel, 'paintProfile'), false);
   assert.equal(hasFunctionDecl(cardRel, 'ensureFlightLog'), false);
 
-  assert.equal(extractExports(sourcesRel).has('createFlightDetailSources'), true);
+  assert.equal(
+    extractExports(sourcesRel).has('createFlightDetailSources'),
+    true,
+  );
   assert.deepEqual(findGlobalAccesses(sourcesRel, ['document']), []);
   assert.equal(importsTarget(sourcesRel, cardRel), false);
   assert.equal(importsTarget(sourcesRel, panelsRel), false);
@@ -567,9 +586,11 @@ test('tracking sub-modules stay one-way and keep DOM input isolated', () => {
   assert.equal(hasFunctionDecl(trackingRel, '_trackedLabelParts'), false);
   assert.equal(hasFunctionDecl(trackingRel, '_installClickHandler'), false);
   assert.deepEqual(
-    findGlobalAccesses(trackingRel, ['document', 'window'], [
-      'window.dispatchEvent',
-    ]),
+    findGlobalAccesses(
+      trackingRel,
+      ['document', 'window'],
+      ['window.dispatchEvent'],
+    ),
     [],
   );
 
@@ -623,7 +644,10 @@ test('layerState split stays one-way and keeps token ledger isolated', () => {
   assert.equal(importsTarget(specsRel, ledgerRel), false);
   assert.deepEqual(findGlobalAccesses(specsRel, ['document', 'window']), []);
 
-  assert.equal(extractExports(ledgerRel).has('LEGACY_LAYER_STATE_TOKENS'), true);
+  assert.equal(
+    extractExports(ledgerRel).has('LEGACY_LAYER_STATE_TOKENS'),
+    true,
+  );
   assert.equal(
     extractExports(ledgerRel).has('parseLayerStateTokenReservations'),
     true,
@@ -637,4 +661,36 @@ test('layerState split stays one-way and keeps token ledger isolated', () => {
   assert.equal(importsTarget(ledgerRel, specsRel), false);
   assert.equal(importsTarget(ledgerRel, idSwitchesRel), false);
   assert.deepEqual(findGlobalAccesses(ledgerRel, ['document', 'window']), []);
+});
+
+test('weather suite split keeps facade, model, briefing and ops one-way', () => {
+  const facadeRel = 'src/ui/weatherSuite.js';
+  const modelRel = 'src/ui/weatherSuiteModel.js';
+  const briefingRel = 'src/ui/weatherSuiteBriefing.js';
+  const opsRel = 'src/ui/weatherSuiteOps.js';
+
+  assert.equal(extractExports(facadeRel).has('createWeatherSuite'), true);
+  for (const name of [
+    'parseStorms',
+    'resolveTrackedRoute',
+    'projectWind',
+    'formatAltitudeRange',
+  ]) {
+    assert.equal(extractExports(facadeRel).has(name), true, name);
+    assert.equal(extractExports(modelRel).has(name), true, name);
+  }
+  assert.equal(extractExports(modelRel).has('createWeatherSuite'), false);
+  assert.equal(hasFunctionDecl(facadeRel, 'parseStorms'), false);
+  assert.equal(hasFunctionDecl(facadeRel, 'buildQuakeBlock'), false);
+  assert.equal(hasFunctionDecl(facadeRel, 'addWindField'), false);
+
+  for (const subRel of [modelRel, briefingRel, opsRel]) {
+    assert.equal(importsTarget(facadeRel, subRel), true, subRel);
+    assert.equal(importsTarget(subRel, facadeRel), false, subRel);
+  }
+  assert.deepEqual(findGlobalAccesses(modelRel, ['document', 'window']), []);
+  assert.equal(importsTarget(modelRel, briefingRel), false);
+  assert.equal(importsTarget(modelRel, opsRel), false);
+  assert.equal(importsTarget(briefingRel, opsRel), false);
+  assert.equal(importsTarget(opsRel, briefingRel), false);
 });
