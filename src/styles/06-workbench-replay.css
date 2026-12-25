@@ -5,7 +5,7 @@ body.wb-hide-flight-detail #flight-detail,
 body.wb-hide-map-controls #map-controls,
 body.wb-hide-camera-altitude #camera-altitude,
 body.wb-hide-map-tools #map-tools,
-body.wb-hide-view3d-badge #view3d-badge {
+body.wb-hide-gpu-badge #gpu-badge {
   display: none !important;
 }
 

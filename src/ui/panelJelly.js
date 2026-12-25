@@ -39,6 +39,19 @@ const PANEL_RULES = [
     },
   },
   {
+    selector: '#gpu-badge',
+    state: (el) => (el.dataset.expanded === 'true' ? 'open' : 'mini'),
+    transitions: ['mini>open'],
+    measure: (el) => {
+      const head = el.querySelector('.gpu-head');
+      const inner = el.querySelector('.gpu-fold-inner');
+      return {
+        width: Math.max(el.getBoundingClientRect?.().width || 0, 380),
+        height: (head?.offsetHeight || 0) + (inner?.scrollHeight || 0) + 24,
+      };
+    },
+  },
+  {
     selector: '#flight-detail',
     state: (el) =>
       el.hidden
@@ -233,7 +246,7 @@ export function installPanelJelly(doc = globalThis.document) {
     const target = event.target;
     if (!(target instanceof win.Element)) return;
     const trigger = target.closest?.(
-      'button, summary, .status-toggle, .ad-title-wrap, .fd-head, .dock-tab',
+      'button, summary, .status-toggle, .ad-title-wrap, .fd-head, .dock-tab, #gpu-badge',
     );
     lastTrigger = trigger || null;
     if (event.clientX || event.clientY) {
@@ -300,6 +313,11 @@ export function installPanelJelly(doc = globalThis.document) {
         }
         const record = records.get(el);
         if (record) writeHint(el, record.rule);
+      }
+      for (const el of hoverTargets) {
+        if (el.isConnected) continue;
+        el.removeEventListener('pointerleave', queueHints);
+        hoverTargets.delete(el);
       }
     });
   }
@@ -369,6 +387,19 @@ export function installPanelJelly(doc = globalThis.document) {
     animation.addEventListener('cancel', cleanup, { once: true });
   }
 
+  const hoverTargets = new Set();
+  function attachHover(el) {
+    if (!el?.matches) return;
+    if (
+      !el.matches('#flight-status, #flight-detail, #airport-detail, #gpu-badge')
+    ) {
+      return;
+    }
+    if (hoverTargets.has(el)) return;
+    el.addEventListener('pointerleave', queueHints);
+    hoverTargets.add(el);
+  }
+
   function bind(el) {
     if (!el?.matches || records.has(el)) return;
     const rule = ruleFor(el);
@@ -377,6 +408,7 @@ export function installPanelJelly(doc = globalThis.document) {
     records.set(el, record);
     recordEls.add(el);
     writeHint(el, rule);
+    attachHover(el);
   }
 
   function bindTree(root) {
@@ -418,16 +450,22 @@ export function installPanelJelly(doc = globalThis.document) {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['hidden', 'class', 'open', 'data-collapsed'],
+    attributeFilter: [
+      'hidden',
+      'class',
+      'open',
+      'data-collapsed',
+      'data-expanded',
+    ],
   });
   bindTree(doc);
 
-  // 悬停收起没有开合属性可盯；只监听可见的顶层迷你面板，避免全局噪声。
-  const hoverTargets = [
-    ...doc.querySelectorAll('#flight-status, #flight-detail, #airport-detail'),
-  ];
-  for (const el of hoverTargets) {
-    el.addEventListener('pointerleave', queueHints);
+  // 悬停收起没有开合属性可盯；监听可见的顶层迷你面板，避免全局噪声。
+  // 已存在的面板在 bindTree 内绑定；之后动态挂载的 #gpu-badge 由 bind 补绑。
+  for (const el of doc.querySelectorAll(
+    '#flight-status, #flight-detail, #airport-detail, #gpu-badge',
+  )) {
+    attachHover(el);
   }
 
   return () => {
@@ -439,6 +477,7 @@ export function installPanelJelly(doc = globalThis.document) {
     doc.removeEventListener('keydown', rememberTrigger, true);
     for (const el of hoverTargets)
       el.removeEventListener('pointerleave', queueHints);
+    hoverTargets.clear();
     recordEls.clear();
     for (const animation of animations) animation.cancel();
     animations.clear();

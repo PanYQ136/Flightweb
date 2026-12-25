@@ -272,31 +272,8 @@
 #map-controls-toast[hidden] {
   display: none;
 }
-/* R11：高性能徽标 + 主 context GPU 型号（紧凑行，不进 status-head）。
-   2026-12：作为工具栏内的次级状态置左，右侧以 1px 分隔线与三键分组。 */
-#gpu-label {
-  order: -1;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0 12px;
-  height: 30px;
-  line-height: 30px;
-  border: 0;
-  border-right: 1px solid var(--hud-border);
-  border-radius: 0;
-  background: transparent;
-  color: #9ecbff;
-  font-size: 11px;
-}
-/* P1-2：≤900px 收起 GPU 徽标——它与三键同排时工具栏宽 349px，
-   390px 视口下会把 #mc-view 挤到左侧压线（实测 x=29，320px 则负值）。 */
-@media (max-width: 900px) {
-  #gpu-label {
-    display: none;
-  }
-}
+/* R11：GPU 型号徽标已拆为独立 #gpu-badge（样式见 08-gpu-badge.css），
+   不再占用 #map-controls 工具栏内联宽度。 */
 #map-controls-toast.is-on {
   /* P3：曲线写进关键帧分段（进 ease-out / 出 ease-in）；基础曲线用 linear，
      避免任何分段继承 CSS 默认 ease。时长与 animationend 自隐契约保持不变。 */
@@ -342,20 +319,11 @@
   .mc-compass-deg {
     font-size: 10px;
   }
-  #gpu-label {
-    height: 24px;
-    line-height: 24px;
-    padding: 0 8px;
-    font-size: 10px;
-    max-width: 150px;
-  }
 }
 
-/* P3-8：命令坞「组件」开关的唯一可见性状态。新出现的详情卡 / GPU 徽标 /
-   View 3D 徽标同样受控，不再取决于点击那一刻哪些元素尚未 hidden。 */
-body.panels-hidden #flight-detail,
-body.panels-hidden #gpu-label,
-body.panels-hidden #view3d-badge {
+/* P3-8：命令坞「组件」开关的唯一可见性状态。GPU 徽标在 08-gpu-badge.css 中
+   由同一 body.panels-hidden 隐藏；3D 徽标已移除。 */
+body.panels-hidden #flight-detail {
   visibility: hidden;
 }
 
@@ -696,7 +664,6 @@ body.panels-hidden #view3d-badge {
     corner-shape: superellipse(1.25);
   }
   :where(
-    #view3d-badge,
     #flight-detail .fd-badge,
     #fd-lightbox .fd-lightbox-nav,
     #fd-lightbox .fd-lightbox-close,

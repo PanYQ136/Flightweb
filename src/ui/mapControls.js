@@ -17,7 +17,6 @@ import {
 import { safeObliquePitch } from './viewPitch.js';
 import { createMapControlsToast } from './toast.js';
 import { createToolbarButton } from './button.js';
-import { getRenderGpuLabel } from '../data/renderGpu.js';
 import {
   compassDialRotationDeg,
   formatCompassHeading,
@@ -100,7 +99,6 @@ export function createMapControls({
   getTrackedId,
   flights,
   t,
-  gpuLabel,
   location: sharedLocation,
 }) {
   const ownsLocation = !sharedLocation;
@@ -112,21 +110,6 @@ export function createMapControls({
 
   const toast = createMapControlsToast();
   const notify = toast.notify;
-
-  // R11 had appended this badge after an async renderGpu import, shifting the
-  // right-aligned toolbar left by ~222px (CLS 0.0147). Build it in the same
-  // synchronous frame as the toolbar and only update its text afterwards.
-  const renderGpuLabel =
-    gpuLabel !== undefined ? gpuLabel : getRenderGpuLabel(viewer);
-  const gpuBadge = document.createElement('span');
-  gpuBadge.id = 'gpu-label';
-  const paintGpuBadge = () => {
-    gpuBadge.textContent = `${t('High performance')} · ${
-      renderGpuLabel || t('GPU model unreadable')
-    }`;
-    gpuBadge.title = gpuBadge.textContent;
-  };
-  paintGpuBadge();
 
   const mkBtn = (id, label) =>
     createToolbarButton({ id, className: 'mc-btn', text: label, label });
@@ -144,7 +127,7 @@ export function createMapControls({
   northBtn.append(compassDial, compassDeg);
   const locateBtn = mkBtn('mc-locate', t('Locate me'));
   const viewBtn = mkBtn('mc-view', t('View: top-down'));
-  root.append(gpuBadge, northBtn, locateBtn, viewBtn);
+  root.append(northBtn, locateBtn, viewBtn);
   host.appendChild(root);
 
   let lastCompassTenth = null;
@@ -448,14 +431,12 @@ export function createMapControls({
 
   return {
     element: root,
-    renderGpuLabel,
     /** 语言切换后重刷文案（不重建 DOM、不新增监听）。 */
     refresh() {
       paintCompass(true);
       locateBtn.textContent = t('Locate me');
       locateBtn.title = t('Locate me');
       root.setAttribute('aria-label', t('Map controls'));
-      paintGpuBadge();
       applyViewLabel();
     },
     dispose() {

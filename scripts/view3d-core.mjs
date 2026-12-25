@@ -1,7 +1,7 @@
 /**
  * R4 视野 3D 化验收核心（chrome/ego 共用）。
  * 断言：阈值下进入/阈值上退出；缓冲带内保持；GPU 预算上限与近者优先；
- * 交接无闪空（视野内每个目标 billboard 或 model 至少一个可见）；徽标联动。
+ * 交接无闪空（视野内每个目标 billboard 或 model 至少一个可见）；3D 徽标已移除。
  */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -68,7 +68,7 @@ const VIEW_STATE = `(() => {
     blank,
     double,
     topdown: st.topdown === true,
-    badgeHidden: badge ? badge.hidden : null,
+    badgeExists: Boolean(badge),
     tier,
   };
 })()`;
@@ -213,8 +213,8 @@ export async function runView3dVerify({ evaluate, base, tier = 'medium' }) {
     Boolean(exited) &&
     report.steps.backHigh?.active === false &&
     report.steps.bandHoldInactive?.active === false &&
-    low.badgeHidden === false &&
-    report.steps.backHigh?.badgeHidden === true &&
+    low.badgeExists === false &&
+    report.steps.backHigh?.badgeExists === false &&
     td.active === true &&
     td.topdown === true &&
     tdRatio != null &&

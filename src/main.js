@@ -163,6 +163,7 @@ async function boot() {
   });
   const {
     mapControls,
+    gpuBadge,
     location,
     weatherRadar,
     commandDock,
@@ -177,7 +178,7 @@ async function boot() {
   } = ui;
 
   // R11：主渲染 context 的 GPU 型号徽标（与分档/__GEV_GPU_NAME 完全解耦）。
-  // 徽标已在 mapControls 创建时同步挂载；这里只发布验收只读探针。
+  // 独立徽标已在 bootUi 中同步挂载；这里只发布验收只读探针。
   globalThis.__renderGpuLabel = renderGpuLabel;
   // 验收探针：主 context 复读（与显示同源），不新增网络/定时器。
   globalThis.__gpuProbe = () => getRenderGpuLabel(viewer);
@@ -235,6 +236,7 @@ async function boot() {
       return demoScenarioPanel;
     },
     statusFold,
+    gpuBadge,
   };
   // Replay and demo scenario share the camera/playback clock: opening replay
   // pauses and detaches the demo follow camera; starting demo playback closes
@@ -263,6 +265,7 @@ async function boot() {
       onDemoPlaybackStarted,
     );
     mapControls.dispose();
+    gpuBadge.dispose();
     statusFold.dispose();
     commandDock.dispose();
     mapTools.dispose();
@@ -299,6 +302,7 @@ async function boot() {
       persistLocale(next);
       applyDocumentTranslations(document);
       mapControls.refresh();
+      gpuBadge.refresh();
       commandDock.refresh();
       mapTools.refresh();
       weatherSuite.refresh();

@@ -12,6 +12,7 @@
  * every module keeps its own file for unit tests / direct imports.
  */
 import { createMapControls } from './mapControls.js';
+import { createGpuBadge } from './gpuBadge.js';
 import { createLocationController } from './locationController.js';
 import { createWeatherRadar } from './weatherLayer.js';
 import { createCommandDock } from './commandDock.js';
@@ -47,8 +48,14 @@ export function mountBootUi({
     getTrackedId,
     flights,
     t,
-    gpuLabel,
     location,
+  });
+  const gpuBadge = createGpuBadge({
+    host,
+    t,
+    gpuLabel,
+    doc,
+    win: doc.defaultView || globalThis,
   });
 
   // R12：天气雷达控制器。入口只保留底部“天气”面板，不再挂右上角按钮。
@@ -126,6 +133,7 @@ export function mountBootUi({
 
   return {
     mapControls,
+    gpuBadge,
     location,
     weatherRadar,
     commandDock,

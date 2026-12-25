@@ -2,7 +2,7 @@
  * 底栏「面板」二级层：工作台。
  *
  * 只做 UI 可见性编排，不改变任何面板自身的业务逻辑：
- *  - 每个真实面板一个独立开关（状态、详情、地图控件、相机高度、地图工具、3D 徽标）；
+ *  - 每个真实面板一个独立开关（状态、详情、地图控件、相机高度、地图工具、GPU 徽标）；
  *  - 四套预设（监控 / 极简 / 分析 / 演示）一键切；
  *  - 顶部摘要读取 flights.getStats()，打开或手动刷新时才读，不新增轮询。
  *
@@ -28,7 +28,11 @@ export const WORKBENCH_PANELS = [
     note: 'Altitude readout',
   },
   { key: 'map-tools', label: 'Map tools', note: 'Right-side quick tools' },
-  { key: 'view3d-badge', label: '3D badge', note: '3D mode indicator' },
+  {
+    key: 'gpu-badge',
+    label: 'GPU badge',
+    note: 'Live GPU telemetry card',
+  },
 ];
 
 const panelsWith = (overrides = {}) =>
@@ -46,6 +50,7 @@ const PRESETS = [
       'flight-detail': true,
       'map-controls': true,
       'camera-altitude': true,
+      'gpu-badge': true,
     }),
   },
   {

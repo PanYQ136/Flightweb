@@ -5,8 +5,9 @@
 const ROOT =
   (globalThis.__EGO_PROJECT_ROOT || process.cwd()).replaceAll('\\', '/') + '/';
 const BASE = (
+  globalThis.__EGO_PARAMS?.[0] ||
   process.argv?.[2] ||
-  process.env.EGO_VERIFY_BASE ||
+  (typeof process !== 'undefined' && process.env?.EGO_VERIFY_BASE) ||
   'http://127.0.0.1:4320/'
 ).replace(/\/$/, '');
 const { pathToFileURL } = await import('node:url');

@@ -67,6 +67,21 @@ export async function runControlsVerify({ evaluate, base }) {
       buttons: el ? el.querySelectorAll('button').length : 0,
     };
   })()`);
+  // GPU 徽标必须独立于 #map-controls，全名文本 #gpu-label 位于徽标内部。
+  report.steps.gpuBadge = await evaluate(`(() => {
+    const badge = document.querySelector('#gpu-badge');
+    const label = document.querySelector('#gpu-label');
+    const controls = document.querySelector('#map-controls');
+    return {
+      exists: Boolean(badge),
+      inContainer: Boolean(badge && document.querySelector('#cesiumContainer')?.contains(badge)),
+      inControls: Boolean(badge && controls && controls.contains(badge)),
+      labelInside: Boolean(label && badge && badge.contains(label)),
+      expanded: badge?.dataset.expanded ?? null,
+      ariaExpanded: badge?.getAttribute('aria-expanded') ?? null,
+      text: label?.textContent?.trim() || '',
+    };
+  })()`);
 
   // 指南针：随相机 heading 实时旋转表盘并按 0°=北顺时针显示读数。
   const compassState = () =>
@@ -223,7 +238,7 @@ export async function runControlsVerify({ evaluate, base }) {
   );
   await sleep(400);
   report.steps.disposed = await evaluate(
-    `(() => !document.querySelector('#map-controls'))()`,
+    `(() => !document.querySelector('#map-controls') && !document.querySelector('#gpu-badge'))()`,
   );
 
   const s = report.steps;
@@ -255,6 +270,14 @@ export async function runControlsVerify({ evaluate, base }) {
     s.toolbar?.inHead === false &&
     s.toolbar?.inContainer === true &&
     s.toolbar?.buttons === 3 &&
+    s.gpuBadge?.exists === true &&
+    s.gpuBadge?.inContainer === true &&
+    s.gpuBadge?.inControls === false &&
+    s.gpuBadge?.labelInside === true &&
+    s.gpuBadge?.expanded === 'false' &&
+    s.gpuBadge?.ariaExpanded === 'false' &&
+    typeof s.gpuBadge?.text === 'string' &&
+    s.gpuBadge.text.length > 0 &&
     compassOk(s.compass_east, '090', -90) &&
     compassOk(s.compass_sw, '225', -225) &&
     northOk &&

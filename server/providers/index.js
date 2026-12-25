@@ -10,6 +10,7 @@ import { tfrProxy } from './airport/tfr.js';
 import { notamProxy } from './airport/notam.js';
 import { sourceHealthProxy } from './common/source-health.js';
 import { gpuTierProxy } from './common/gpu-tier.js';
+import { gpuMetricsProxy } from './common/gpu-metrics.js';
 import { terrainHeightsProxy } from './terrain.js';
 import { photoProxy, photoMetaProxy } from './aircraft/photo.js';
 import { airportDataPhotoProxy } from './aircraft/airportDataImage.js';
@@ -61,6 +62,7 @@ export function createApiProxyPlugins({ root } = {}) {
     notamProxy(),
     sourceHealthProxy(),
     gpuTierProxy(root ? { root } : undefined),
+    gpuMetricsProxy(),
     terrainHeightsProxy(),
     photoProxy(root ? { root } : undefined),
     // 详情卡照片元数据（只转发 JSON，不落地）；须排在 /api/photo 之后无歧义：

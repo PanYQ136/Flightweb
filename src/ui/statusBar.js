@@ -68,7 +68,6 @@ export function createStatusBar({ doc = globalThis.document } = {}) {
   const status = doc?.querySelector?.('#flight-status') ?? null;
   const chipNode = doc?.querySelector?.('#source-chip') ?? null;
   const banner = doc?.querySelector?.('#fallback-banner') ?? null;
-  const view3dBadge = doc?.querySelector?.('#view3d-badge') ?? null;
   const hintNode = status?.querySelector?.('.hint') ?? null;
   const paintHint = () => {
     if (hintNode) hintNode.textContent = t(HINT_KEY);
@@ -141,8 +140,6 @@ export function createStatusBar({ doc = globalThis.document } = {}) {
     );
     // §5.15: demo must never masquerade as LIVE; CSS owns the three states.
     setState(chip.state);
-    // R4：视野 3D 徽标（fixed 定位，不占状态栏 layout 断言高度）。
-    if (view3dBadge) view3dBadge.hidden = !stats.view3d?.active;
 
     if (chipNode) {
       // R1：降级时 chip 加 ↓ 标记；title/aria 报实际生效源，菜单入口不变。

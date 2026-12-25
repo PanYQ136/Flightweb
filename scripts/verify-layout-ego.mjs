@@ -7,8 +7,9 @@
  * process; the default is the Vite dev server.
  */
 const BASE = (
+  globalThis.__EGO_PARAMS?.[0] ||
   (typeof process !== 'undefined' && process.argv?.[2]) ||
-  process.env.EGO_VERIFY_BASE ||
+  (typeof process !== 'undefined' && process.env?.EGO_VERIFY_BASE) ||
   'http://127.0.0.1:4320/'
 ).replace(/\/$/, '');
 

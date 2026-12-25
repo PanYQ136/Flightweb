@@ -26,10 +26,11 @@ test('workbench exposes six real panel switches with unique keys', () => {
     'map-controls',
     'camera-altitude',
     'map-tools',
-    'view3d-badge',
+    'gpu-badge',
   ]);
   assert.ok(!keys.includes('status-bar'));
   assert.ok(!keys.includes('gpu-label'));
+  assert.ok(!keys.includes('view3d-badge'));
   for (const panel of WORKBENCH_PANELS) {
     assert.ok(panel.label && panel.note, `panel ${panel.key} has copy`);
   }

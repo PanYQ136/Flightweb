@@ -1,0 +1,540 @@
+/* ── 独立 GPU 徽标 + 悬停监控卡 ─────────────────────────────────
+   迷你态只展示主 WebGL context 的 GPU 全名；悬停像左侧航班状态栈一样
+   展开（宽度/内边距 + grid 0fr→1fr，panelJelly 负责弹簧），移出后收回。
+   位于右上地图工具带左侧：top 与 #map-tools 对齐，right 留出工具带宽 + 8px。 */
+#gpu-badge {
+  --gpu-mini-w: 320px;
+  --gpu-card-w: 380px;
+  position: absolute;
+  top: 92px;
+  right: calc(var(--hud-edge) + 48px);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  width: var(--gpu-card-w);
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 112px);
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--hud-radius-lg);
+  background: var(--hud-surface-translucent);
+  box-shadow: var(--hud-shadow);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: var(--text);
+  cursor: default;
+  outline: none;
+  user-select: none;
+  transition:
+    width var(--gev-panel-duration, 420ms) var(--ease-panel),
+    padding var(--gev-panel-duration, 420ms) var(--ease-panel),
+    border-color 160ms ease;
+}
+
+#gpu-badge[data-expanded='false'] {
+  width: var(--gpu-mini-w);
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+#gpu-badge[data-expanded='false']:hover {
+  border-color: var(--hud-border-strong);
+}
+
+/* 首帧同步测量迷你态全名宽度：折叠内容不参与 max-content 宽度计算。 */
+#gpu-badge[data-measure='true'] {
+  width: max-content;
+  max-width: calc(100vw - 96px);
+  transition: none !important;
+}
+#gpu-badge[data-measure='true'] .gpu-fold {
+  display: none;
+}
+
+#gpu-badge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+#gpu-badge .gpu-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 1px solid transparent;
+  transition:
+    margin-bottom var(--gev-panel-duration, 420ms) var(--ease-panel),
+    padding-bottom var(--gev-panel-duration, 420ms) var(--ease-panel),
+    border-color var(--gev-panel-duration, 420ms) var(--ease-panel);
+}
+
+#gpu-badge[data-expanded='true'] .gpu-head {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom-color: var(--hud-border);
+}
+
+#gpu-badge .gpu-chip-icon {
+  display: inline-flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgb(79 209 197 / 24%);
+  border-radius: 8px;
+  background: rgb(79 209 197 / 12%);
+  color: var(--accent);
+}
+
+#gpu-badge .gpu-chip-svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#gpu-badge .gpu-chip-box {
+  fill: rgb(79 209 197 / 6%);
+}
+
+#gpu-badge .gpu-chip-core {
+  fill: currentColor;
+  stroke: none;
+}
+
+#gpu-badge .gpu-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #eef6ff;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+#gpu-badge .gpu-pulse {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 28%);
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 6%);
+}
+
+#gpu-badge .gpu-pulse[data-state='live'] {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgb(79 209 197 / 16%);
+  animation: gpu-pulse 2.4s var(--ease-in-out) infinite;
+}
+
+#gpu-badge .gpu-pulse[data-state='offline'] {
+  background: #f0c46b;
+  box-shadow: 0 0 0 3px rgb(240 196 107 / 14%);
+}
+
+@keyframes gpu-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+#gpu-badge .gpu-fold {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-rows: 0fr;
+  min-height: 0;
+  transition: grid-template-rows var(--gev-panel-duration, 420ms)
+    var(--ease-panel);
+}
+
+#gpu-badge[data-expanded='true'] .gpu-fold {
+  grid-template-rows: 1fr;
+}
+
+#gpu-badge .gpu-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+#gpu-badge[data-expanded='true'] .gpu-fold-inner {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgb(255 255 255 / 22%) transparent;
+  scrollbar-width: thin;
+}
+
+#gpu-badge[data-expanded='true'] .gpu-fold-inner::-webkit-scrollbar {
+  width: 6px;
+}
+#gpu-badge[data-expanded='true'] .gpu-fold-inner::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgb(255 255 255 / 20%);
+}
+
+#gpu-badge .gpu-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 356px;
+}
+
+#gpu-badge .gpu-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+#gpu-badge .gpu-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #cfe8ff;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+#gpu-badge .gpu-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgb(79 209 197 / 14%);
+}
+
+#gpu-badge[data-state='offline'] .gpu-status i,
+#gpu-badge[data-state='error'] .gpu-status i,
+#gpu-badge[data-state='stale'] .gpu-status i {
+  background: #f0c46b;
+  box-shadow: 0 0 0 3px rgb(240 196 107 / 14%);
+}
+
+#gpu-badge .gpu-updated {
+  overflow: hidden;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#gpu-badge .gpu-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid rgb(240 196 107 / 26%);
+  border-radius: 12px;
+  background: rgb(240 196 107 / 7%);
+  color: #e7d4a5;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+#gpu-badge .gpu-fallback b {
+  color: #ffe2a8;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+#gpu-badge .gpu-fallback[hidden],
+#gpu-badge .gpu-live[hidden],
+#gpu-badge .gpu-foot[hidden] {
+  display: none;
+}
+
+#gpu-badge .gpu-live {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#gpu-badge .gpu-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+#gpu-badge .gpu-metric {
+  --gpu-accent: #9ecbff;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 9px 7px;
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 3%);
+}
+
+#gpu-badge .gpu-metric[data-metric='vram'] {
+  --gpu-accent: #7cc4ff;
+}
+#gpu-badge .gpu-metric[data-metric='temperature'] {
+  --gpu-accent: #ffcf6a;
+}
+#gpu-badge .gpu-metric[data-metric='power'] {
+  --gpu-accent: #b9a2ff;
+}
+#gpu-badge .gpu-metric[data-metric='utilization'] {
+  --gpu-accent: #4fd1c5;
+}
+
+#gpu-badge .gpu-metric-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 6px;
+  min-width: 0;
+}
+
+#gpu-badge .gpu-metric-label {
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1.3;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+#gpu-badge .gpu-metric-value {
+  color: #f2f8ff;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+#gpu-badge .gpu-spark {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 168 / 46;
+  overflow: visible;
+  color: var(--gpu-accent);
+}
+
+#gpu-badge .gpu-spark-grid {
+  stroke: rgb(255 255 255 / 8%);
+  stroke-width: 0.7;
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
+}
+
+#gpu-badge .gpu-spark-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+#gpu-badge .gpu-spark-area {
+  stroke: none;
+}
+
+#gpu-badge .gpu-spark-stop-start {
+  stop-color: currentColor;
+  stop-opacity: 0.32;
+}
+
+#gpu-badge .gpu-spark-stop-end {
+  stop-color: currentColor;
+  stop-opacity: 0;
+}
+
+#gpu-badge .gpu-spark-dot {
+  fill: #f6fbff;
+  stroke: var(--gpu-accent);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+
+#gpu-badge .gpu-spark-axis {
+  fill: rgb(223 232 239 / 48%);
+  font-family: 'Consolas', 'SFMono-Regular', ui-monospace, monospace;
+  font-size: 8.2px;
+}
+
+#gpu-badge .gpu-metric-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-dim);
+  font-size: 9.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+#gpu-badge .gpu-metric-note,
+#gpu-badge .gpu-metric-extra {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#gpu-badge .gpu-metric-note {
+  color: #c5d6e6;
+}
+
+#gpu-badge .gpu-specs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hud-border);
+}
+
+#gpu-badge .gpu-spec {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 0;
+  line-height: 1.35;
+}
+
+#gpu-badge .gpu-spec-label {
+  flex: none;
+  color: var(--text-dim);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+#gpu-badge .gpu-spec-value {
+  min-width: 0;
+  overflow: hidden;
+  color: #dfeaf5;
+  font-size: 10.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#gpu-badge .gpu-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgb(255 255 255 / 7%);
+  color: var(--text-dim);
+  font-size: 9.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* 工作台“组件”与 panels-hidden 统一隐藏（#gpu-label 现在是徽标内部文本，
+   隐藏由独立徽标根节点接管）。 */
+body.panels-hidden #gpu-badge {
+  visibility: hidden;
+}
+
+/* 手机竖屏：顶部右上工具条（y40–80）下方、右侧地图工具列左侧的整列。
+   收起/展开同宽，只让高度在 0fr→1fr 间生长；底边留在状态摘要上方。 */
+@media (max-width: 720px) and (orientation: portrait) {
+  #gpu-badge,
+  #gpu-badge[data-expanded='false'],
+  #gpu-badge[data-expanded='true'] {
+    top: 84px;
+    right: auto;
+    left: 12px;
+    width: min(380px, calc(100vw - 76px));
+    max-width: none;
+    max-height: calc(100dvh - 252px);
+  }
+
+  #gpu-badge[data-expanded='false'] {
+    padding: 8px 12px;
+  }
+  #gpu-badge[data-expanded='true'] {
+    padding: 12px;
+  }
+
+  #gpu-badge .gpu-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #gpu-badge .gpu-body {
+    min-width: 0;
+  }
+}
+
+/* 矮横屏（812×375 等）：工具带缩到 26px 按钮，徽标同步上提并给底部坞留空；
+   卡片自身可滚动，不遮住右下镜头高度与底部坞。 */
+@media (max-height: 420px) and (orientation: landscape) {
+  #gpu-badge {
+    top: 82px;
+    right: calc(var(--hud-edge) + 44px);
+    max-height: calc(100dvh - 154px);
+  }
+  #gpu-badge[data-expanded='true'] {
+    padding: 10px 12px;
+  }
+  #gpu-badge .gpu-body,
+  #gpu-badge .gpu-live {
+    gap: 6px;
+  }
+  #gpu-badge .gpu-spec {
+    padding: 2px 0;
+  }
+}
+
+/* 320px 窄屏：指标头改上下两行、参数单列，保证全名与数值不被截断。 */
+@media (max-width: 360px) {
+  #gpu-badge .gpu-metric-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+  #gpu-badge .gpu-metric-value {
+    font-size: 11.5px;
+  }
+  #gpu-badge .gpu-specs {
+    grid-template-columns: 1fr;
+  }
+  #gpu-badge .gpu-spark-axis {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #gpu-badge,
+  #gpu-badge .gpu-head,
+  #gpu-badge .gpu-fold {
+    transition: none;
+  }
+  #gpu-badge .gpu-pulse[data-state='live'] {
+    animation: none;
+  }
+}
+
+@supports (corner-shape: superellipse(1.25)) {
+  #gpu-badge .gpu-pulse,
+  #gpu-badge .gpu-status i {
+    corner-shape: round;
+  }
+}

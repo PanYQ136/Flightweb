@@ -785,20 +785,3 @@ button.gev-jelly {
   overflow-wrap: anywhere;
   color: rgba(232, 237, 242, 0.62);
 }
-#view3d-badge {
-  position: fixed;
-  top: 10px;
-  right: 12px;
-  z-index: 30;
-  padding: 4px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(88, 166, 255, 0.5);
-  background: rgba(16, 20, 26, 0.82);
-  color: #9ecbff;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  pointer-events: none;
-}
-#view3d-badge[hidden] {
-  display: none;
-}
