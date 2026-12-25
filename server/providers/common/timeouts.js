@@ -106,3 +106,23 @@ export const USGS_QUAKES_TIMEOUT_MS = 5_000;
 export const AWC_SIGMET_TIMEOUT_MS = 6_000;
 /** NOAA NHC CurrentStorms.json (small JSON; same-origin proxy for the weather suite). */
 export const TYPHOON_TIMEOUT_MS = 8_000;
+/** NASA EONET + GDACS RSS + NOAA/NWS active alerts (parallel, per-source budget). */
+export const HAZARD_ALERTS_TIMEOUT_MS = 12_000;
+/** NOAA SWPC space weather JSON trio (Kp / alerts / X-ray flares). */
+export const SPACE_WEATHER_TIMEOUT_MS = 8_000;
+/** NASA FIRMS MODIS global 24h active fire CSV (~770 KB keyless). */
+export const FIRMS_TIMEOUT_MS = 20_000;
+/** Georgia Tech IODA country outage events. */
+export const IODA_TIMEOUT_MS = 12_000;
+/** Element84 Earth Search / Copernicus Data Space STAC catalogue search. */
+export const SENTINEL_TIMEOUT_MS = 15_000;
+/** Mexico SSN últimos sismos page (plain HTTP, ~164 KB HTML). */
+export const SSN_TIMEOUT_MS = 12_000;
+/** NOAA NOMADS GFS 1-degree 10 m wind GRIB2 file. */
+export const GFS_WIND_TIMEOUT_MS = 25_000;
+/** NOAA nowCOAST GMGSI WMS tile fetch. */
+export const CLOUD_TILE_TIMEOUT_MS = 15_000;
+/** airplanes.live key-gated point query. */
+export const AIRPLANES_LIVE_TIMEOUT_MS = 10_000;
+/** Camera snapshot/frame proxy budget (single upstream image). */
+export const CCTV_FRAME_TIMEOUT_MS = 12_000;

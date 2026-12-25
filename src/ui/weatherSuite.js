@@ -15,11 +15,30 @@
 import * as Cesium from 'cesium';
 import { notifyMapControlsToast } from './toast.js';
 import { earthquakeColorCss, sigmetColorCss } from './hazardLayers.js';
+import {
+  alertColorCss,
+  fireColorCss,
+  IODA_COLOR,
+  SENTINEL_COLOR,
+} from './osirisLayers.js';
+import { createWeatherLayers } from './weatherLayers.js';
+import { createCameraLayer } from './cameraLayer.js';
 
 const TYPHOON_PROXY_URL = '/api/typhoon';
 const OPEN_METEO_PROXY = '/api/open-meteo?lat={lat}&lon={lon}';
 const CACHE_TTL = 5 * 60 * 1000;
 const DEFAULT_METAR_ICAO = 'ZBAA';
+// 由 hazards（地震/SIGMET）+ osirisLayers（火点/警报/断网/空间天气/Sentinel）
+// 组合控制器统一负责的数据图层键；cloud/gfs/cameras 由本模块独立控制器负责。
+const HAZARD_CONTROLLER_KEYS = [
+  'earthquakes',
+  'sigmet',
+  'fires',
+  'alerts',
+  'ioda',
+  'space',
+  'sentinel',
+];
 
 function stormCoord(numeric, text, pos, neg) {
   const direct = Number(numeric);
@@ -334,12 +353,21 @@ export function createWeatherSuite({
     ['typhoon', 'Typhoons'],
     ['earthquakes', 'Earthquakes'],
     ['sigmet', 'Aviation SIGMET'],
+    ['fires', 'Active fires'],
+    ['alerts', 'Disaster alerts'],
+    ['ioda', 'Internet outages'],
+    ['space', 'Space weather'],
+    ['sentinel', 'Sentinel imagery'],
+    ['cloud', 'Cloud imagery'],
+    ['gfs', 'GFS wind field'],
+    ['cameras', 'Public cameras'],
     ['lightning', 'Lightning'],
-    ['cloud', 'Cloud coverage'],
   ];
   const buttons = new Map();
   const state = Object.fromEntries(items.map(([k]) => [k, false]));
   const layers = { wind: [], typhoon: [], airport: [], route: [] };
+  const weatherLayers = createWeatherLayers({ viewer });
+  const cameraLayer = createCameraLayer({ viewer, t, host });
 
   for (const [key, label] of items) {
     const row = mk('div', 'ws-layer-row');
@@ -349,7 +377,7 @@ export function createWeatherSuite({
     b.title = t(label);
     b.setAttribute('aria-pressed', 'false');
     b.dataset.layer = key;
-    if (key === 'lightning' || key === 'cloud') {
+    if (key === 'lightning') {
       b.disabled = true;
       b.textContent = `${t(label)} · ${t('No stable free source')}`;
       b.title = t('No stable free source');
@@ -392,7 +420,7 @@ export function createWeatherSuite({
     'p',
     'ws-foot',
     t(
-      'Sources: NOAA AWC · Open-Meteo · RainViewer · NHC. No source = no layer, never synthesized.',
+      'Sources: NOAA AWC · Open-Meteo · RainViewer · NHC · NASA · GDACS · SWPC · IODA · Sentinel · CCTV. No source = no layer, never synthesized.',
     ),
   );
 
@@ -461,17 +489,21 @@ export function createWeatherSuite({
     const block = hazardBlockShell({
       kind: 'earthquakes',
       title: t('Earthquakes'),
-      subtitle: t('USGS 2.5+ / 24h'),
+      subtitle: t('USGS + SSN · 2.5+ / 24h'),
       summary,
     });
     const updated = formatObserved(summary?.fetchedAt) || '—';
+    const ssnNote = summary?.ssnCount > 0 ? ` · SSN ${summary.ssnCount}` : '';
     block.append(
       mk(
         'div',
         'ws-hazard-meta',
-        `${t('Events: {n}', { n: summary?.count ?? 0 })} · ${t('Major: {n}', {
-          n: summary?.majorCount ?? 0,
-        })} · ${t('Updated {time}', { time: updated })}`,
+        `${t('Events: {n}', { n: summary?.count ?? 0 })}${ssnNote} · ${t(
+          'Major: {n}',
+          {
+            n: summary?.majorCount ?? 0,
+          },
+        )} · ${t('Updated {time}', { time: updated })}`,
       ),
     );
     const top = Array.isArray(summary?.top) ? summary.top : [];
@@ -574,14 +606,301 @@ export function createWeatherSuite({
     return block;
   };
 
+  const clip = (value, max) => {
+    const s = String(value || '').trim();
+    return s.length <= max ? s : `${s.slice(0, Math.max(1, max - 1))}…`;
+  };
+
+  const appendHazardRows = (block, rows, emptyText) => {
+    if (!Array.isArray(rows) || !rows.length) {
+      block.append(
+        mk('p', 'ws-hazard-empty', emptyText || t('No active events')),
+      );
+      return block;
+    }
+    const list = mk('ul', 'ws-hazard-list');
+    for (const row of rows) {
+      const li = mk('li', 'ws-hazard-item');
+      const dot = mk('i', 'ws-hazard-dot');
+      dot.style.background = row.color || '#9aa7b2';
+      dot.setAttribute('aria-hidden', 'true');
+      const line = mk('span', 'ws-hazard-text', row.text || '—');
+      if (row.title) li.title = row.title;
+      li.append(dot, line);
+      list.append(li);
+    }
+    block.append(list);
+    return block;
+  };
+
+  const buildGenericBlock = ({
+    kind,
+    title,
+    subtitle,
+    summary,
+    meta,
+    rows,
+    emptyText,
+  }) => {
+    const block = hazardBlockShell({ kind, title, subtitle, summary });
+    if (meta) block.append(mk('div', 'ws-hazard-meta', meta));
+    return appendHazardRows(block, rows, emptyText);
+  };
+
+  const buildFiresBlock = (summary) => {
+    const updated = formatObserved(summary?.fetchedAt) || '—';
+    const meta = [t('Events: {n}', { n: summary?.count ?? 0 })];
+    if (Number.isFinite(summary?.upstream)) {
+      meta.push(`Upstream ${summary.upstream}`);
+    }
+    meta.push(t('Updated {time}', { time: updated }));
+    const rows = (Array.isArray(summary?.top) ? summary.top : []).map((f) => ({
+      color: fireColorCss(f),
+      text: `FRP ${f.frp == null ? '?' : Math.round(f.frp)} MW · ${f.satellite || 'MODIS'} · ${formatObserved(f.time) || '—'}`,
+      title: f.id ? `#${f.id}` : '',
+    }));
+    return buildGenericBlock({
+      kind: 'fires',
+      title: t('Active fires'),
+      subtitle: 'NASA FIRMS · MODIS 24h',
+      summary,
+      meta: meta.join(' · '),
+      rows,
+      emptyText: t('No active events'),
+    });
+  };
+
+  const buildAlertsBlock = (summary) => {
+    const updated = formatObserved(summary?.fetchedAt) || '—';
+    const bySource = Object.fromEntries(
+      (Array.isArray(summary?.bySource) ? summary.bySource : []).map((e) => [
+        e.source,
+        e.count,
+      ]),
+    );
+    const meta = [t('Events: {n}', { n: summary?.count ?? 0 })];
+    for (const source of ['eonet', 'gdacs', 'nws']) {
+      if (bySource[source])
+        meta.push(`${source.toUpperCase()} ${bySource[source]}`);
+    }
+    meta.push(t('Updated {time}', { time: updated }));
+    const rows = (Array.isArray(summary?.top) ? summary.top : []).map((a) => ({
+      color: alertColorCss(a),
+      text: clip(a.title || a.category || a.id, 68),
+      title: [a.category, a.source, a.severity].filter(Boolean).join(' · '),
+    }));
+    return buildGenericBlock({
+      kind: 'alerts',
+      title: t('Disaster alerts'),
+      subtitle: 'NASA EONET · GDACS · NWS',
+      summary,
+      meta: meta.join(' · '),
+      rows,
+      emptyText: t('No active events'),
+    });
+  };
+
+  const buildIodaBlock = (summary) => {
+    const updated = formatObserved(summary?.fetchedAt) || '—';
+    const rows = (Array.isArray(summary?.top) ? summary.top : []).map((q) => {
+      const duration = Number.isFinite(q.durationMin)
+        ? ` · ${Math.round(q.durationMin)} min`
+        : '';
+      return {
+        color: IODA_COLOR,
+        text: `${q.countryName || q.country} · ${Math.round(q.score ?? 0)} · ${q.datasource || '—'}${duration}`,
+        title: q.id || '',
+      };
+    });
+    return buildGenericBlock({
+      kind: 'ioda',
+      title: t('Internet outages'),
+      subtitle: 'IODA · country events / 24h',
+      summary,
+      meta: `${t('Events: {n}', { n: summary?.count ?? 0 })} · ${t('Updated {time}', { time: updated })}`,
+      rows,
+      emptyText: t('No active events'),
+    });
+  };
+
+  const buildSpaceBlock = (summary) => {
+    const updated = formatObserved(summary?.fetchedAt) || '—';
+    const kp = summary?.kp;
+    const kpText =
+      kp && Number.isFinite(Number(kp.value))
+        ? `Kp ${Number(kp.value).toFixed(1)} · ${kp.level || kp.key}`
+        : 'Kp —';
+    const meta = [
+      kpText,
+      t('Events: {n}', { n: summary?.alertCount ?? 0 }),
+      t('Updated {time}', { time: updated }),
+    ].join(' · ');
+    const rows = (Array.isArray(summary?.top) ? summary.top : []).map((a) => ({
+      color: kp?.color || '#00e676',
+      text: clip(a.headline || a.productId || 'SWPC alert', 68),
+      title: [a.productId, formatObserved(a.issueTime)]
+        .filter(Boolean)
+        .join(' · '),
+    }));
+    return buildGenericBlock({
+      kind: 'space',
+      title: t('Space weather'),
+      subtitle: 'NOAA SWPC',
+      summary,
+      meta,
+      rows,
+      emptyText: t('No active events'),
+    });
+  };
+
+  const buildSentinelBlock = (summary) => {
+    const updated = formatObserved(summary?.fetchedAt) || '—';
+    const meta = [t('Events: {n}', { n: summary?.count ?? 0 })];
+    if (summary?.upstream) meta.push(`Upstream ${summary.upstream}`);
+    meta.push(t('Updated {time}', { time: updated }));
+    const rows = (Array.isArray(summary?.top) ? summary.top : []).map((s) => {
+      const cloud = Number.isFinite(s.cloudCover)
+        ? ` · cloud ${Math.round(s.cloudCover)}%`
+        : '';
+      return {
+        color: SENTINEL_COLOR,
+        text: `${s.platform || 'sentinel'} · ${formatObserved(s.datetime) || '—'}${cloud}`,
+        title: s.id || '',
+      };
+    });
+    return buildGenericBlock({
+      kind: 'sentinel',
+      title: t('Sentinel imagery'),
+      subtitle: 'Element84 · Copernicus',
+      summary,
+      meta: meta.join(' · '),
+      rows,
+      emptyText: t('No active events'),
+    });
+  };
+
+  const buildCloudBlock = (summary) => {
+    const block = hazardBlockShell({
+      kind: 'cloud',
+      title: t('Cloud imagery'),
+      subtitle: 'NOAA GMGSI',
+      summary,
+    });
+    block.append(mk('div', 'ws-hazard-meta', 'IR · WMS 256px · z≤6'));
+    return block;
+  };
+
+  const buildGfsBlock = (summary) => {
+    const block = hazardBlockShell({
+      kind: 'gfs',
+      title: t('GFS wind field'),
+      subtitle: 'NOAA GFS · 1° · 10m wind',
+      summary,
+    });
+    const meta = [
+      `run ${formatObserved(summary?.run) || '—'}`,
+      `valid ${formatObserved(summary?.time) || '—'}`,
+      `vectors ${summary?.arrows ?? 0}`,
+      `max ${summary?.maxSpeedMs ?? '—'} m/s`,
+    ].join(' · ');
+    block.append(mk('div', 'ws-hazard-meta', meta));
+    return block;
+  };
+
+  const buildCamerasBlock = (summary) => {
+    const block = hazardBlockShell({
+      kind: 'cameras',
+      title: t('Public cameras'),
+      subtitle: t('Public webcam catalog'),
+      summary,
+    });
+    const updated = formatObserved(summary?.fetchedAt) || '—';
+    const meta = [
+      t('Within {km} km: {n}', {
+        km: Math.round(summary?.radiusKm ?? 0),
+        n: summary?.inRange ?? 0,
+      }),
+      t('Rendered: {n}', { n: summary?.rendered ?? 0 }),
+      t('Updated {time}', { time: updated }),
+    ].join(' · ');
+    block.append(mk('div', 'ws-hazard-meta', meta));
+    const top = Array.isArray(summary?.top) ? summary.top : [];
+    if (!top.length) {
+      block.append(mk('p', 'ws-hazard-empty', t('No active events')));
+    } else {
+      const list = mk('ul', 'ws-hazard-list');
+      for (const cam of top) {
+        const li = mk('li', 'ws-hazard-item');
+        const dot = mk('i', 'ws-hazard-dot');
+        dot.style.background = cam.feed_url ? '#38bdf8' : '#64748b';
+        dot.setAttribute('aria-hidden', 'true');
+        const dist = Number.isFinite(cam.distanceKm)
+          ? ` · ${cam.distanceKm} km`
+          : '';
+        const btn = mk(
+          'button',
+          'ws-cam-btn',
+          `${cam.name}${cam.city ? ` · ${cam.city}` : ''}${dist}`,
+        );
+        btn.type = 'button';
+        btn.title = cam.source || cam.name;
+        btn.addEventListener('click', () => cameraLayer.openCamera(cam));
+        li.append(dot, btn);
+        list.append(li);
+      }
+      block.append(list);
+    }
+    if (
+      Array.isArray(summary?.pendingRegions) &&
+      summary.pendingRegions.length
+    ) {
+      block.append(
+        mk(
+          'p',
+          'ws-hazard-note',
+          t('Pending sources: {list}', {
+            list: summary.pendingRegions.join(', '),
+          }),
+        ),
+      );
+    }
+    return block;
+  };
+
   const renderHazardBriefing = () => {
     const current = hazards?.getState?.();
+    const wx = weatherLayers.getState();
+    const camState = cameraLayer.getState();
     const blocks = [];
     if (current?.earthquakes?.active && current.earthquakes.summary) {
       blocks.push(buildQuakeBlock(current.earthquakes.summary));
     }
     if (current?.sigmet?.active && current.sigmet.summary) {
       blocks.push(buildSigmetBlock(current.sigmet.summary));
+    }
+    if (current?.fires?.active && current.fires.summary) {
+      blocks.push(buildFiresBlock(current.fires.summary));
+    }
+    if (current?.alerts?.active && current.alerts.summary) {
+      blocks.push(buildAlertsBlock(current.alerts.summary));
+    }
+    if (current?.ioda?.active && current.ioda.summary) {
+      blocks.push(buildIodaBlock(current.ioda.summary));
+    }
+    if (current?.space?.active && current.space.summary) {
+      blocks.push(buildSpaceBlock(current.space.summary));
+    }
+    if (current?.sentinel?.active && current.sentinel.summary) {
+      blocks.push(buildSentinelBlock(current.sentinel.summary));
+    }
+    if (wx.cloud.active && wx.cloud.summary) {
+      blocks.push(buildCloudBlock(wx.cloud.summary));
+    }
+    if (wx.gfs.active && wx.gfs.summary) {
+      blocks.push(buildGfsBlock(wx.gfs.summary));
+    }
+    if (camState.cameras.active && camState.cameras.summary) {
+      blocks.push(buildCamerasBlock(camState.cameras.summary));
     }
     hazardBriefing.replaceChildren(...blocks);
     hazardBriefing.hidden = blocks.length === 0;
@@ -1159,7 +1478,7 @@ export function createWeatherSuite({
       if (!result.ok) showRowError(key, result);
       return result.ok;
     }
-    if (key === 'earthquakes' || key === 'sigmet') {
+    if (HAZARD_CONTROLLER_KEYS.includes(key)) {
       if (!hazards) {
         showRowError(key, t('Hazard layer unavailable'));
         return false;
@@ -1175,6 +1494,32 @@ export function createWeatherSuite({
       } catch {
         renderHazardBriefing();
         showRowError(key, t('Hazard data unavailable'));
+        return false;
+      }
+    }
+    if (key === 'cloud' || key === 'gfs') {
+      try {
+        const summary = await weatherLayers.enable(key);
+        renderHazardBriefing();
+        if (summary) return true;
+        showRowError(key, t('Weather layer unavailable'));
+        return false;
+      } catch {
+        renderHazardBriefing();
+        showRowError(key, t('Weather layer unavailable'));
+        return false;
+      }
+    }
+    if (key === 'cameras') {
+      try {
+        const summary = await cameraLayer.enable();
+        renderHazardBriefing();
+        if (summary) return true;
+        showRowError(key, t('Camera data unavailable'));
+        return false;
+      } catch {
+        renderHazardBriefing();
+        showRowError(key, t('Camera data unavailable'));
         return false;
       }
     }
@@ -1205,8 +1550,14 @@ export function createWeatherSuite({
     else if (key === 'route') {
       clearGroup('route');
       routeBriefing.hidden = true;
-    } else if (key === 'earthquakes' || key === 'sigmet') {
+    } else if (HAZARD_CONTROLLER_KEYS.includes(key)) {
       hazards?.disable(key);
+      renderHazardBriefing();
+    } else if (key === 'cloud' || key === 'gfs') {
+      weatherLayers.disable(key);
+      renderHazardBriefing();
+    } else if (key === 'cameras') {
+      cameraLayer.disable();
       renderHazardBriefing();
     } else if (key === 'radar' && radar) {
       radar.deactivate();
@@ -1342,6 +1693,8 @@ export function createWeatherSuite({
       );
       observer.disconnect();
       clearAll();
+      cameraLayer.dispose();
+      weatherLayers.dispose();
       hazards?.dispose();
       for (const [key, handler] of handlers)
         buttons.get(key)?.removeEventListener('click', handler);

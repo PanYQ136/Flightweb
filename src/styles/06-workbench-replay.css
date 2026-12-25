@@ -686,3 +686,136 @@ body.wb-hide-view3d-badge #view3d-badge {
   font-size: 9px;
   line-height: 1.4;
 }
+
+/* 天气台扩展图层（火点/警报/断网/空间天气/Sentinel/云图/风场/摄像头） */
+#weather-suite .ws-cam-btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #d7e6f2;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+#weather-suite .ws-cam-btn:hover,
+#weather-suite .ws-cam-btn:focus-visible {
+  color: #7dd3fc;
+  text-decoration: underline;
+  outline: none;
+}
+#weather-suite .ws-hazard-note {
+  margin: 0;
+  color: #9fb2c2;
+  font-size: 9px;
+  line-height: 1.35;
+}
+.cam-preview {
+  position: fixed;
+  right: 408px;
+  top: 96px;
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(340px, calc(100vw - 24px));
+  max-height: calc(100vh - 120px);
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  border-radius: 12px;
+  background: rgba(8, 16, 26, 0.94);
+  color: #e6f2fb;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+}
+.cam-preview[hidden] {
+  display: none;
+}
+.cam-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cam-preview-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.cam-preview-close {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6f2fb;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cam-preview-media {
+  overflow: hidden;
+  border-radius: 8px;
+  background: #02070d;
+}
+.cam-preview-media img,
+.cam-preview-media video,
+.cam-preview-media iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  object-fit: cover;
+  background: #02070d;
+}
+.cam-preview-note {
+  margin: 0;
+  padding: 18px 10px;
+  color: #9fb2c2;
+  font-size: 11px;
+  text-align: center;
+}
+.cam-preview-meta {
+  color: #9fb2c2;
+  font-size: 10px;
+  line-height: 1.4;
+}
+.cam-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cam-preview-link {
+  color: #7dd3fc;
+  font-size: 11px;
+  line-height: 1.6;
+  text-decoration: none;
+}
+.cam-preview-link:hover {
+  text-decoration: underline;
+}
+@media (max-width: 900px) {
+  .cam-preview {
+    right: 12px;
+  }
+}
+@media (max-width: 640px) {
+  .cam-preview {
+    top: auto;
+    right: 12px;
+    bottom: 84px;
+    left: 12px;
+    width: auto;
+    max-height: 46vh;
+  }
+}

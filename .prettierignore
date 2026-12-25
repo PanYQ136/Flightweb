@@ -5,3 +5,5 @@ node_modules
 _logs
 *.log
 src/data/generated/airportIndex.json
+.cache
+server/providers/cctv/generated

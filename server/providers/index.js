@@ -25,6 +25,16 @@ import { tiandituImageryProxy } from './imagery/tianditu.js';
 import { earthquakesProxy } from './hazards/earthquakes.js';
 import { typhoonProxy } from './hazards/typhoon.js';
 import { sigmetProxy } from './weather/sigmet.js';
+import { hazardAlertsProxy } from './hazards/hazardAlerts.js';
+import { spaceWeatherProxy } from './hazards/spaceWeather.js';
+import { firesProxy } from './hazards/fires.js';
+import { iodaProxy } from './hazards/ioda.js';
+import { ssnQuakesProxy } from './hazards/ssn.js';
+import { sentinelProxy } from './imagery/sentinel.js';
+import { gfsWindProxy } from './weather/gfsWind.js';
+import { cloudTilesProxy } from './weather/cloudTiles.js';
+import { airplanesLiveProxy } from './aircraft/airplanesLive.js';
+import { cctvProxy } from './cctv/index.js';
 
 /**
  * Shared ordered list of API proxy plugins for both Vite (dev/preview) and
@@ -67,5 +77,15 @@ export function createApiProxyPlugins({ root } = {}) {
     earthquakesProxy(),
     typhoonProxy(),
     sigmetProxy(),
+    hazardAlertsProxy(),
+    spaceWeatherProxy(),
+    firesProxy(),
+    iodaProxy(),
+    ssnQuakesProxy(),
+    sentinelProxy(),
+    gfsWindProxy(),
+    cloudTilesProxy(),
+    airplanesLiveProxy(),
+    cctvProxy(root ? { root } : undefined),
   ];
 }

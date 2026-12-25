@@ -2,7 +2,9 @@
  * P2：USGS 地震 + NOAA AWC SIGMET 前端图层控制器。
  *
  * 数据口径（全部直连同源服务端，不经 OSIRIS）：
- *  - 地震：GET /api/earthquakes（USGS 2.5+ / 24h，服务端规范化并缓存 120s）；
+ *  - 地震：GET /api/earthquakes（USGS 2.5+ / 24h）+ GET /api/ssn-quakes
+ *    （墨西哥 SSN M2.5+ / 24h），服务端规范化并缓存；前端按「时间差 ≤15s
+ *    且距离 ≤75km」去重合并，任一侧失败时另一侧仍可用并标记 partial；
  *  - SIGMET：GET /api/sigmet（NOAA AWC isigmet + airsigmet，服务端规范化并缓存 120s）。
  *
  * 生命周期：
@@ -14,8 +16,11 @@
 import * as Cesium from 'cesium';
 
 export const EARTHQUAKE_URL = '/api/earthquakes';
+export const SSN_QUAKES_URL = '/api/ssn-quakes';
 export const SIGMET_URL = '/api/sigmet';
 export const HAZARD_KEYS = Object.freeze(['earthquakes', 'sigmet']);
+export const QUAKE_DEDUPE_WINDOW_MS = 15_000;
+export const QUAKE_DEDUPE_DISTANCE_KM = 75;
 
 const FETCH_TIMEOUT_MS = 12_000;
 const QUAKE_LABEL_MAX_RANGE_M = 12_000_000;
@@ -129,7 +134,48 @@ export function validEarthquakeItems(payload) {
       alert: item.alert ? String(item.alert).toLowerCase() : null,
       sig: String(item.sig ?? '').trim(),
       type: String(item.type ?? '').trim(),
+      source: String(item.source || 'USGS').trim() || 'USGS',
     });
+  }
+  return out;
+}
+
+/** 两点球面距离（km，haversine）。 */
+export function haversineKm(a, b) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad((b.lat ?? 0) - (a.lat ?? 0));
+  const dLon = toRad((b.lon ?? 0) - (a.lon ?? 0));
+  const lat1 = toRad(a.lat ?? 0);
+  const lat2 = toRad(b.lat ?? 0);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/**
+ * 合并主源（USGS）与补源（SSN）地震：与已收录事件在时间差 ≤windowMs 且
+ * 距离 ≤distanceKm 内视为同一次地震，只保留主源条目。
+ */
+export function mergeEarthquakeItems(
+  primary,
+  secondary,
+  {
+    windowMs = QUAKE_DEDUPE_WINDOW_MS,
+    distanceKm = QUAKE_DEDUPE_DISTANCE_KM,
+  } = {},
+) {
+  const out = [];
+  for (const item of Array.isArray(primary) ? primary : []) out.push(item);
+  for (const item of Array.isArray(secondary) ? secondary : []) {
+    if (!item) continue;
+    const t = Date.parse(item.time || '') || 0;
+    const dup = out.some((other) => {
+      const ot = Date.parse(other.time || '') || 0;
+      if (Math.abs(ot - t) > windowMs) return false;
+      return haversineKm(other, item) <= distanceKm;
+    });
+    if (!dup) out.push(item);
   }
   return out;
 }
@@ -171,6 +217,9 @@ export function summarizeEarthquakes(
   items = validEarthquakeItems(payload),
 ) {
   const sorted = [...items].sort(compareEarthquakes);
+  const ssnCount = items.filter(
+    (q) => String(q.source || '').toUpperCase() === 'SSN',
+  ).length;
   return {
     kind: 'earthquakes',
     source: String(payload?.source || 'USGS'),
@@ -181,6 +230,8 @@ export function summarizeEarthquakes(
     error: payload?.error || null,
     truncated: payload?.truncated === true,
     count: items.length,
+    usgsCount: items.length - ssnCount,
+    ssnCount,
     majorCount: items.filter((q) => (q.mag ?? 0) >= 5).length,
     top: sorted.slice(0, MAX_SUMMARY_ITEMS).map(pickQuakeSummary),
   };
@@ -543,24 +594,47 @@ export function createHazardLayers({
     }
     clearEntities(key);
     state[key] = { active: false, summary: null };
-    const url = key === 'earthquakes' ? EARTHQUAKE_URL : SIGMET_URL;
-    const payload = await fetchJson(url);
-    if (disposed) return null;
     if (key === 'earthquakes') {
-      const items = validEarthquakeItems(payload);
+      const [usgsRes, ssnRes] = await Promise.allSettled([
+        fetchJson(EARTHQUAKE_URL),
+        fetchJson(SSN_QUAKES_URL),
+      ]);
+      if (disposed) return null;
+      const usgsOk = usgsRes.status === 'fulfilled';
+      const ssnOk = ssnRes.status === 'fulfilled';
+      if (!usgsOk && !ssnOk) {
+        throw usgsRes.reason || new Error('Earthquake data unavailable');
+      }
+      const usgsItems = usgsOk ? validEarthquakeItems(usgsRes.value) : [];
+      const ssnItems = ssnOk ? validEarthquakeItems(ssnRes.value) : [];
+      const items = mergeEarthquakeItems(usgsItems, ssnItems);
       addEarthquakes(items);
-      state.earthquakes = {
-        active: true,
-        summary: summarizeEarthquakes(payload, items),
-      };
-    } else {
-      const items = validSigmetItems(payload);
-      addSigmet(items);
-      state.sigmet = {
-        active: true,
-        summary: summarizeSigmet(payload, items),
-      };
+      const summary = summarizeEarthquakes(
+        usgsOk ? usgsRes.value : ssnRes.value,
+        items,
+      );
+      if (!ssnOk && usgsOk) {
+        summary.partial = true;
+        summary.error = String(
+          ssnRes.reason?.message || 'SSN earthquake source unavailable',
+        );
+      } else if (!usgsOk && ssnOk) {
+        summary.partial = true;
+        summary.error = String(
+          usgsRes.reason?.message || 'USGS earthquake source unavailable',
+        );
+      }
+      state.earthquakes = { active: true, summary };
+      return summary;
     }
+    const payload = await fetchJson(SIGMET_URL);
+    if (disposed) return null;
+    const items = validSigmetItems(payload);
+    addSigmet(items);
+    state.sigmet = {
+      active: true,
+      summary: summarizeSigmet(payload, items),
+    };
     return state[key].summary;
   }
 

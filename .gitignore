@@ -41,3 +41,4 @@ public/models/fsltl/official/
 # 已跟踪的 3,376 个涂装不受本行影响（.gitignore 只作用于未跟踪文件）；
 # 若确需新增涂装，用 git add -f 显式加。
 public/models/liveries/
+.cache/

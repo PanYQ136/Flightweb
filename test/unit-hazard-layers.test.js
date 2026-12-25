@@ -14,6 +14,7 @@ import {
   validSigmetItems,
   summarizeSigmet,
   EARTHQUAKE_URL,
+  SSN_QUAKES_URL,
   SIGMET_URL,
 } from '../src/ui/hazardLayers.js';
 import { formatAltitudeRange } from '../src/ui/weatherSuite.js';
@@ -352,9 +353,13 @@ test('P2 控制器：开启地震→Cesium 实体/摘要，关闭清理实体', 
   assert.equal(layers.isActive('earthquakes'), true);
   assert.equal(layers.getActiveCount(), 1);
   assert.deepEqual(layers.getEntityCounts(), { earthquakes: 3, sigmet: 0 });
-  assert.equal(fetchImpl.calls.length, 1);
+  assert.equal(fetchImpl.calls.length, 2);
   assert.equal(fetchImpl.calls[0].url, EARTHQUAKE_URL);
+  assert.equal(fetchImpl.calls[1].url, SSN_QUAKES_URL);
   assert.ok(fetchImpl.calls[0].options.signal);
+  assert.equal(summary.partial, true);
+  assert.equal(summary.usgsCount, 3);
+  assert.equal(summary.ssnCount, 0);
 
   const first = viewer.entities.get('hazard-quake-0');
   const third = viewer.entities.get('hazard-quake-2');
@@ -491,7 +496,7 @@ test('P2 控制器：dispose 幂等清空，之后拒绝再开启', async () => 
   assert.equal(viewer.entities.size, 0);
   assert.equal(layers.getActiveCount(), 0);
   await assert.rejects(() => layers.enable('earthquakes'), /disposed/);
-  assert.equal(fetchImpl.calls.length, 2);
+  assert.equal(fetchImpl.calls.length, 3);
 });
 
 test('P2 控制器：缺少 viewer/fetch 时安全降级，开启抛不可用', async () => {
