@@ -68,6 +68,47 @@ export async function runControlsVerify({ evaluate, base }) {
     };
   })()`);
 
+  // 指南针：随相机 heading 实时旋转表盘并按 0°=北顺时针显示读数。
+  const compassState = () =>
+    evaluate(`(() => {
+      const btn = document.querySelector('#mc-north');
+      if (!btn) return null;
+      const face = btn.querySelector('.mc-compass-face');
+      const deg = btn.querySelector('.mc-compass-deg');
+      const rect = btn.getBoundingClientRect();
+      let rotation = null;
+      const tf = face ? getComputedStyle(face).transform : 'none';
+      const m = /^matrix\\((.+)\\)$/.exec(tf);
+      if (m) {
+        const [a, b] = m[1].split(',').map(Number);
+        rotation = (Math.atan2(b, a) * 180) / Math.PI;
+      }
+      return {
+        headingAttr: btn.dataset.heading ?? null,
+        readout: deg?.textContent ?? '',
+        rotation,
+        aria: btn.getAttribute('aria-label') || '',
+        title: btn.title || '',
+        width: rect.width,
+        height: rect.height,
+      };
+    })()`);
+  const setCompassHeading = async (deg) => {
+    await evaluate(`(() => {
+      const c = window.__viewer.camera;
+      c.setView({
+        destination: c.positionWC,
+        orientation: { heading: (${deg} * Math.PI) / 180, pitch: -0.6, roll: 0 },
+      });
+      return true;
+    })()`);
+    await evaluate(RENDER(4));
+  };
+  await setCompassHeading(90);
+  report.steps.compass_east = await compassState();
+  await setCompassHeading(225);
+  report.steps.compass_sw = await compassState();
+
   // 朝北：先转 heading，再点按钮 → heading≈0、pitch 保留。
   await evaluate(`(() => {
     const v = window.__viewer; const c = v.camera;
@@ -187,6 +228,22 @@ export async function runControlsVerify({ evaluate, base }) {
 
   const s = report.steps;
   const zh = (t) => typeof t === 'string' && /[一-鿿]/.test(t);
+  const norm360 = (deg) => ((deg % 360) + 360) % 360;
+  const nearAngle = (actual, expected) => {
+    if (typeof actual !== 'number' || !Number.isFinite(actual)) return false;
+    const diff = Math.abs(norm360(actual) - norm360(expected));
+    return Math.min(diff, 360 - diff) < 0.5;
+  };
+  const compassOk = (state, pad, expectedRotation) =>
+    Boolean(state) &&
+    state.headingAttr === pad &&
+    state.readout === `${pad}°` &&
+    nearAngle(state.rotation, expectedRotation) &&
+    zh(state.aria) &&
+    state.aria.includes(`${pad}°`) &&
+    zh(state.title) &&
+    state.width >= 20 &&
+    state.height >= 24;
   // heading 归一化到 [0,2π)：Cesium 朝北可能返回 2π 而非 0。
   const hRaw = s.north?.heading ?? 1;
   const hNorm = ((hRaw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
@@ -198,6 +255,8 @@ export async function runControlsVerify({ evaluate, base }) {
     s.toolbar?.inHead === false &&
     s.toolbar?.inContainer === true &&
     s.toolbar?.buttons === 3 &&
+    compassOk(s.compass_east, '090', -90) &&
+    compassOk(s.compass_sw, '225', -225) &&
     northOk &&
     Math.abs((s.north?.pitch ?? 0) - (s.north?.pitchBefore ?? 1)) < 0.01 &&
     zh(s.locate_denied?.toast) &&

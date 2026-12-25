@@ -1,5 +1,6 @@
 /**
- * R9：独立紧凑地图工具栏（朝北 / 定位 / 视角三态）。
+ * R9：独立紧凑地图工具栏（指南针 / 定位 / 视角三态）。
+ * 指南针随相机 heading 实时旋转并显示三位数朝向角，点击仍保持“一键回正北朝上”。
  * 严禁塞进 status-head（横屏 812×375 的 177px 断言已满）；挂在 #cesiumContainer
  * 内右上角。不新增全局定时器：提示条用 CSS animation + animationend 自隐。
  * 定位复用 legacyCapabilities.locateDevice() → wgsToGcj(lat, lon)（返回 [lat, lon]）
@@ -17,8 +18,81 @@ import { safeObliquePitch } from './viewPitch.js';
 import { createMapControlsToast } from './toast.js';
 import { createToolbarButton } from './button.js';
 import { getRenderGpuLabel } from '../data/renderGpu.js';
+import {
+  compassDialRotationDeg,
+  formatCompassHeading,
+  normalizeCompassHeading,
+} from './compassHeading.js';
 
 const VIEWS = ['topdown', 'oblique', 'follow'];
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** 指南针表盘：红色北针 + 四向刻度，整体由 paintCompass 旋转。 */
+function createCompassDial() {
+  const dial = document.createElement('span');
+  dial.className = 'mc-compass-dial';
+  dial.setAttribute('aria-hidden', 'true');
+  const face = document.createElement('span');
+  face.className = 'mc-compass-face';
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 28 28');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('mc-compass-svg');
+  const add = (tag, attrs) => {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      node.setAttribute(key, value);
+    }
+    svg.appendChild(node);
+  };
+  add('circle', { cx: '14', cy: '14', r: '12.2', class: 'mc-compass-ring' });
+  add('line', {
+    x1: '14',
+    y1: '2.5',
+    x2: '14',
+    y2: '5.1',
+    class: 'mc-compass-tick mc-compass-tick-north',
+  });
+  add('line', {
+    x1: '25.5',
+    y1: '14',
+    x2: '22.9',
+    y2: '14',
+    class: 'mc-compass-tick',
+  });
+  add('line', {
+    x1: '14',
+    y1: '25.5',
+    x2: '14',
+    y2: '22.9',
+    class: 'mc-compass-tick',
+  });
+  add('line', {
+    x1: '2.5',
+    y1: '14',
+    x2: '5.1',
+    y2: '14',
+    class: 'mc-compass-tick',
+  });
+  add('path', {
+    d: 'M14 22.6 L10.9 14 L17.1 14 Z',
+    class: 'mc-compass-needle mc-compass-needle-south',
+  });
+  add('path', {
+    d: 'M14 5.4 L17.1 14 L10.9 14 Z',
+    class: 'mc-compass-needle mc-compass-needle-north',
+  });
+  add('circle', {
+    cx: '14',
+    cy: '14',
+    r: '1.55',
+    class: 'mc-compass-pin',
+  });
+  face.appendChild(svg);
+  dial.appendChild(face);
+  return { dial, face };
+}
 
 export function createMapControls({
   viewer,
@@ -56,11 +130,43 @@ export function createMapControls({
 
   const mkBtn = (id, label) =>
     createToolbarButton({ id, className: 'mc-btn', text: label, label });
-  const northBtn = mkBtn('mc-north', t('North up'));
+  const northBtn = createToolbarButton({
+    id: 'mc-north',
+    className: 'mc-btn mc-compass',
+    text: '',
+    label: t('North up'),
+  });
+  const { dial: compassDial, face: compassFace } = createCompassDial();
+  const compassDeg = document.createElement('span');
+  compassDeg.className = 'mc-compass-deg';
+  compassDeg.setAttribute('aria-hidden', 'true');
+  compassDeg.textContent = '000°';
+  northBtn.append(compassDial, compassDeg);
   const locateBtn = mkBtn('mc-locate', t('Locate me'));
   const viewBtn = mkBtn('mc-view', t('View: top-down'));
   root.append(gpuBadge, northBtn, locateBtn, viewBtn);
   host.appendChild(root);
+
+  let lastCompassTenth = null;
+  let lastCompassText = '';
+  const paintCompass = (force = false) => {
+    const headingDeg = normalizeCompassHeading(viewer.camera?.heading);
+    if (force || headingDeg !== lastCompassTenth) {
+      compassFace.style.transform = `rotate(${compassDialRotationDeg(headingDeg)}deg)`;
+      lastCompassTenth = headingDeg;
+    }
+    const readout = formatCompassHeading(headingDeg);
+    if (force || readout !== lastCompassText) {
+      compassDeg.textContent = readout;
+      northBtn.dataset.heading = readout.slice(0, -1);
+      northBtn.setAttribute('aria-label', `${t('Compass')} ${readout}`);
+      lastCompassText = readout;
+    }
+    if (force) northBtn.title = t('North up');
+  };
+  paintCompass(true);
+  const removeCompassPostRender =
+    viewer.scene?.postRender?.addEventListener?.(() => paintCompass()) ?? null;
   // P1-2：提示条改为 body 级浮层。留在 #map-controls 内时它没有独立 z-index，
   // 会被后挂载的 #map-tools / 详情卡盖住（三视口实测均被覆盖）。
   (document.body || host).appendChild(toast.element);
@@ -345,8 +451,7 @@ export function createMapControls({
     renderGpuLabel,
     /** 语言切换后重刷文案（不重建 DOM、不新增监听）。 */
     refresh() {
-      northBtn.textContent = t('North up');
-      northBtn.title = t('North up');
+      paintCompass(true);
       locateBtn.textContent = t('Locate me');
       locateBtn.title = t('Locate me');
       root.setAttribute('aria-label', t('Map controls'));
@@ -354,6 +459,7 @@ export function createMapControls({
       applyViewLabel();
     },
     dispose() {
+      removeCompassPostRender?.();
       northBtn.removeEventListener('click', onNorth);
       locateBtn.removeEventListener('click', onLocate);
       viewBtn.removeEventListener('click', onView);

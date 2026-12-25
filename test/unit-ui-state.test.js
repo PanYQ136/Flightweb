@@ -43,6 +43,11 @@ import {
   CAMERA_ALTITUDE_ID,
   formatCameraAltitude,
 } from '../src/ui/cameraAltitude.js';
+import {
+  compassDialRotationDeg,
+  formatCompassHeading,
+  normalizeCompassHeading,
+} from '../src/ui/compassHeading.js';
 import { setLocale } from '../src/i18n/index.js';
 
 /* ── 轻量 fake DOM（仅覆盖 toast/button 用到的表面）────────────── */
@@ -628,6 +633,38 @@ test('camera altitude: 读数按米/公里分档且短到能放进 50px 小卡',
     unit: '',
   });
   assert.deepEqual(formatCameraAltitude(-1), { value: '—', unit: '' });
+});
+
+test('compass heading normalizes Cesium radians and rotates dial opposite heading', () => {
+  const rad = (deg) => (deg * Math.PI) / 180;
+  assert.equal(normalizeCompassHeading(0), 0);
+  assert.equal(normalizeCompassHeading(rad(90)), 90);
+  assert.equal(normalizeCompassHeading(rad(180)), 180);
+  assert.equal(normalizeCompassHeading(rad(270)), 270);
+  assert.equal(normalizeCompassHeading(Math.PI * 2), 0);
+  assert.equal(normalizeCompassHeading(-Math.PI * 4), 0);
+  assert.equal(Object.is(normalizeCompassHeading(-Math.PI * 4), -0), false);
+  assert.equal(normalizeCompassHeading(rad(-90)), 270);
+  assert.equal(normalizeCompassHeading(Number.NaN), 0);
+  assert.equal(normalizeCompassHeading(Number.POSITIVE_INFINITY), 0);
+  assert.equal(normalizeCompassHeading(rad(359.98)), 0);
+
+  assert.equal(compassDialRotationDeg(0), 0);
+  assert.equal(Object.is(compassDialRotationDeg(0), -0), false);
+  assert.equal(compassDialRotationDeg(90), -90);
+  assert.equal(compassDialRotationDeg(270), -270);
+  assert.equal(compassDialRotationDeg(359.96), 0);
+  assert.equal(compassDialRotationDeg(360), 0);
+  assert.equal(compassDialRotationDeg(Number.NaN), 0);
+
+  assert.equal(formatCompassHeading(0), '000°');
+  assert.equal(formatCompassHeading(7), '007°');
+  assert.equal(formatCompassHeading(89.6), '090°');
+  assert.equal(formatCompassHeading(359.4), '359°');
+  assert.equal(formatCompassHeading(359.9), '000°');
+  assert.equal(formatCompassHeading(-90), '270°');
+  assert.equal(formatCompassHeading(720), '000°');
+  assert.equal(formatCompassHeading(Number.NaN), '000°');
 });
 
 test('scenario attitude: waypoint corner produces bank, not pitch-only', () => {
