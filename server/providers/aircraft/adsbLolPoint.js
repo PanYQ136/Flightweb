@@ -1,31 +1,25 @@
 /**
- * airplanes.live aircraft feed provider (key-gated upstream).
+ * adsb.lol aircraft feed provider (free, keyless upstream).
  *
- * Upstream: https://api.airplanes.live/v2/point/{lat}/{lon}/{r} — ADS-B
- * Exchange v2 JSON, radius up to 250 NM. Every endpoint now requires an API
- * key (HTTP 403 "Missing or invalid API key" without one), so the key is read
- * from the server environment only:
+ * Upstream: https://api.adsb.lol/v2/point/{lat}/{lon}/{r} — ADS-B Exchange v2
+ * JSON, radius up to 250 NM. adsb.lol is a community-run open network (ODbL
+ * 1.0) and needs no API key for this endpoint, so it replaces the paid
+ * airplanes.live point query mounted at the same /api/point contract.
  *
- *   AIRPLANES_LIVE_API_KEY      required; when absent the endpoint answers
- *                               { ok:false, configured:false,
- *                                 error:'missing_api_key' } and never calls
- *                               upstream.
- *   AIRPLANES_LIVE_KEY_HEADER   optional header name (default 'x-api-key').
- *
- * Mounted at GET /api/airplanes-live?lat=&lon=&r=
+ * Mounted at GET /api/adsb-lol-point?lat=&lon=&r=
  */
 
 import { readResponseJsonCapped } from '../common/http.js';
 import { createFeedProvider, createFeedProxy } from '../common/feed-proxy.js';
 import { reportSourceResult } from '../common/source-chain.js';
-import { AIRPLANES_LIVE_TIMEOUT_MS } from '../common/timeouts.js';
+import { ADSB_LOL_POINT_TIMEOUT_MS } from '../common/timeouts.js';
 
-const SOURCE = 'airplanes-live';
+const SOURCE = 'adsb-lol-point';
 const CAPABILITY = 'aircraft';
-const SCOPE = 'point query · radius ≤ 250 NM';
-const BASE = 'https://api.airplanes.live/v2/point';
+const SCOPE = 'point query · radius ≤ 250 NM · free keyless upstream';
+const BASE = 'https://api.adsb.lol/v2/point';
 const UA =
-  'FlightWeb/0.1 (airplanes.live feed; https://github.com/PanYQ136/Flightweb)';
+  'FlightWeb/0.1 (adsb.lol point feed; https://github.com/PanYQ136/Flightweb)';
 
 const TTL_MS = 15_000;
 const STALE_MS = 60_000;
@@ -34,21 +28,8 @@ const MAX_ITEMS = 1000;
 const DEFAULT_RADIUS_NM = 100;
 const MAX_RADIUS_NM = 250;
 
-/** Read the API key from the environment at call time (tests can stub env). */
-export function readAirplanesLiveKey(env = process.env) {
-  const key = String(env.AIRPLANES_LIVE_API_KEY ?? '').trim();
-  return key || null;
-}
-
-function readKeyHeader(env = process.env) {
-  const header = String(env.AIRPLANES_LIVE_KEY_HEADER ?? '')
-    .trim()
-    .toLowerCase();
-  return /^[a-z0-9-]+$/.test(header) ? header : 'x-api-key';
-}
-
 /** Validate and normalise point-query params. */
-export function parseAirplanesLiveQuery(params) {
+export function parseAdsbLolPointQuery(params) {
   const rawLat = params.get('lat');
   const rawLon = params.get('lon');
   if (rawLat === null || rawLon === null || rawLat === '' || rawLon === '') {
@@ -80,7 +61,7 @@ function finiteOrNull(value) {
 }
 
 /** Pure normalisation of an ADS-B Exchange v2 point response. */
-export function normalizeAirplanesLive(payload) {
+export function normalizeAdsbLolPoint(payload) {
   const list = Array.isArray(payload?.ac) ? payload.ac : [];
   const items = [];
   for (const ac of list) {
@@ -110,23 +91,23 @@ export function normalizeAirplanesLive(payload) {
       category: String(ac.category ?? '').trim() || null,
       squawk: typeof ac.squawk === 'string' && ac.squawk ? ac.squawk : null,
       seenSec: finiteOrNull(ac.seen),
-      source: 'airplanes.live',
+      source: 'adsb.lol',
     });
     if (items.length >= MAX_ITEMS) break;
   }
   return items;
 }
 
-function baseBody(at, configured) {
+function baseBody(at) {
   return {
     ok: false,
     source: SOURCE,
     scope: SCOPE,
-    configured,
+    configured: true,
     fetchedAt: new Date(at).toISOString(),
     stale: false,
     degraded: true,
-    error: configured ? 'unavailable' : 'missing_api_key',
+    error: 'unavailable',
     totals: { upstream: 0, returned: 0 },
     items: [],
   };
@@ -136,20 +117,15 @@ function baseBody(at, configured) {
  * @param {object} [options]
  * @param {typeof fetch} [options.fetchImpl]
  * @param {() => number} [options.now]
- * @param {() => NodeJS.ProcessEnv} [options.env]
  */
-export function createAirplanesLive({
+export function createAdsbLolPoint({
   fetchImpl = globalThis.fetch,
   now = Date.now,
-  env = () => process.env,
 } = {}) {
   async function load(key, at) {
-    const apiKey = readAirplanesLiveKey(env());
-    if (!apiKey) return baseBody(at, false);
-
     const [latStr, lonStr, rStr] = key.split(',');
     const url = `${BASE}/${latStr}/${lonStr}/${rStr}`;
-    const signal = AbortSignal.timeout(AIRPLANES_LIVE_TIMEOUT_MS);
+    const signal = AbortSignal.timeout(ADSB_LOL_POINT_TIMEOUT_MS);
     let res;
     try {
       res = await fetchImpl(url, {
@@ -157,7 +133,6 @@ export function createAirplanesLive({
         headers: {
           'user-agent': UA,
           accept: 'application/json',
-          [readKeyHeader(env())]: apiKey,
         },
       });
     } catch (error) {
@@ -169,20 +144,6 @@ export function createAirplanesLive({
       });
       throw error;
     }
-    if (res.status === 401 || res.status === 403) {
-      res.body?.cancel?.().catch(() => {});
-      reportSourceResult(CAPABILITY, SOURCE, {
-        ok: false,
-        error: `rejected_${res.status}`,
-        ms: now() - at,
-        cooldownMs: 300_000,
-      });
-      return {
-        ...baseBody(at, true),
-        error: 'api_key_rejected',
-        status: res.status,
-      };
-    }
     if (!res.ok) {
       res.body?.cancel?.().catch(() => {});
       reportSourceResult(CAPABILITY, SOURCE, {
@@ -191,13 +152,13 @@ export function createAirplanesLive({
         ms: now() - at,
         cooldownMs: res.status === 429 ? 120_000 : 30_000,
       });
-      throw new Error(`airplanes.live HTTP ${res.status}`);
+      throw new Error(`adsb.lol HTTP ${res.status}`);
     }
     const payload = await readResponseJsonCapped(res, MAX_BYTES, signal);
     if (!payload || typeof payload !== 'object') {
-      throw new Error('airplanes.live invalid payload');
+      throw new Error('adsb.lol invalid payload');
     }
-    const items = normalizeAirplanesLive(payload);
+    const items = normalizeAdsbLolPoint(payload);
     reportSourceResult(CAPABILITY, SOURCE, { ok: true, ms: now() - at });
     return {
       ok: true,
@@ -225,7 +186,7 @@ export function createAirplanesLive({
     maxEntries: 16,
     source: null,
     capability: null,
-    failure: ({ at }) => baseBody(at, Boolean(readAirplanesLiveKey(env()))),
+    failure: ({ at }) => baseBody(at),
   });
 
   return {
@@ -234,17 +195,17 @@ export function createAirplanesLive({
   };
 }
 
-export function airplanesLiveProxy(options = {}) {
-  const provider = createAirplanesLive(options);
+export function adsbLolPointProxy(options = {}) {
+  const provider = createAdsbLolPoint(options);
   return createFeedProxy({
-    name: 'airplanes-live',
-    path: '/api/airplanes-live',
+    name: 'adsb-lol-point',
+    path: '/api/adsb-lol-point',
     source: SOURCE,
     provider,
     keyFromReq(req) {
       try {
         const url = new URL(req.url || '/', 'http://localhost');
-        const { key } = parseAirplanesLiveQuery(url.searchParams);
+        const { key } = parseAdsbLolPointQuery(url.searchParams);
         return { key };
       } catch (error) {
         return { key: 'invalid', error: error?.message || 'invalid query' };

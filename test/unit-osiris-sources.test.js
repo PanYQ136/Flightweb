@@ -40,10 +40,10 @@ import {
   tileBbox,
 } from '../server/providers/weather/cloudTiles.js';
 import {
-  createAirplanesLive,
-  normalizeAirplanesLive,
-  parseAirplanesLiveQuery,
-} from '../server/providers/aircraft/airplanesLive.js';
+  createAdsbLolPoint,
+  normalizeAdsbLolPoint,
+  parseAdsbLolPointQuery,
+} from '../server/providers/aircraft/adsbLolPoint.js';
 
 const BASE_MS = Date.parse('2026-12-25T12:00:00.000Z');
 
@@ -473,31 +473,16 @@ test('cloud tiles provider caches PNG bytes and serves stale on failure', async 
   assert.equal(third.type, 'image/png');
 });
 
-test('airplanes.live: missing key short-circuits, present key normalises feed', async () => {
+test('adsb.lol point: keyless request normalises v2 feed', async () => {
   let calls = 0;
-  const noKey = createAirplanesLive({
+  const provider = createAdsbLolPoint({
     now: () => BASE_MS,
-    env: () => ({}),
-    fetchImpl: async () => {
-      calls += 1;
-      throw new Error('should not be called');
-    },
-  });
-  const missing = await noKey.get('31.20,121.30,100');
-  assert.equal(missing.ok, false);
-  assert.equal(missing.configured, false);
-  assert.equal(missing.error, 'missing_api_key');
-  assert.equal(calls, 0);
-
-  const withKey = createAirplanesLive({
-    now: () => BASE_MS,
-    env: () => ({ AIRPLANES_LIVE_API_KEY: 'secret-key' }),
     fetchImpl: async (url, init) => {
       calls += 1;
       assert.ok(url.endsWith('/v2/point/31.20/121.30/100'));
-      assert.equal(init.headers['x-api-key'], 'secret-key');
+      assert.equal(init.headers['x-api-key'], undefined);
       return jsonRes({
-        total: 1,
+        total: 2,
         ac: [
           {
             hex: '780a1b',
@@ -516,37 +501,39 @@ test('airplanes.live: missing key short-circuits, present key normalises feed', 
       });
     },
   });
-  const feed = await withKey.get('31.20,121.30,100');
+  const feed = await provider.get('31.20,121.30,100');
+  assert.equal(calls, 1);
   assert.equal(feed.ok, true);
   assert.equal(feed.configured, true);
+  assert.equal(feed.source, 'adsb-lol-point');
   assert.equal(feed.items.length, 1);
   assert.equal(feed.items[0].hex, '780a1b');
   assert.equal(feed.items[0].callsign, 'MU5101');
   assert.equal(feed.items[0].altBaroFt, 32000);
-  assert.equal(feed.totals.upstream, 1);
+  assert.equal(feed.items[0].source, 'adsb.lol');
+  assert.equal(feed.totals.upstream, 2);
 
-  const rejected = createAirplanesLive({
-    env: () => ({ AIRPLANES_LIVE_API_KEY: 'wrong' }),
+  const limited = createAdsbLolPoint({
     now: () => BASE_MS,
-    fetchImpl: async () => jsonRes({ message: 'bad key' }, 403),
+    fetchImpl: async () => jsonRes({ error: 'slow down' }, 429),
   });
-  const denied = await rejected.get('31.20,121.30,100');
-  assert.equal(denied.ok, false);
-  assert.equal(denied.error, 'api_key_rejected');
-  assert.equal(denied.status, 403);
+  const throttled = await limited.get('31.20,121.30,100');
+  assert.equal(throttled.ok, false);
+  assert.equal(throttled.error, 'unavailable');
+  assert.equal(throttled.configured, true);
 });
 
-test('airplanes.live query clamping and payload projection helpers', () => {
-  const q = parseAirplanesLiveQuery(
+test('adsb.lol point query clamping and payload projection helpers', () => {
+  const q = parseAdsbLolPointQuery(
     new URLSearchParams('lat=31.234&lon=121.31&r=999'),
   );
   assert.equal(q.key, '31.23,121.31,250');
   assert.equal(q.r, 250);
   assert.throws(
-    () => parseAirplanesLiveQuery(new URLSearchParams('lat=1')),
+    () => parseAdsbLolPointQuery(new URLSearchParams('lat=1')),
     /lon/,
   );
-  const items = normalizeAirplanesLive({
+  const items = normalizeAdsbLolPoint({
     ac: [{ hex: 'abc123', lat: 10, lon: 20, alt_baro: 'ground', gs: 5 }],
   });
   assert.equal(items[0].onGround, true);

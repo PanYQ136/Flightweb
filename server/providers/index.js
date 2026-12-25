@@ -33,7 +33,7 @@ import { ssnQuakesProxy } from './hazards/ssn.js';
 import { sentinelProxy } from './imagery/sentinel.js';
 import { gfsWindProxy } from './weather/gfsWind.js';
 import { cloudTilesProxy } from './weather/cloudTiles.js';
-import { airplanesLiveProxy } from './aircraft/airplanesLive.js';
+import { adsbLolPointProxy } from './aircraft/adsbLolPoint.js';
 import { cctvProxy } from './cctv/index.js';
 
 /**
@@ -85,7 +85,7 @@ export function createApiProxyPlugins({ root } = {}) {
     sentinelProxy(),
     gfsWindProxy(),
     cloudTilesProxy(),
-    airplanesLiveProxy(),
+    adsbLolPointProxy(),
     cctvProxy(root ? { root } : undefined),
   ];
 }

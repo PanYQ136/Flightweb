@@ -341,15 +341,15 @@ export const SOURCE_CATALOG = Object.freeze([
       'Hourly global IR/visible mosaic via WMS GetMap, proxied as z0–z6 tiles.',
   },
   {
-    id: 'airplanes-live',
-    label: 'airplanes.live ADS-B (API key)',
+    id: 'adsb-lol-point',
+    label: 'adsb.lol Point ADS-B (free, no key)',
     capability: 'flights',
-    access: 'key',
+    access: 'direct',
     status: 'active',
-    licence: 'airplanes.live API terms (key required)',
-    provider: 'server/providers/aircraft/airplanesLive.js',
+    licence: 'ODbL 1.0 (adsb.lol community network)',
+    provider: 'server/providers/aircraft/adsbLolPoint.js',
     notes:
-      'Point query /api/airplanes-live; needs AIRPLANES_LIVE_API_KEY in the server env, answers missing_api_key without one.',
+      'Free keyless replacement for the paid airplanes.live point query: /api/adsb-lol-point?lat&lon&r, ADS-B Exchange v2 schema.',
   },
   {
     id: 'cctv-public-cams',

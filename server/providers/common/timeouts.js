@@ -122,7 +122,7 @@ export const SSN_TIMEOUT_MS = 12_000;
 export const GFS_WIND_TIMEOUT_MS = 25_000;
 /** NOAA nowCOAST GMGSI WMS tile fetch. */
 export const CLOUD_TILE_TIMEOUT_MS = 15_000;
-/** airplanes.live key-gated point query. */
-export const AIRPLANES_LIVE_TIMEOUT_MS = 10_000;
+/** adsb.lol keyless point query (replaces paid airplanes.live). */
+export const ADSB_LOL_POINT_TIMEOUT_MS = 10_000;
 /** Camera snapshot/frame proxy budget (single upstream image). */
 export const CCTV_FRAME_TIMEOUT_MS = 12_000;
