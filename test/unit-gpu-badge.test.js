@@ -34,6 +34,11 @@ import {
   normalizeGpuTelemetry,
 } from '../src/ui/gpuTelemetry.js';
 import { createGpuBadge } from '../src/ui/gpuBadge.js';
+import {
+  OVERLAP_HIDDEN_ATTR,
+  createOverlapHider,
+  rectsIntersect,
+} from '../src/ui/overlapHider.js';
 
 const REAL_LINE =
   'NVIDIA GeForce RTX 3060 Laptop GPU, 621.24, P5, 57.03, [N/A], 31, 22, 2372, 6144, 3623, 15.92, [N/A], 95.00, 450, 2100, 810, 7001, 2, 3, 8, 16';
@@ -502,8 +507,133 @@ test('gpuTelemetry: 格式化函数不编造缺失值', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 徽标 DOM / 悬停 / 轮询 / 降级
+// HUD 功能组件重叠避让 + 徽标 DOM / 悬停 / 轮询 / 降级
 // ---------------------------------------------------------------------------
+function overlapNode(id, rect, hidden = false) {
+  const attrs = new Map();
+  return {
+    id,
+    hidden,
+    rect,
+    setAttribute(name, value) {
+      attrs.set(String(name), String(value));
+    },
+    getAttribute(name) {
+      return attrs.has(name) ? attrs.get(name) : null;
+    },
+    hasAttribute(name) {
+      return attrs.has(name);
+    },
+    removeAttribute(name) {
+      attrs.delete(String(name));
+    },
+    getBoundingClientRect() {
+      return this.rect;
+    },
+  };
+}
+
+test('overlapHider: 只临时隐藏与展开矩形真实相交的可见功能组件', () => {
+  assert.equal(
+    rectsIntersect(
+      { left: 0, top: 0, right: 100, bottom: 100 },
+      { left: 100, top: 10, right: 200, bottom: 50 },
+    ),
+    false,
+    '仅边缘相接不算重叠',
+  );
+  const controls = overlapNode('map-controls', {
+    left: 100,
+    top: 60,
+    right: 380,
+    bottom: 100,
+  });
+  const tools = overlapNode('map-tools', {
+    left: 388,
+    top: 60,
+    right: 428,
+    bottom: 200,
+  });
+  const hiddenWeather = overlapNode(
+    'weather-suite',
+    { left: 100, top: 60, right: 300, bottom: 200 },
+    true,
+  );
+  const doc = { querySelectorAll: () => [controls, tools, hiddenWeather] };
+  const hider = createOverlapHider({ doc, exclude: null });
+
+  const badge = { left: 0, top: 0, right: 380, bottom: 200 };
+  hider.update(badge);
+  assert.equal(controls.hasAttribute(OVERLAP_HIDDEN_ATTR), true);
+  assert.equal(tools.hasAttribute(OVERLAP_HIDDEN_ATTR), false);
+  assert.equal(hiddenWeather.hasAttribute(OVERLAP_HIDDEN_ATTR), false);
+  assert.deepEqual(hider.hidden, [controls]);
+
+  // 矩形移开 → 之前隐藏的组件恢复。
+  hider.update({ left: 0, top: 0, right: 80, bottom: 200 });
+  assert.equal(controls.hasAttribute(OVERLAP_HIDDEN_ATTR), false);
+  assert.deepEqual(hider.hidden, []);
+
+  // 再次重叠 → 隐藏；restore 清理干净。
+  hider.update(badge);
+  assert.equal(controls.hasAttribute(OVERLAP_HIDDEN_ATTR), true);
+  hider.restore();
+  assert.equal(controls.hasAttribute(OVERLAP_HIDDEN_ATTR), false);
+  assert.equal(hider.hidden.length, 0);
+});
+
+test('gpuBadge: 悬停展开时临时隐藏重叠组件，移出收齐后恢复', async () => {
+  const { doc, win, host } = createFakeEnv();
+  const controls = overlapNode('map-controls', {
+    left: 100,
+    top: 40,
+    right: 350,
+    bottom: 90,
+  });
+  doc.querySelectorAll = () => [controls];
+  let badge;
+  try {
+    badge = createGpuBadge({
+      host,
+      t,
+      gpuLabel: 'NVIDIA GeForce RTX 3060 Laptop GPU',
+      doc,
+      win,
+      fetchImpl: async () => jsonResponse(makePayload()),
+      pollOpenMs: 1000,
+      pollIdleMs: 4000,
+      overlapExpandMs: 10,
+      overlapCollapseMs: 10,
+    });
+    await sleep(0);
+    const root = badge.element;
+    assert.equal(controls.hasAttribute(OVERLAP_HIDDEN_ATTR), false);
+
+    emit(root, 'pointerenter', { pointerType: 'mouse' });
+    assert.equal(
+      controls.hasAttribute(OVERLAP_HIDDEN_ATTR),
+      true,
+      '展开第一帧前即隐藏重叠组件',
+    );
+
+    emit(root, 'pointerleave', { pointerType: 'mouse' });
+    await sleep(290 + 30);
+    assert.equal(root.dataset.expanded, 'false');
+    assert.equal(
+      controls.hasAttribute(OVERLAP_HIDDEN_ATTR),
+      false,
+      '收起动画结束后恢复隐藏组件',
+    );
+
+    // 展开中直接 dispose 也必须恢复组件，避免残留隐藏态。
+    emit(root, 'pointerenter', { pointerType: 'mouse' });
+    assert.equal(controls.hasAttribute(OVERLAP_HIDDEN_ATTR), true);
+  } finally {
+    badge?.dispose();
+  }
+  assert.equal(controls.hasAttribute(OVERLAP_HIDDEN_ATTR), false);
+});
+
 test('gpuBadge: 独立全名迷你态、悬停展开曲线、移出收起与销毁清理', async () => {
   const { doc, win, host } = createFakeEnv();
   let fetchCount = 0;

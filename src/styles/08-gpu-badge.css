@@ -3,6 +3,15 @@
    展开（宽度/内边距 + grid 0fr→1fr，panelJelly 负责弹簧），移出后收回。
    桌面端停在右上「指南针 / 定位 / 视角」三件套正上方：右缘与三件套对齐，
    整体位于右侧地图工具列左侧；三件套下移让位，迷你态与展开态均不碰工具列。 */
+/* GPU 监控卡悬停展开时，被卡片覆盖的其他 HUD 功能组件（三件套 / 天气台 /
+   工具列 / 底部坞 / 详情卡等）由 overlapHider 打上 data-overlap-hidden，
+   只隐藏视觉与交互，不改布局和组件自身状态；卡片收起后自动恢复。 */
+[data-overlap-hidden='true'] {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 #gpu-badge {
   --gpu-mini-w: 320px;
   --gpu-card-w: 380px;

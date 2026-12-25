@@ -4,10 +4,13 @@
  * - 迷你态只显示主 WebGL context 的 GPU 全名，宽度按内容实测，不省略；
  * - 悬停像左侧航班状态栈一样丝滑展开（宽度/内边距 + grid 0fr→1fr，
  *   果冻弹簧由 panelJelly 统一提供），移出 260ms 后收回迷你态；
+ * - 悬停展开时自动临时隐藏被卡片覆盖的其他 HUD 功能组件（三件套、天气台等），
+ *   收起后恢复；其他功能组件有重叠时同样避让，不再叠在卡片上。
  * - 展开卡显示实时遥测（显存/温度/功率/利用率曲线 + 参数），数据来自
  *   同源 `/api/gpu`（server.mjs / Vite 共用 provider，底层 nvidia-smi）；
  * - 只在可见时轮询（展开 1s / 收起 4s），页面隐藏时暂停；卸载时清理全部监听。
  */
+import { createOverlapHider } from './overlapHider.js';
 import {
   GPU_HISTORY_LIMIT,
   SPARK_GEOMETRY,
@@ -34,6 +37,9 @@ const HOVER_CLOSE_MS = 260;
 const POLL_OPEN_MS = 1000;
 const POLL_IDLE_MS = 4000;
 const MOBILE_QUERY = '(max-width: 720px)';
+const PORTRAIT_QUERY = '(max-width: 720px) and (orientation: portrait)';
+const OVERLAP_EXPAND_SETTLE_MS = 600;
+const OVERLAP_COLLAPSE_SETTLE_MS = 480;
 
 const METRIC_DEFS = [
   { key: 'vram', label: 'VRAM usage' },
@@ -199,6 +205,8 @@ export function createGpuBadge({
   pollOpenMs = POLL_OPEN_MS,
   pollIdleMs = POLL_IDLE_MS,
   historyLimit = GPU_HISTORY_LIMIT,
+  overlapExpandMs = OVERLAP_EXPAND_SETTLE_MS,
+  overlapCollapseMs = OVERLAP_COLLAPSE_SETTLE_MS,
 }) {
   const displayGpu = gpuLabel || t('GPU model unreadable');
   const root = doc.createElement('section');
@@ -327,6 +335,7 @@ export function createGpuBadge({
   root.append(head, fold);
 
   const history = createGpuHistory(historyLimit);
+  const overlapHider = createOverlapHider({ doc, exclude: root });
   let state = 'loading';
   let expanded = false;
   let hovering = false;
@@ -334,6 +343,11 @@ export function createGpuBadge({
   let lastPointerType = 'mouse';
   let closeTimer = 0;
   let pollTimer = 0;
+  let overlapTimer = 0;
+  let overlapFrame = 0;
+  let overlapSettled = false;
+  let lastExpandedRect = null;
+  let lastExpandedViewport = '';
   let abortCtrl = null;
   let disposed = false;
 
@@ -448,6 +462,7 @@ export function createGpuBadge({
       updated.textContent = '—';
     }
     paintFallback();
+    scheduleOverlapRefresh();
   }
 
   function clearCloseTimer() {
@@ -462,6 +477,114 @@ export function createGpuBadge({
       clearTimeout(pollTimer);
       pollTimer = 0;
     }
+  }
+
+  function clearOverlapTimer() {
+    if (overlapTimer) {
+      clearTimeout(overlapTimer);
+      overlapTimer = 0;
+    }
+  }
+
+  function clearOverlapFrame() {
+    if (overlapFrame) {
+      clearTimeout(overlapFrame);
+      overlapFrame = 0;
+    }
+  }
+
+  function viewportKey() {
+    const width = win.innerWidth ?? doc.documentElement?.clientWidth ?? 0;
+    const height = win.innerHeight ?? doc.documentElement?.clientHeight ?? 0;
+    return `${width}x${height}`;
+  }
+
+  function computedRootStyle() {
+    try {
+      return win.getComputedStyle?.(root) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 悬停刚开始、卡片仍是迷你尺寸时，估算展开后的最终占位矩形，用于在
+   * 过渡第一帧前就把正下方的组件隐藏掉，避免动画过程中短暂叠压。
+   */
+  function predictedExpandedRect() {
+    const rect = root.getBoundingClientRect();
+    const portrait = Boolean(win.matchMedia?.(PORTRAIT_QUERY)?.matches);
+    const cs = computedRootStyle();
+    let targetW = rect.width;
+    if (!portrait) {
+      const cssW = parseFloat(cs?.getPropertyValue?.('--gpu-card-w') || '');
+      const cardW = Number.isFinite(cssW) && cssW > 0 ? cssW : 380;
+      const cssMaxW = parseFloat(cs?.maxWidth || '');
+      const maxW = Number.isFinite(cssMaxW) && cssMaxW > 0 ? cssMaxW : Infinity;
+      targetW = Math.min(cardW, maxW);
+    }
+    const innerH = Number(foldInner.scrollHeight) || 0;
+    const cssMaxH = parseFloat(cs?.maxHeight || '');
+    const maxH = Number.isFinite(cssMaxH) && cssMaxH > 0 ? cssMaxH : Infinity;
+    // 折叠→展开：上下 padding 增加 8px，标题 padding-bottom + margin 增加 16px。
+    const targetH = Math.min(maxH, rect.height + innerH + 24);
+    const left = portrait ? rect.left : rect.right - targetW;
+    return {
+      left,
+      top: rect.top,
+      right: left + targetW,
+      bottom: rect.top + targetH,
+      width: targetW,
+      height: targetH,
+    };
+  }
+
+  function footprintForExpand() {
+    const key = viewportKey();
+    if (lastExpandedRect && lastExpandedViewport === key) {
+      return lastExpandedRect;
+    }
+    return predictedExpandedRect();
+  }
+
+  function updateOverlapWithActualRect() {
+    if (disposed || !expanded) return;
+    const rect = root.getBoundingClientRect();
+    if (!rect || !(rect.width > 0)) return;
+    lastExpandedRect = rect;
+    lastExpandedViewport = viewportKey();
+    overlapHider.update(rect);
+  }
+
+  function scheduleOverlapRefresh() {
+    if (overlapFrame || disposed || !expanded || !overlapSettled) return;
+    overlapFrame = setTimeout(() => {
+      overlapFrame = 0;
+      if (expanded && overlapSettled && !disposed) {
+        updateOverlapWithActualRect();
+      }
+    }, 0);
+  }
+
+  function scheduleOverlapSettle() {
+    clearOverlapTimer();
+    overlapSettled = false;
+    overlapTimer = setTimeout(() => {
+      overlapTimer = 0;
+      if (disposed || !expanded) return;
+      overlapSettled = true;
+      updateOverlapWithActualRect();
+    }, overlapExpandMs);
+  }
+
+  function scheduleOverlapRestore() {
+    clearOverlapTimer();
+    clearOverlapFrame();
+    overlapSettled = false;
+    overlapTimer = setTimeout(() => {
+      overlapTimer = 0;
+      if (!expanded) overlapHider.restore();
+    }, overlapCollapseMs);
   }
 
   function schedulePoll() {
@@ -517,6 +640,13 @@ export function createGpuBadge({
 
   function applyExpanded(next) {
     if (expanded === next) return;
+    if (next) {
+      clearOverlapTimer();
+      clearOverlapFrame();
+      overlapSettled = false;
+      // 先按最终展开占位隐藏重叠组件，再启动展开动画，避免第一帧压住三件套。
+      overlapHider.update(footprintForExpand());
+    }
     expanded = next;
     root.dataset.expanded = String(next);
     root.setAttribute('aria-expanded', String(next));
@@ -525,8 +655,10 @@ export function createGpuBadge({
       clearCloseTimer();
       render();
       requestNow();
+      scheduleOverlapSettle();
     } else {
       schedulePoll();
+      scheduleOverlapRestore();
     }
   }
 
@@ -627,7 +759,18 @@ export function createGpuBadge({
   }
 
   function onResize() {
-    if (!expanded) measureMiniWidth();
+    if (!expanded) {
+      measureMiniWidth();
+      return;
+    }
+    lastExpandedRect = null;
+    clearOverlapFrame();
+    overlapFrame = setTimeout(() => {
+      overlapFrame = 0;
+      if (!expanded || disposed) return;
+      if (overlapSettled) updateOverlapWithActualRect();
+      else overlapHider.update(predictedExpandedRect());
+    }, 0);
   }
 
   root.addEventListener('pointerenter', onPointerEnter);
@@ -669,6 +812,9 @@ export function createGpuBadge({
       disposed = true;
       clearCloseTimer();
       clearPollTimer();
+      clearOverlapTimer();
+      clearOverlapFrame();
+      overlapHider.restore();
       abortCtrl?.abort();
       root.removeEventListener('pointerenter', onPointerEnter);
       root.removeEventListener('pointerleave', onPointerLeave);

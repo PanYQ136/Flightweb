@@ -3,8 +3,9 @@
  * 断言：迷你态显示完整 GPU 名（无省略）、不在 #map-controls 内、3D 徽标已移除；
  * 桌面端迷你态停在「指南针/定位/视角」三件套正上方（右缘对齐、不重叠、不碰工具列）；
  * 真实鼠标悬停后宽度/高度丝滑展开成完整卡片，展示 4 条实时曲线与参数；
- * 鼠标移出 260ms 后收回迷你态；桌面/手机竖屏/窄屏/矮横屏均不溢出、不碰工具列与底部坞。
- * 桌面展开卡片允许完整覆盖正下方的三件套（不允许半遮挡）；工具列、底部坞始终不得相交。
+ * 展开时与卡片相交的其他 HUD 功能组件（桌面端的三件套等）必须被临时隐藏，
+ * 鼠标移出后卡片收回迷你态且隐藏组件全部恢复；
+ * 桌面/手机竖屏/窄屏/矮横屏均不溢出、不碰工具列与底部坞。
  *
  * 走 `node scripts/run-ego.mjs scripts/verify-gpu-badge-ego.mjs [url]`。
  */
@@ -40,6 +41,47 @@ const READ_PAGE = () => {
   const name = badge.querySelector('#gpu-label');
   const foldInner = badge.querySelector('.gpu-fold-inner');
   const text = (sel) => badge.querySelector(sel)?.textContent?.trim() ?? null;
+  const OVERLAP_SELECTOR =
+    '#flight-status, #map-controls, #map-tools, #weather-suite, #airport-detail, #flight-detail, #demo-scenario-panel, #command-dock, #command-dock .cd-search, #command-dock .cd-overlay, #dock-extras, #camera-altitude, #settings-panel';
+  const overlapHidden = [
+    ...document.querySelectorAll('[data-overlap-hidden="true"]'),
+  ].map((el) => el.id || el.className || el.tagName.toLowerCase());
+  const hiddenNotOverlapping = [
+    ...document.querySelectorAll('[data-overlap-hidden="true"]'),
+  ]
+    .filter((el) => {
+      const b = el.getBoundingClientRect();
+      return !(
+        b.width > 0 &&
+        b.height > 0 &&
+        b.left < r.right - 0.5 &&
+        b.right > r.left + 0.5 &&
+        b.top < r.bottom - 0.5 &&
+        b.bottom > r.top + 0.5
+      );
+    })
+    .map((el) => el.id || el.className || el.tagName.toLowerCase());
+  const visibleOverlaps = [...document.querySelectorAll(OVERLAP_SELECTOR)]
+    .filter((el) => {
+      if (el.hidden) return false;
+      const cs = getComputedStyle(el);
+      if (
+        cs.display === 'none' ||
+        cs.visibility === 'hidden' ||
+        Number(cs.opacity) === 0
+      )
+        return false;
+      const b = el.getBoundingClientRect();
+      return (
+        b.width > 0 &&
+        b.height > 0 &&
+        b.left < r.right - 0.5 &&
+        b.right > r.left + 0.5 &&
+        b.top < r.bottom - 0.5 &&
+        b.bottom > r.top + 0.5
+      );
+    })
+    .map((el) => el.id || el.className || el.tagName.toLowerCase());
   return {
     exists: true,
     expanded: badge.dataset.expanded,
@@ -73,6 +115,22 @@ const READ_PAGE = () => {
       : false,
     rootScrolls: badge.scrollHeight > badge.clientHeight + 1,
     docOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+    overlapHidden,
+    hiddenNotOverlapping,
+    visibleOverlaps,
+    mapControlsHidden: Boolean(
+      document
+        .querySelector('#map-controls')
+        ?.hasAttribute('data-overlap-hidden'),
+    ),
+    mapToolsHidden: Boolean(
+      document.querySelector('#map-tools')?.hasAttribute('data-overlap-hidden'),
+    ),
+    commandDockHidden: Boolean(
+      document
+        .querySelector('#command-dock')
+        ?.hasAttribute('data-overlap-hidden'),
+    ),
     mapControls: rect('#map-controls'),
     mapTools: rect('#map-tools'),
     flightStatus: rect('#flight-status'),
@@ -107,16 +165,6 @@ const intersects = (a, b) => {
   if (!a || !b) return false;
   return (
     a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
-  );
-};
-
-const containsRect = (outer, inner) => {
-  if (!outer || !inner) return false;
-  return (
-    outer.left <= inner.left + 1 &&
-    outer.top <= inner.top + 1 &&
-    outer.right + 1 >= inner.right &&
-    outer.bottom + 1 >= inner.bottom
   );
 };
 
@@ -175,6 +223,10 @@ function failuresFor(state, label, viewport) {
   if (state.rect.top < 0 || state.rect.bottom > height + 1)
     bad.push(`垂直溢出: ${JSON.stringify(state.rect)} vs ${height}`);
   if (state.docOverflow) bad.push('页面出现横向滚动');
+  if (state.overlapHidden.length)
+    bad.push(`迷你态仍有被避让隐藏的组件: ${state.overlapHidden.join(',')}`);
+  if (state.visibleOverlaps.length)
+    bad.push(`迷你态与功能组件相交: ${state.visibleOverlaps.join(',')}`);
   if (intersects(state.rect, state.mapControls))
     bad.push('迷你态与 #map-controls 相交');
   if (intersects(state.rect, state.mapTools))
@@ -220,17 +272,21 @@ function expandedFailures(state, viewport) {
   if (state.rect.top < 0 || state.rect.bottom > height + 1)
     bad.push(`垂直溢出: ${JSON.stringify(state.rect)} vs ${height}`);
   if (state.docOverflow) bad.push('展开后页面出现横向滚动');
-  if (intersects(state.rect, state.mapControls)) {
-    if (
-      !isDesktopStack(width, height) ||
-      !containsRect(state.rect, state.mapControls)
-    )
-      bad.push('展开态与 #map-controls 半遮挡');
+  if (state.visibleOverlaps.length)
+    bad.push(`展开态仍与功能组件重叠: ${state.visibleOverlaps.join(',')}`);
+  if (isDesktopStack(width, height)) {
+    if (!state.mapControlsHidden)
+      bad.push('桌面端展开时 #map-controls 未被临时隐藏');
+    if (state.mapToolsHidden)
+      bad.push('桌面端展开时误隐藏了未重叠的 #map-tools');
+    if (state.commandDockHidden)
+      bad.push('桌面端展开时误隐藏了未重叠的 #command-dock');
   }
-  if (intersects(state.rect, state.mapTools))
-    bad.push('展开态与 #map-tools 相交');
-  if (intersects(state.rect, state.commandDock))
-    bad.push('展开态与 #command-dock 相交');
+  if (state.hiddenNotOverlapping?.length) {
+    bad.push(
+      `误隐藏了与展开卡片不相交的组件: ${state.hiddenNotOverlapping.join(',')}`,
+    );
+  }
   return bad;
 }
 
@@ -292,8 +348,13 @@ try {
       undefined,
       { timeout: 5_000, polling: 50 },
     );
-    await page.waitForFunction(
-      () => {
+    // 用短间隔 page.evaluate 轮询而不是长时间 waitForFunction：本机 ego 配置里
+    // 页面空闲时会被浏览器翻译扩展弹出 Worker 错误遮罩，其全屏层会把真实鼠标
+    // 从徽标上挤走导致卡片提前收回；持续 evaluate 轮询不会触发该扩展空闲弹窗。
+    const sparkDeadline = Date.now() + 12_000;
+    let expandedSettled = false;
+    while (Date.now() < sparkDeadline) {
+      expandedSettled = await page.evaluate(() => {
         const b = document.querySelector('#gpu-badge');
         if (!b || b.dataset.expanded !== 'true' || b.__gevPanelJelly)
           return false;
@@ -311,10 +372,13 @@ try {
             return d.length > 12 && d.includes('Q');
           })
         );
-      },
-      undefined,
-      { timeout: 12_000, polling: 120 },
-    );
+      });
+      if (expandedSettled) break;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    if (!expandedSettled) {
+      throw new Error('GPU 卡片展开宽度或四路曲线在 12s 内未稳定');
+    }
     const expanded = await page.evaluate(READ_PAGE);
     caseReport.expanded = expanded;
     caseReport.expandedFailures = expandedFailures(expanded, viewport);
@@ -358,12 +422,18 @@ try {
       mini.rect.width,
       { timeout: 5_000, polling: 80 },
     );
+    await page.waitForFunction(
+      () => !document.querySelector('[data-overlap-hidden="true"]'),
+      undefined,
+      { timeout: 5_000, polling: 80 },
+    );
     const collapsed = await page.evaluate(READ_PAGE);
     caseReport.collapsed = {
       expanded: collapsed.expanded,
       width: collapsed.rect.width,
       foldHeight: collapsed.foldHeight,
       ariaExpanded: collapsed.ariaExpanded,
+      overlapHidden: collapsed.overlapHidden,
     };
     caseReport.collapseFailures = [];
     if (collapsed.expanded !== 'false')
@@ -374,6 +444,10 @@ try {
       );
     if (collapsed.foldHeight > 1)
       caseReport.collapseFailures.push(`foldHeight=${collapsed.foldHeight}`);
+    if (collapsed.overlapHidden.length)
+      caseReport.collapseFailures.push(
+        `收起后未恢复: ${collapsed.overlapHidden.join(',')}`,
+      );
 
     caseReport.ok =
       caseReport.miniFailures.length === 0 &&
