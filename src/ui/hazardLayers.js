@@ -14,6 +14,7 @@
  *  - 无定时器、无轮询；dispose 移除全部实体。
  */
 import * as Cesium from 'cesium';
+import { createEntityHorizonCuller } from '../view/horizonCulling.js';
 
 export const EARTHQUAKE_URL = '/api/earthquakes';
 export const SSN_QUAKES_URL = '/api/ssn-quakes';
@@ -464,10 +465,12 @@ export function createHazardLayers({
 
   const state = emptyState();
   const entities = { earthquakes: [], sigmet: [] };
+  const horizonCuller = createEntityHorizonCuller({ viewer });
   let disposed = false;
 
   const clearEntities = (key) => {
     for (const entity of entities[key]) {
+      horizonCuller.remove(entity);
       try {
         viewer.entities.remove(entity);
       } catch {
@@ -518,8 +521,10 @@ export function createHazardLayers({
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
         };
       }
-      track('earthquakes', viewer.entities.add(options));
+      const entity = track('earthquakes', viewer.entities.add(options));
+      horizonCuller.add(entity, options.position);
     }
+    horizonCuller.refresh();
   };
 
   const addSigmet = (items) => {
@@ -567,9 +572,11 @@ export function createHazardLayers({
             disableDepthTestDistance: Number.POSITIVE_INFINITY,
           };
         }
-        track('sigmet', viewer.entities.add(options));
+        const entity = track('sigmet', viewer.entities.add(options));
+        horizonCuller.add(entity, options.position);
       }
     }
+    horizonCuller.refresh();
   };
 
   const fetchJson = async (url) => {
@@ -649,6 +656,7 @@ export function createHazardLayers({
     disposed = true;
     clearEntities('earthquakes');
     clearEntities('sigmet');
+    horizonCuller.destroy();
     state.earthquakes = { active: false, summary: null };
     state.sigmet = { active: false, summary: null };
   }

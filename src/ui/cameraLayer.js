@@ -10,6 +10,7 @@
  */
 import * as Cesium from 'cesium';
 import { haversineKm } from './hazardLayers.js';
+import { createEntityHorizonCuller } from '../view/horizonCulling.js';
 
 export const CCTV_URL = '/api/cctv';
 export const CAMERA_KEYS = Object.freeze(['cameras']);
@@ -143,6 +144,7 @@ export function createCameraLayer({
   };
   const state = { cameras: { active: false, summary: null } };
   const entities = [];
+  const horizonCuller = createEntityHorizonCuller({ viewer });
   let popup = null;
   let mediaKey = null;
   let disposed = false;
@@ -150,6 +152,7 @@ export function createCameraLayer({
 
   const clearEntities = () => {
     for (const entity of entities) {
+      horizonCuller.remove(entity);
       try {
         viewer.entities.remove(entity);
       } catch {
@@ -369,8 +372,12 @@ export function createCameraLayer({
         };
       }
       const entity = viewer.entities.add(options);
-      if (entity) entities.push(entity);
+      if (entity) {
+        entities.push(entity);
+        horizonCuller.add(entity, options.position);
+      }
     }
+    horizonCuller.refresh();
     seq += 1;
     state.cameras = {
       active: true,
@@ -406,6 +413,7 @@ export function createCameraLayer({
     if (disposed) return;
     disposed = true;
     clearEntities();
+    horizonCuller.destroy();
     if (popup) {
       popup.remove();
       popup = null;

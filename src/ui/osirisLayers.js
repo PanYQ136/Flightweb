@@ -10,6 +10,7 @@
  * getActiveCount/getEntityCounts/isActive；默认关闭、开启才请求、失败不残留。
  */
 import * as Cesium from 'cesium';
+import { createEntityHorizonCuller } from '../view/horizonCulling.js';
 
 export const FIRES_URL = '/api/fires';
 export const ALERTS_URL = '/api/hazard-alerts';
@@ -476,10 +477,12 @@ export function createExtraHazardLayers({
     space: [],
     sentinel: [],
   };
+  const horizonCuller = createEntityHorizonCuller({ viewer });
   let disposed = false;
 
   const clearEntities = (key) => {
     for (const entity of entities[key]) {
+      horizonCuller.remove(entity);
       try {
         viewer.entities.remove(entity);
       } catch {
@@ -541,8 +544,10 @@ export function createExtraHazardLayers({
       if ((f.frp ?? 0) >= 100) {
         options.label = labelOptions(`FRP ${frp} MW`, '#ffd9a8');
       }
-      track('fires', viewer.entities.add(options));
+      const entity = track('fires', viewer.entities.add(options));
+      horizonCuller.add(entity, options.position);
     }
+    horizonCuller.refresh();
   };
 
   const addAlerts = (items) => {
@@ -561,8 +566,10 @@ export function createExtraHazardLayers({
       if (alertRank(a) >= 4 && a.title) {
         options.label = labelOptions(a.title, color);
       }
-      track('alerts', viewer.entities.add(options));
+      const entity = track('alerts', viewer.entities.add(options));
+      horizonCuller.add(entity, options.position);
     }
+    horizonCuller.refresh();
   };
 
   const addIoda = (items) => {
@@ -580,8 +587,10 @@ export function createExtraHazardLayers({
         6,
       );
       options.label = labelOptions(q.countryName || q.country, '#ddd6fe');
-      track('ioda', viewer.entities.add(options));
+      const entity = track('ioda', viewer.entities.add(options));
+      horizonCuller.add(entity, options.position);
     }
+    horizonCuller.refresh();
   };
 
   const addSentinel = (items) => {
@@ -599,12 +608,13 @@ export function createExtraHazardLayers({
       const color = Cesium.Color.fromCssColorString(SENTINEL_COLOR);
       const centerLon = (w + e) / 2;
       const centerLat = (south + n) / 2;
-      track(
+      const position = Cesium.Cartesian3.fromDegrees(centerLon, centerLat, 0);
+      const entity = track(
         'sentinel',
         viewer.entities.add({
           id: `hazard-sentinel-${i}`,
           name: `${s.platform || 'sentinel'} · ${s.id}`,
-          position: Cesium.Cartesian3.fromDegrees(centerLon, centerLat, 0),
+          position,
           polygon: {
             hierarchy: new Cesium.PolygonHierarchy(
               Cesium.Cartesian3.fromDegreesArray([
@@ -630,7 +640,9 @@ export function createExtraHazardLayers({
           ),
         }),
       );
+      horizonCuller.add(entity, position);
     }
+    horizonCuller.refresh();
   };
 
   const fetchJson = async (url) => {
@@ -715,6 +727,7 @@ export function createExtraHazardLayers({
       clearEntities(key);
       state[key] = { active: false, summary: null };
     }
+    horizonCuller.destroy();
   }
 
   const cloneEntry = (entry) => ({

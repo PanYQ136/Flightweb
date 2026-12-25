@@ -14,6 +14,7 @@ import {
   registerPickOwner,
   unregisterPickOwner,
 } from '../view/pickRegistry.js';
+import { isPointVisibleFromCamera } from '../view/horizonCulling.js';
 import {
   AIRPORT_FAVORITES_KEY,
   AIRPORT_FAVORITES_MAX,
@@ -125,11 +126,7 @@ export function isAirportPointVisibleFromCamera(
   pointPosition,
   surfaceNormal,
 ) {
-  if (!cameraPosition || !pointPosition || !surfaceNormal) return true;
-  const dx = cameraPosition.x - pointPosition.x;
-  const dy = cameraPosition.y - pointPosition.y;
-  const dz = cameraPosition.z - pointPosition.z;
-  return dx * surfaceNormal.x + dy * surfaceNormal.y + dz * surfaceNormal.z > 0;
+  return isPointVisibleFromCamera(cameraPosition, pointPosition, surfaceNormal);
 }
 
 export function createAirportLayer({

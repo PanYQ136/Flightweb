@@ -1,5 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as Cesium from 'cesium';
+import {
+  createEntityHorizonCuller,
+  isPointVisibleFromCamera,
+} from '../src/view/horizonCulling.js';
 import {
   mergeEarthquakeItems,
   validEarthquakeItems,
@@ -66,6 +71,35 @@ function makeViewer(extra = {}) {
       },
     },
     ...extra,
+  };
+}
+
+function makeCullingEnv() {
+  const listeners = new Set();
+  const viewer = makeViewer({
+    camera: { positionWC: { x: 12756274, y: 0, z: 0 } },
+    scene: {
+      preRender: {
+        addEventListener(fn) {
+          listeners.add(fn);
+        },
+        removeEventListener(fn) {
+          listeners.delete(fn);
+        },
+      },
+      requestRender() {},
+    },
+  });
+  return {
+    viewer,
+    listeners,
+    firePreRender() {
+      for (const fn of [...listeners]) fn();
+    },
+    moveCamera(position) {
+      viewer.camera.positionWC = position;
+      for (const fn of [...listeners]) fn();
+    },
   };
 }
 
@@ -652,4 +686,224 @@ test('摄像头图层：URL 净化、距离过滤排序、启用渲染与清理'
   layer.dispose();
   assert.equal(layer.getActiveCount(), 0);
   await assert.rejects(() => layer.enable(), /disposed/);
+});
+
+test('地平线剔除工具：点积判定、相机移动切换 show、空记录自动解绑', () => {
+  const front = Cesium.Cartesian3.fromDegrees(0, 0, 0);
+  const back = Cesium.Cartesian3.fromDegrees(180, 0, 0);
+  const normalFront = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(
+    front,
+    new Cesium.Cartesian3(),
+  );
+  const normalBack = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(
+    back,
+    new Cesium.Cartesian3(),
+  );
+  const camFront = new Cesium.Cartesian3(12756274, 0, 0);
+  const camBack = new Cesium.Cartesian3(-12756274, 0, 0);
+  assert.equal(isPointVisibleFromCamera(camFront, front, normalFront), true);
+  assert.equal(isPointVisibleFromCamera(camFront, back, normalBack), false);
+  assert.equal(isPointVisibleFromCamera(camBack, back, normalBack), true);
+  assert.equal(isPointVisibleFromCamera(null, front, normalFront), true);
+
+  const env = makeCullingEnv();
+  const culler = createEntityHorizonCuller({ viewer: env.viewer });
+  const e1 = { show: true };
+  const e2 = { show: true };
+  culler.add(e1, front);
+  culler.add(e2, back);
+  culler.refresh();
+  assert.equal(culler.size(), 2);
+  assert.equal(env.listeners.size, 1);
+  assert.equal(e1.show, true);
+  assert.equal(e2.show, false);
+
+  // 相机未移动：preRender 短路，不重写 show。
+  e2.show = true;
+  env.firePreRender();
+  assert.equal(e2.show, true);
+
+  env.moveCamera(camBack);
+  assert.equal(e1.show, false);
+  assert.equal(e2.show, true);
+
+  culler.remove(e1);
+  assert.equal(env.listeners.size, 1);
+  culler.remove(e2);
+  assert.equal(env.listeners.size, 0);
+  assert.equal(culler.size(), 0);
+  culler.add(null, front);
+  culler.add(e1, null);
+  assert.equal(culler.size(), 0);
+  culler.add(e1, front);
+  culler.refresh();
+  assert.equal(e1.show, false);
+  assert.equal(env.listeners.size, 1);
+  culler.clear();
+  assert.equal(env.listeners.size, 0);
+});
+
+test('扩展灾害图层：火点/警报/IODA/Sentinel 点与标签、多边形随相机剔除', async () => {
+  const env = makeCullingEnv();
+  const firePayload = {
+    ok: true,
+    fetchedAt: NOW,
+    items: [
+      { id: 'front', lat: 0, lon: 0, frp: 120, satellite: 'A' },
+      { id: 'back', lat: 0, lon: 180, frp: 20, satellite: 'T' },
+    ],
+  };
+  const alertPayload = {
+    ok: true,
+    fetchedAt: NOW,
+    items: [
+      {
+        id: 'a-front',
+        source: 'nws',
+        title: 'Front Alert',
+        severity: 'severe',
+        lat: 0,
+        lon: 0,
+      },
+      {
+        id: 'a-back',
+        source: 'nws',
+        title: 'Back Alert',
+        severity: 'minor',
+        lat: 0,
+        lon: 180,
+      },
+    ],
+  };
+  const iodaPayload = {
+    ok: true,
+    fetchedAt: NOW,
+    items: [
+      {
+        id: 'i-front',
+        country: 'FR',
+        countryName: 'Front',
+        lat: 0,
+        lon: 0,
+        score: 5000,
+      },
+      {
+        id: 'i-back',
+        country: 'BK',
+        countryName: 'Back',
+        lat: 0,
+        lon: 180,
+        score: 100,
+      },
+    ],
+  };
+  const sentinelUrl = `${SENTINEL_URL}?lat=0.000&lon=0.000&days=14&r=0.5`;
+  const sentinelPayload = {
+    ok: true,
+    fetchedAt: NOW,
+    upstream: 'element84',
+    items: [
+      {
+        id: 's-front',
+        platform: 'sentinel-2a',
+        collection: 'sentinel-2-l2a',
+        datetime: '2026-12-24T00:00:00Z',
+        bbox: [-1, -1, 1, 1],
+      },
+      {
+        id: 's-back',
+        platform: 'sentinel-2b',
+        collection: 'sentinel-2-l2a',
+        datetime: '2026-12-23T00:00:00Z',
+        bbox: [175, -1, 179, 1],
+      },
+    ],
+  };
+  const fetchImpl = makeFetch({
+    [FIRES_URL]: firePayload,
+    [ALERTS_URL]: alertPayload,
+    [IODA_URL]: iodaPayload,
+    [sentinelUrl]: sentinelPayload,
+  });
+  const layers = createExtraHazardLayers({
+    viewer: env.viewer,
+    fetchImpl,
+    getCenter: () => ({ lat: 0, lon: 0 }),
+  });
+
+  await layers.enable('fires');
+  await layers.enable('alerts');
+  await layers.enable('ioda');
+  await layers.enable('sentinel');
+  assert.equal(env.listeners.size, 1);
+
+  const pairs = [
+    ['hazard-fire-0', 'hazard-fire-1'],
+    ['hazard-alert-0', 'hazard-alert-1'],
+    ['hazard-ioda-0', 'hazard-ioda-1'],
+    ['hazard-sentinel-0', 'hazard-sentinel-1'],
+  ];
+  for (const [frontId, backId] of pairs) {
+    const front = env.viewer.entities.get(frontId);
+    const back = env.viewer.entities.get(backId);
+    assert.ok(front && back, `${frontId}/${backId} rendered`);
+    assert.equal(front.show, true, `${frontId} front visible`);
+    assert.equal(back.show, false, `${backId} back hidden`);
+  }
+  assert.ok(env.viewer.entities.get('hazard-fire-0').label);
+  assert.ok(env.viewer.entities.get('hazard-alert-0').label);
+  assert.ok(env.viewer.entities.get('hazard-ioda-0').label);
+  const sentinelFront = env.viewer.entities.get('hazard-sentinel-0');
+  const sentinelBack = env.viewer.entities.get('hazard-sentinel-1');
+  assert.ok(sentinelFront.polygon && sentinelFront.label);
+  assert.ok(sentinelBack.polygon && sentinelBack.label);
+
+  env.moveCamera({ x: -12756274, y: 0, z: 0 });
+  for (const [frontId, backId] of pairs) {
+    assert.equal(env.viewer.entities.get(frontId).show, false);
+    assert.equal(env.viewer.entities.get(backId).show, true);
+  }
+
+  for (const key of ['fires', 'alerts', 'ioda', 'sentinel']) {
+    layers.disable(key);
+  }
+  assert.equal(env.listeners.size, 0);
+  assert.equal(env.viewer.entities.size, 0);
+  layers.dispose();
+});
+
+test('摄像头图层：点与标签随相机切换显隐，关闭后解绑', async () => {
+  const env = makeCullingEnv();
+  const url = `${CCTV_URL}?lat=0.000&lng=0.000&radius=200`;
+  const payload = {
+    ok: true,
+    cameras: [
+      { id: 'front', lat: 0.5, lng: 0.5, name: 'Front Cam' },
+      { id: 'back', lat: 0, lng: 180, name: 'Back Cam' },
+    ],
+  };
+  const fetchImpl = makeFetch({ [url]: payload });
+  const layer = createCameraLayer({
+    viewer: env.viewer,
+    fetchImpl,
+    getCenter: () => ({ lat: 0, lng: 0 }),
+    radiusDeg: 200,
+  });
+  const summary = await layer.enable();
+  assert.equal(summary.rendered, 2);
+  assert.equal(env.listeners.size, 1);
+  const front = env.viewer.entities.get('cctv-cam-0-0');
+  const back = env.viewer.entities.get('cctv-cam-0-1');
+  assert.ok(front.label && back.label);
+  assert.equal(front.show, true);
+  assert.equal(back.show, false);
+
+  env.moveCamera({ x: -12756274, y: 0, z: 0 });
+  assert.equal(front.show, false);
+  assert.equal(back.show, true);
+
+  layer.disable();
+  assert.equal(env.listeners.size, 0);
+  assert.equal(env.viewer.entities.size, 0);
+  layer.dispose();
 });

@@ -19,7 +19,7 @@ import {
 } from '../src/ui/hazardLayers.js';
 import { formatAltitudeRange } from '../src/ui/weatherSuite.js';
 
-function makeViewer() {
+function makeViewer(extra = {}) {
   const map = new Map();
   return {
     entities: {
@@ -42,6 +42,36 @@ function makeViewer() {
       get(id) {
         return map.get(id);
       },
+    },
+    ...extra,
+  };
+}
+
+function makeCullingEnv() {
+  const listeners = new Set();
+  const viewer = makeViewer({
+    camera: { positionWC: { x: 12756274, y: 0, z: 0 } },
+    scene: {
+      preRender: {
+        addEventListener(fn) {
+          listeners.add(fn);
+        },
+        removeEventListener(fn) {
+          listeners.delete(fn);
+        },
+      },
+      requestRender() {},
+    },
+  });
+  return {
+    viewer,
+    listeners,
+    firePreRender() {
+      for (const fn of [...listeners]) fn();
+    },
+    moveCamera(position) {
+      viewer.camera.positionWC = position;
+      for (const fn of [...listeners]) fn();
     },
   };
 }
@@ -505,4 +535,114 @@ test('P2 控制器：缺少 viewer/fetch 时安全降级，开启抛不可用', 
   await assert.rejects(() => layers.enable('earthquakes'), /unavailable/);
   layers.disable('sigmet');
   layers.dispose();
+});
+
+test('地平线剔除：地震点/标签与 SIGMET 多边形/标签随相机切换显隐', async () => {
+  const env = makeCullingEnv();
+  const quakePayload = {
+    ok: true,
+    source: 'USGS',
+    fetchedAt: '2026-12-25T00:00:00Z',
+    items: [
+      {
+        id: 'front',
+        mag: 5.5,
+        place: 'Front',
+        time: '2026-12-25T01:00:00Z',
+        lat: 0,
+        lon: 0,
+        tsunami: 0,
+      },
+      {
+        id: 'back',
+        mag: 5.5,
+        place: 'Back',
+        time: '2026-12-25T02:00:00Z',
+        lat: 0,
+        lon: 180,
+        tsunami: 0,
+      },
+    ],
+  };
+  const sigmetPayload = {
+    ok: true,
+    source: 'NOAA AWC',
+    fetchedAt: '2026-12-25T00:00:00Z',
+    items: [
+      {
+        id: 's-front',
+        station: 'FRNT',
+        hazardGroup: 'TS',
+        validFrom: '2026-12-25T01:00:00Z',
+        validTo: '2026-12-25T03:00:00Z',
+        polygons: [
+          [
+            [-5, -5],
+            [5, -5],
+            [5, 5],
+            [-5, 5],
+            [-5, -5],
+          ],
+        ],
+      },
+      {
+        id: 's-back',
+        station: 'BACK',
+        hazardGroup: 'TS',
+        validFrom: '2026-12-25T01:00:00Z',
+        validTo: '2026-12-25T03:00:00Z',
+        polygons: [
+          [
+            [175, -5],
+            [179, -5],
+            [179, 5],
+            [175, 5],
+            [175, -5],
+          ],
+        ],
+      },
+    ],
+  };
+  const fetchImpl = makeFetch({
+    [EARTHQUAKE_URL]: quakePayload,
+    [SSN_QUAKES_URL]: { ok: true, items: [] },
+    [SIGMET_URL]: sigmetPayload,
+  });
+  const layers = createHazardLayers({ viewer: env.viewer, fetchImpl });
+
+  await layers.enable('earthquakes');
+  await layers.enable('sigmet');
+  assert.equal(env.listeners.size, 1);
+
+  const quakeFront = env.viewer.entities.get('hazard-quake-0');
+  const quakeBack = env.viewer.entities.get('hazard-quake-1');
+  const sigmetFront = env.viewer.entities.get('hazard-sigmet-0-0');
+  const sigmetBack = env.viewer.entities.get('hazard-sigmet-1-0');
+  assert.ok(quakeFront.label && quakeBack.label);
+  assert.ok(sigmetFront.polygon && sigmetFront.label);
+  assert.ok(sigmetBack.polygon && sigmetBack.label);
+  assert.equal(quakeFront.show, true);
+  assert.equal(quakeBack.show, false);
+  assert.equal(sigmetFront.show, true);
+  assert.equal(sigmetBack.show, false);
+
+  // 相机未移动：preRender 短路，不重写已切换的 show。
+  quakeBack.show = true;
+  env.firePreRender();
+  assert.equal(quakeBack.show, true);
+
+  // 相机移到背面：前后实体整体翻转（点、标签、多边形一起）。
+  env.moveCamera({ x: -12756274, y: 0, z: 0 });
+  assert.equal(quakeFront.show, false);
+  assert.equal(quakeBack.show, true);
+  assert.equal(sigmetFront.show, false);
+  assert.equal(sigmetBack.show, true);
+
+  layers.disable('earthquakes');
+  assert.equal(env.listeners.size, 1);
+  layers.disable('sigmet');
+  assert.equal(env.listeners.size, 0);
+  assert.equal(env.viewer.entities.size, 0);
+  layers.dispose();
+  assert.equal(env.listeners.size, 0);
 });
