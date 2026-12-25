@@ -276,7 +276,9 @@ export function createCommandDock({
       if (b) b.textContent = `${t(label)}${counts[key]}`;
     }
     clearSaved.textContent =
-      scope === 'favorites' ? t('Clear favorites') : t('Clear recent');
+      scope === 'favorites'
+        ? t('Clear favorite flights')
+        : t('Clear flight history');
   };
 
   const resolveSaved = (entry) => {
@@ -816,6 +818,14 @@ export function createCommandDock({
     replayTab.icon.textContent = '■';
     markOverlayOpened(REPLAY_OVERLAY_ID);
     dispatchOpen(REPLAY_OVERLAY_ID);
+    const win = doc.defaultView ?? globalThis.window;
+    const Ctor = win?.CustomEvent || globalThis.CustomEvent;
+    if (
+      typeof win?.dispatchEvent === 'function' &&
+      typeof Ctor === 'function'
+    ) {
+      win.dispatchEvent(new Ctor('gev:replay-opened'));
+    }
     hideReplayNote();
   }
   function closeReplayPanel({ restoreFocus = false } = {}) {
@@ -1009,7 +1019,7 @@ export function createCommandDock({
       input.setAttribute('aria-label', t('Search aircraft'));
       root.setAttribute('aria-label', t('Command dock'));
       tabsHost.setAttribute('aria-label', t('Command dock'));
-      scopesEl.setAttribute('aria-label', t('Search scope'));
+      scopesEl.setAttribute('aria-label', t('Flight search scope'));
       filtersEl.setAttribute('aria-label', t('Flight filters'));
       searchBtn.title = t('Search aircraft');
       searchBtn.setAttribute('aria-label', t('Search aircraft'));

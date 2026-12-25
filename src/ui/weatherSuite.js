@@ -298,13 +298,16 @@ export function createWeatherSuite({
   const header = mk('div', 'ws-head');
   const title = mk('b', 'ws-title', t('Weather station'));
   title.id = 'ws-title';
+  const activeCount = mk('span', 'ws-active-count', '');
+  activeCount.id = 'ws-active-count';
+  activeCount.hidden = true;
   const close = mk('button', 'ws-close', '×');
   close.type = 'button';
   close.setAttribute('aria-label', t('Close'));
   close.addEventListener('click', () => {
     doc.dispatchEvent(new CustomEvent('weather-suite-dismiss'));
   });
-  header.append(title, close);
+  header.append(title, activeCount, close);
 
   const airportRow = mk('div', 'ws-airport-row');
   const select = doc.createElement('select');
@@ -318,10 +321,13 @@ export function createWeatherSuite({
   const nearest = mk('button', 'ws-btn ws-airport-near', t('Nearest'));
   nearest.type = 'button';
   nearest.id = 'ws-airport-near';
-  const load = mk('button', 'ws-btn ws-airport-load', t('Load weather'));
-  load.type = 'button';
-  load.id = 'ws-load';
-  airportRow.append(select, nearest, load);
+  airportRow.append(select, nearest);
+  const airportHint = mk(
+    'p',
+    'ws-row-hint ws-airport-hint',
+    t('Airport list: China only · Nearest within 300 km'),
+  );
+  airportHint.id = 'ws-airport-hint';
 
   const briefing = mk('div', 'ws-briefing');
   briefing.id = 'ws-briefing';
@@ -338,7 +344,17 @@ export function createWeatherSuite({
     legend.appendChild(item);
   }
 
-  const layersTitle = mk('div', 'ws-section-title', t('Weather layers'));
+  const layersHead = mk('div', 'ws-layers-head');
+  const layersTitle = mk('span', 'ws-section-title', t('Weather layers'));
+  const closeLayers = mk(
+    'button',
+    'ws-btn ws-close-layers',
+    t('Close all layers'),
+  );
+  closeLayers.type = 'button';
+  closeLayers.id = 'ws-close-layers';
+  closeLayers.disabled = true;
+  layersHead.append(layersTitle, closeLayers);
   const layerList = mk('div', 'ws-layer-list');
   const hazardBriefing = mk('div', 'ws-hazard-briefing');
   hazardBriefing.id = 'ws-hazard-briefing';
@@ -363,31 +379,68 @@ export function createWeatherSuite({
     ['cameras', 'Public cameras'],
     ['lightning', 'Lightning'],
   ];
+  const LABELS = new Map(items);
+  const GROUPS = [
+    {
+      id: 'airport-route',
+      title: 'Airports & routes',
+      keys: ['metar', 'route', 'sigmet', 'typhoon'],
+    },
+    {
+      id: 'weather',
+      title: 'Weather layers',
+      keys: ['wind', 'radar', 'cloud', 'gfs'],
+    },
+    {
+      id: 'hazards',
+      title: 'Hazards & monitoring',
+      keys: ['earthquakes', 'fires', 'alerts', 'ioda', 'space', 'sentinel'],
+    },
+    { id: 'cameras', title: 'Live cameras', keys: ['cameras'] },
+    { id: 'unavailable', title: 'Unavailable', keys: ['lightning'] },
+  ];
   const buttons = new Map();
   const state = Object.fromEntries(items.map(([k]) => [k, false]));
   const layers = { wind: [], typhoon: [], airport: [], route: [] };
   const weatherLayers = createWeatherLayers({ viewer });
   const cameraLayer = createCameraLayer({ viewer, t, host });
 
-  for (const [key, label] of items) {
-    const row = mk('div', 'ws-layer-row');
-    const b = mk('button', 'ws-btn', t(label));
-    b.type = 'button';
-    b.id = `ws-${key}`;
-    b.title = t(label);
-    b.setAttribute('aria-pressed', 'false');
-    b.dataset.layer = key;
-    if (key === 'lightning') {
-      b.disabled = true;
-      b.textContent = `${t(label)} · ${t('No stable free source')}`;
-      b.title = t('No stable free source');
+  const groupTitles = new Map();
+  for (const group of GROUPS) {
+    const section = mk('div', 'ws-layer-group');
+    section.dataset.group = group.id;
+    const head = mk('div', 'ws-group-title', t(group.title));
+    groupTitles.set(group.id, head);
+    section.appendChild(head);
+    for (const key of group.keys) {
+      const label = LABELS.get(key);
+      const row = mk('div', 'ws-layer-row');
+      const b = mk('button', 'ws-btn', t(label));
+      b.type = 'button';
+      b.id = `ws-${key}`;
+      b.title = t(label);
+      b.setAttribute('aria-pressed', 'false');
+      b.dataset.layer = key;
+      if (key === 'lightning') {
+        b.disabled = true;
+        b.textContent = `${t(label)} · ${t('No stable free source')}`;
+        b.title = t('No stable free source');
+      }
+      const error = mk('p', 'wx-error', '');
+      error.hidden = true;
+      row.append(b, error);
+      if (key === 'route') {
+        const hint = mk('p', 'ws-row-hint', '');
+        hint.id = 'ws-route-hint';
+        hint.hidden = true;
+        row.appendChild(hint);
+      }
+      buttons.set(key, b);
+      section.appendChild(row);
     }
-    const error = mk('p', 'wx-error', '');
-    error.hidden = true;
-    row.append(b, error);
-    buttons.set(key, b);
-    layerList.appendChild(row);
+    layerList.appendChild(section);
   }
+  const routeHint = layerList.querySelector('#ws-route-hint');
 
   const radarControls = mk('div', 'ws-radar-controls');
   radarControls.hidden = true;
@@ -427,9 +480,10 @@ export function createWeatherSuite({
   panel.append(
     header,
     airportRow,
+    airportHint,
     briefing,
     legend,
-    layersTitle,
+    layersHead,
     layerList,
     hazardBriefing,
     radarControls,
@@ -454,6 +508,44 @@ export function createWeatherSuite({
     clearGroup('typhoon');
     clearGroup('airport');
     clearGroup('route');
+  };
+
+  const emitLayersChanged = () => {
+    const count = Object.values(state).filter(Boolean).length;
+    activeCount.hidden = count === 0;
+    activeCount.textContent = count ? t('{n} active', { n: count }) : '';
+    closeLayers.disabled = count === 0;
+    const Ctor = doc.defaultView?.CustomEvent || globalThis.CustomEvent;
+    if (typeof doc.dispatchEvent === 'function' && typeof Ctor === 'function') {
+      doc.dispatchEvent(
+        new Ctor('weather-layers-changed', { detail: { count } }),
+      );
+    }
+  };
+
+  const syncRouteAvailability = () => {
+    const b = buttons.get('route');
+    if (!b) return;
+    if (state.route) {
+      b.disabled = false;
+      b.title = t('Route weather');
+      routeHint.hidden = true;
+      routeHint.textContent = '';
+      return;
+    }
+    const resolved = resolveTrackedRoute(flights?.getTrackedDetail?.());
+    if (resolved.ok) {
+      b.disabled = false;
+      b.title = t('Route weather');
+      routeHint.hidden = true;
+      routeHint.textContent = '';
+      return;
+    }
+    const pending = resolved.messageKey === 'Route data is still loading';
+    b.disabled = !pending;
+    b.title = t(resolved.messageKey);
+    routeHint.hidden = false;
+    routeHint.textContent = t(resolved.messageKey);
   };
 
   const hazardBadges = (summary) => {
@@ -966,8 +1058,9 @@ export function createWeatherSuite({
         best = a;
       }
     }
-    return best;
+    return best ? { airport: best, distanceKm: bestDist } : null;
   };
+  const NEAREST_MAX_KM = 300;
 
   const fetchCached = async (key, url, parser) => {
     const hit = cache.get(key);
@@ -1029,10 +1122,8 @@ export function createWeatherSuite({
     for (const e of layers.airport) viewer.entities.remove(e);
     layers.airport = [];
     if (!metar && !taf) {
-      briefing.hidden = false;
-      briefing.appendChild(
-        mk('p', 'ws-empty', t('Airport weather unavailable')),
-      );
+      briefing.replaceChildren();
+      briefing.hidden = true;
       return;
     }
     briefing.hidden = false;
@@ -1115,7 +1206,6 @@ export function createWeatherSuite({
     const icao = String(select.value || activeAirport).toUpperCase();
     activeAirport = icao;
     const seq = ++loadSeq;
-    load.disabled = true;
     try {
       const result = await fetchWeather(icao);
       if (seq !== loadSeq || icao !== activeAirport) return null;
@@ -1127,18 +1217,18 @@ export function createWeatherSuite({
             : t('Airport weather unavailable'),
         );
       const b = buttons.get('metar');
+      const active = Boolean(result.metar || result.taf);
       if (b) {
-        state.metar = Boolean(result.metar);
+        state.metar = active;
         b.setAttribute('aria-pressed', String(state.metar));
       }
+      emitLayersChanged();
       return result;
     } catch {
       if (seq !== loadSeq || icao !== activeAirport) return null;
       renderBriefing(null, null, icao);
       if (!silent) notify(t('Airport weather unavailable'));
       return null;
-    } finally {
-      if (seq === loadSeq) load.disabled = false;
     }
   };
 
@@ -1445,6 +1535,8 @@ export function createWeatherSuite({
       state.route = false;
       buttons.get('route')?.setAttribute('aria-pressed', 'false');
     }
+    syncRouteAvailability();
+    emitLayersChanged();
   };
   const routeOwnerWindow = doc.defaultView ?? globalThis.window;
   routeOwnerWindow?.addEventListener(
@@ -1455,11 +1547,21 @@ export function createWeatherSuite({
     'gev:awareness-subject-cleared',
     resetRouteLayer,
   );
+  const onDetailEnrichment = (event) => {
+    if (panel.hidden) return;
+    const icao24 = event?.detail?.icao24;
+    const detail = flights?.getTrackedDetail?.();
+    if (!icao24 || detail?.icao24 === icao24) syncRouteAvailability();
+  };
+  routeOwnerWindow?.addEventListener(
+    'gev:detail-enrichment',
+    onDetailEnrichment,
+  );
 
   const enable = async (key) => {
     if (key === 'metar') {
       const result = await loadAirportWeather();
-      if (result?.metar) return true;
+      if (result?.metar || result?.taf) return true;
       showRowError(key, { messageKey: 'Airport weather unavailable' });
       return false;
     }
@@ -1543,6 +1645,7 @@ export function createWeatherSuite({
     if (key === 'metar') {
       for (const e of layers.airport) viewer.entities.remove(e);
       layers.airport = [];
+      briefing.hidden = true;
       return;
     }
     if (key === 'wind') clearGroup('wind');
@@ -1565,9 +1668,10 @@ export function createWeatherSuite({
     }
   };
 
+  let closingAll = false;
   const onToggle = async (key) => {
     const b = buttons.get(key);
-    if (!b || b.disabled) return;
+    if (!b || b.disabled || closingAll) return;
     const was = Boolean(state[key]);
     b.disabled = true;
     clearRowError(key);
@@ -1585,7 +1689,39 @@ export function createWeatherSuite({
       showRowError(key, { messageKey: 'Weather layer unavailable' });
     } finally {
       b.disabled = false;
+      syncRouteAvailability();
+      emitLayersChanged();
     }
+  };
+
+  const closeAllLayers = async () => {
+    if (closingAll) return;
+    const activeKeys = items.map(([key]) => key).filter((key) => state[key]);
+    if (!activeKeys.length) {
+      emitLayersChanged();
+      return;
+    }
+    closingAll = true;
+    closeLayers.disabled = true;
+    for (const key of activeKeys) {
+      const b = buttons.get(key);
+      if (b) b.disabled = true;
+      try {
+        await disable(key);
+      } catch {
+        /* keep clearing UI state even if an upstream layer throws */
+      }
+      state[key] = false;
+      b?.setAttribute('aria-pressed', 'false');
+      clearRowError(key);
+      if (b && key !== 'lightning') {
+        b.disabled = false;
+        syncRouteAvailability();
+      }
+    }
+    closingAll = false;
+    syncRouteAvailability();
+    emitLayersChanged();
   };
 
   const handlers = new Map();
@@ -1596,22 +1732,27 @@ export function createWeatherSuite({
     handlers.set(key, handler);
     b.addEventListener('click', handler);
   }
+  closeLayers.addEventListener('click', () => void closeAllLayers());
 
   select.addEventListener('change', () => {
     activeAirport = String(select.value || DEFAULT_METAR_ICAO).toUpperCase();
     if (state.metar) void loadAirportWeather({ silent: true });
   });
-  nearest.addEventListener('click', () => {
-    const airport = cameraAirport();
-    if (!airport) {
+  nearest.addEventListener('click', async () => {
+    await ensureAirports();
+    const nearestHit = cameraAirport();
+    if (!nearestHit) {
       notify(t('Move the camera to an airport area first'));
       return;
     }
-    activeAirport = airport.icao;
-    select.value = airport.icao;
+    if (nearestHit.distanceKm > NEAREST_MAX_KM) {
+      notify(t('No airport within 300 km (China airport list only)'));
+      return;
+    }
+    activeAirport = nearestHit.airport.icao;
+    select.value = nearestHit.airport.icao;
     if (state.metar) void loadAirportWeather({ silent: true });
   });
-  load.addEventListener('click', () => void loadAirportWeather());
   frameSelect.addEventListener('change', async () => {
     if (!radar) return;
     const index = Number(frameSelect.value);
@@ -1620,6 +1761,7 @@ export function createWeatherSuite({
     if (!radar.active) await radar.activate(index);
     state.radar = Boolean(radar.active);
     buttons.get('radar')?.setAttribute('aria-pressed', String(state.radar));
+    emitLayersChanged();
   });
   opacity.addEventListener('input', () => {
     radar?.setOpacity(Number(opacity.value) / 100);
@@ -1633,6 +1775,8 @@ export function createWeatherSuite({
       airportsRequested = true;
       void ensureAirports();
     }
+    syncRouteAvailability();
+    emitLayersChanged();
     void syncRadar();
   });
   observer.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
@@ -1650,15 +1794,22 @@ export function createWeatherSuite({
       title.textContent = t('Weather station');
       close.setAttribute('aria-label', t('Close'));
       select.setAttribute('aria-label', t('Airport'));
-      load.textContent = t('Load weather');
       nearest.textContent = t('Nearest');
+      closeLayers.textContent = t('Close all layers');
+      airportHint.textContent = t(
+        'Airport list: China only · Nearest within 300 km',
+      );
+      for (const group of GROUPS) {
+        const head = groupTitles.get(group.id);
+        if (head) head.textContent = t(group.title);
+      }
       briefing
         .querySelector('.ws-empty')
         ?.replaceChildren(t('Airport weather unavailable'));
       for (const [key, label] of items) {
         const b = buttons.get(key);
         if (!b) continue;
-        if (b.disabled) {
+        if (key === 'lightning') {
           b.textContent = `${t(label)} · ${t('No stable free source')}`;
           b.title = t('No stable free source');
         } else {
@@ -1666,6 +1817,7 @@ export function createWeatherSuite({
           b.title = t(label);
         }
       }
+      syncRouteAvailability();
       radarFrameLabel.textContent = t('Frame');
       radarOpacityLabel.textContent = t('Opacity');
       for (const [key, stateErr] of rowErrorState) {
@@ -1677,9 +1829,13 @@ export function createWeatherSuite({
       }
       syncRadar();
       renderHazardBriefing();
+      emitLayersChanged();
     },
     get hazards() {
       return hazards;
+    },
+    getActiveLayerCount() {
+      return Object.values(state).filter(Boolean).length;
     },
     loadAirportWeather,
     dispose() {
@@ -1690,6 +1846,10 @@ export function createWeatherSuite({
       routeOwnerWindow?.removeEventListener(
         'gev:awareness-subject-cleared',
         resetRouteLayer,
+      );
+      routeOwnerWindow?.removeEventListener(
+        'gev:detail-enrichment',
+        onDetailEnrichment,
       );
       observer.disconnect();
       clearAll();

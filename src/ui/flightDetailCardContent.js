@@ -49,7 +49,6 @@ export const DETAIL_CARD_HTML = `
     </div>
     <div class="fd-actions">
       <button type="button" class="fd-action fd-action-focus" hidden></button>
-      <button type="button" class="fd-action fd-action-airport" hidden></button>
       <button type="button" class="fd-action fd-action-replay" hidden></button>
       <button type="button" class="fd-action fd-action-favorite" hidden></button>
       <button type="button" class="fd-action fd-action-share"></button>

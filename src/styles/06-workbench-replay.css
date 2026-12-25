@@ -2,10 +2,9 @@
    仍接收指针/焦点；地图画布与坞本身永远不受影响。 */
 body.wb-hide-flight-status #flight-status,
 body.wb-hide-flight-detail #flight-detail,
-body.wb-hide-status-bar #status-bar,
 body.wb-hide-map-controls #map-controls,
+body.wb-hide-camera-altitude #camera-altitude,
 body.wb-hide-map-tools #map-tools,
-body.wb-hide-gpu-label #gpu-label,
 body.wb-hide-view3d-badge #view3d-badge {
   display: none !important;
 }
@@ -251,6 +250,20 @@ body.wb-hide-view3d-badge #view3d-badge {
   font-size: 14px;
   font-weight: 600;
 }
+#weather-suite .ws-active-count {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid rgba(88, 166, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(88, 166, 255, 0.1);
+  color: #bfe0ff;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+#weather-suite .ws-active-count[hidden] {
+  display: none;
+}
 #weather-suite .ws-close {
   width: 30px;
   height: 30px;
@@ -269,7 +282,7 @@ body.wb-hide-view3d-badge #view3d-badge {
 }
 #weather-suite .ws-airport-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px;
   align-items: center;
 }
@@ -303,10 +316,22 @@ body.wb-hide-view3d-badge #view3d-badge {
   cursor: pointer;
   white-space: nowrap;
 }
-#weather-suite .ws-airport-near,
-#weather-suite .ws-airport-load {
+#weather-suite .ws-airport-near {
   width: auto;
   color: #cfe9ff;
+}
+#weather-suite .ws-row-hint {
+  margin: 0 2px;
+  padding: 0;
+  color: #8da7bc;
+  font-size: 10px;
+  line-height: 1.35;
+}
+#weather-suite .ws-row-hint[hidden] {
+  display: none;
+}
+#weather-suite .ws-airport-hint {
+  margin-top: -4px;
 }
 #weather-suite .ws-btn:hover,
 #weather-suite .ws-btn:focus-visible {
@@ -488,10 +513,42 @@ body.wb-hide-view3d-badge #view3d-badge {
   font-size: 11px;
   font-weight: 600;
 }
+#weather-suite .ws-layers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#weather-suite .ws-close-layers {
+  flex: none;
+  width: auto;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 10px;
+  text-align: center;
+}
 #weather-suite .ws-layer-list {
   display: flex;
   flex-direction: column;
+  gap: 6px;
+}
+#weather-suite .ws-layer-group {
+  display: flex;
+  flex-direction: column;
   gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+#weather-suite .ws-layer-group:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+#weather-suite .ws-group-title {
+  padding: 0 2px;
+  color: #7f9ab0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
 }
 #weather-suite .ws-layer-row {
   display: flex;

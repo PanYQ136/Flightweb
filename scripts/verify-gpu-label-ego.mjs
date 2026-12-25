@@ -14,7 +14,7 @@ const { runGpuLabelVerify } = await import(
   pathToFileURL(ROOT + 'scripts/gpu-label-core.mjs').href
 );
 const task = await taskSpace('flight-web gpu label verify');
-const page = (await task.pages())[0];
+const page = await task.newPage();
 await page.cdp('Emulation.setDeviceMetricsOverride', {
   width: 1280,
   height: 800,

@@ -14,7 +14,7 @@ const TARGET = `${URL0}/?verify=1`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const task = await taskSpace('flight-web interaction verify');
-const page = (await task.pages())[0];
+const page = await task.newPage();
 await page.cdp('Emulation.setDeviceMetricsOverride', {
   width: 1600,
   height: 900,

@@ -86,8 +86,10 @@ export function createMapTools({
   const zoomIn = mk('mt-zoom-in', t('Zoom in'), '+');
   const zoomOut = mk('mt-zoom-out', t('Zoom out'), '−');
   const measure = mk('mt-measure', t('Measure 50 km'), '◎');
+  // 初始态就暴露切换语义，屏幕阅读器/测试不必等第一次点击才看到 aria-pressed。
+  measure.setAttribute('aria-pressed', 'false');
   const airports = onAirportToggle
-    ? mk('mt-airports', t('Airport layer'), '✈')
+    ? mk('mt-airports', t('Airports & search'), '✈')
     : null;
   const fullscreen = mk('mt-fullscreen', t('Fullscreen'), '⛶');
   root.append(
@@ -109,9 +111,18 @@ export function createMapTools({
   let measureHandler = null;
   let measureEntities = [];
   let measureFinishing = false;
+  let measureActive = false;
   const setMeasureActive = (active) => {
-    measure.dataset.active = active ? 'true' : 'false';
-    measure.setAttribute('aria-pressed', active ? 'true' : 'false');
+    measureActive = Boolean(active);
+    measure.dataset.active = measureActive ? 'true' : 'false';
+    measure.setAttribute('aria-pressed', measureActive ? 'true' : 'false');
+    const label = t(
+      measureActive
+        ? 'Measure: click map, click again to cancel and clear'
+        : 'Measure 50 km',
+    );
+    measure.title = label;
+    measure.setAttribute('aria-label', label);
   };
   const clearMeasureEntities = () => {
     for (const e of measureEntities) viewer.entities.remove(e);
@@ -265,9 +276,10 @@ export function createMapTools({
       measure.title = t('Measure 50 km');
       measure.setAttribute('aria-label', t('Measure 50 km'));
       if (airports) {
-        airports.title = t('Airport layer');
-        airports.setAttribute('aria-label', t('Airport layer'));
+        airports.title = t('Airports & search');
+        airports.setAttribute('aria-label', t('Airports & search'));
       }
+      setMeasureActive(measureActive);
       fullscreen.title = t('Fullscreen');
       fullscreen.setAttribute('aria-label', t('Fullscreen'));
       syncFullscreen();

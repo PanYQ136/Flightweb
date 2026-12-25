@@ -316,6 +316,7 @@ body.panels-hidden #view3d-badge {
   flex-wrap: nowrap;
 }
 #command-dock .dock-tab {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -351,6 +352,25 @@ body.panels-hidden #view3d-badge {
 }
 #command-dock .dock-tab-label {
   white-space: nowrap;
+}
+#command-dock .dock-tab-badge {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #3b82f6;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+#command-dock .dock-tab-badge[hidden] {
+  display: none;
 }
 #command-dock .dock-tab:hover {
   border-color: rgba(255, 255, 255, 0.12);

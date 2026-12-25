@@ -51,16 +51,27 @@ export function buildSettingsPanelHtml(t) {
           <span><b data-sp="esri-title">${esc(t('Esri (global)'))}</b><small data-sp="esri-note">${esc(t('Global satellite · WGS-84'))}</small></span>
         </label>
         <p class="sp-source-status" role="status" aria-live="polite"></p>
-        <button type="button" class="sp-locate">${esc(t('Retry location'))}</button>
-        <details class="sp-advanced" id="sp-advanced">
+      </div>
+      <div class="sp-section sp-coord-section">
+        <div class="sp-label" data-sp="coord-label">${esc(t('Coordinate display'))}</div>
+        <label class="sp-option">
+          <input type="radio" name="settings-coord-frame" value="wgs" />
+          <span><b data-sp="coord-wgs-title">${esc(t('WGS84 (raw)'))}</b><small data-sp="coord-wgs-note">${esc(t('Aviation / OpenSky native coordinates'))}</small></span>
+        </label>
+        <label class="sp-option">
+          <input type="radio" name="settings-coord-frame" value="gcj" />
+          <span><b data-sp="coord-gcj-title">${esc(t('GCJ-02 (map aligned)'))}</b><small data-sp="coord-gcj-note">${esc(t('Align labels with AMap imagery inside China'))}</small></span>
+        </label>
+      </div>
+      <details class="sp-advanced" id="sp-advanced">
           <summary>${esc(t('Advanced & diagnostics'))}</summary>
           <div class="sp-advanced-body">
             <div class="sp-advanced-actions">
-              <button type="button" class="sp-action" id="sp-reset-all">${esc(t('Restore defaults'))}</button>
+              <button type="button" class="sp-action" id="sp-reset-all">${esc(t('Restore all settings'))}</button>
               <button type="button" class="sp-action" id="sp-export-config">${esc(t('Export config'))}</button>
               <label class="sp-action sp-import">${esc(t('Import config'))}<input type="file" id="sp-import-config" accept="application/json" hidden /></label>
               <button type="button" class="sp-action" id="sp-mobile-preset">${esc(t('Mobile power saving'))}</button>
-              <button type="button" class="sp-action" id="sp-restore-render">${esc(t('Restore rendering'))}</button>
+              <button type="button" class="sp-action" id="sp-restore-render" disabled>${esc(t('Exit power saving'))}</button>
             </div>
             <p class="sp-health" id="sp-health" role="status" aria-live="polite">${esc(t('Data source health'))}</p>
             <p class="sp-advanced-note">${esc(t('Config export includes basemap, terrain, 3D buildings, quality and feed diagnostics; imports only known keys.'))}</p>
@@ -72,7 +83,6 @@ export function buildSettingsPanelHtml(t) {
             </ul>
           </div>
         </details>
-      </div>
     </div>
     <div class="sp-quality-page" id="sp-quality-page" role="tabpanel" aria-labelledby="sp-tab-quality" hidden>
       <div class="sp-quality-meta">
@@ -142,8 +152,10 @@ export function createSettingsPanel({ doc, t }) {
     ],
     buildingsBudgetEl: panel.querySelector('.sp-buildings-budget'),
     radios: [...panel.querySelectorAll('input[name="settings-basemap"]')],
+    coordRadios: [
+      ...panel.querySelectorAll('input[name="settings-coord-frame"]'),
+    ],
     statusEl: panel.querySelector('.sp-source-status'),
-    locateBtn: panel.querySelector('.sp-locate'),
     closeBtn: panel.querySelector('.sp-close'),
     qualityIntro: panel.querySelector('.sp-quality-intro'),
     terrainIntro: panel.querySelector('.sp-terrain-intro'),

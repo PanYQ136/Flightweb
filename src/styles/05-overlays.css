@@ -690,29 +690,3 @@
   outline: 2px solid rgba(88, 166, 255, 0.8);
   outline-offset: 2px;
 }
-#cd-workbench .wb-footer {
-  position: sticky;
-  bottom: -10px;
-  z-index: 1;
-  display: flex;
-  gap: 8px;
-  margin: 8px -10px -10px;
-  padding: 8px 12px 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  background: #10141a;
-}
-#cd-workbench .wb-footer-btn {
-  flex: 1 1 0;
-  height: 28px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
-  background: transparent;
-  color: #cfdae3;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-#cd-workbench .wb-footer-btn:hover {
-  border-color: rgba(88, 166, 255, 0.55);
-  background: rgba(88, 166, 255, 0.12);
-}

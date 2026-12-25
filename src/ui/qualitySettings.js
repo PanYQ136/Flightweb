@@ -17,7 +17,7 @@ import {
 const UI_TEXT = {
   zh: {
     summary: '实时预览',
-    reset: '恢复默认',
+    reset: '恢复画质默认',
     reload: '刷新以应用',
     restart: '部分设置需刷新后生效',
     default: '默认',
@@ -32,12 +32,12 @@ const UI_TEXT = {
     valueAria: '当前值',
     previous: '上一档',
     next: '下一档',
-    resetDone: '已恢复默认',
+    resetDone: '画质默认已恢复',
     live: '实时生效',
   },
   en: {
     summary: 'Live preview',
-    reset: 'Reset defaults',
+    reset: 'Restore quality defaults',
     reload: 'Reload to apply',
     restart: 'Some changes need a reload',
     default: 'Default',
@@ -52,7 +52,7 @@ const UI_TEXT = {
     valueAria: 'Current value',
     previous: 'Previous',
     next: 'Next',
-    resetDone: 'Defaults restored',
+    resetDone: 'Quality defaults restored',
     live: 'Live',
   },
 };

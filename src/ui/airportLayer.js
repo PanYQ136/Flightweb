@@ -178,12 +178,12 @@ export function createAirportLayer({
   const scopesEl = doc.createElement('div');
   scopesEl.className = 'as-scopes';
   scopesEl.setAttribute('role', 'tablist');
-  scopesEl.setAttribute('aria-label', t('Search scope'));
+  scopesEl.setAttribute('aria-label', t('Airport search scope'));
   const scopeDefs = [
-    ['search', 'Search'],
-    ['recent', 'Recent'],
-    ['favorites', 'Favorites'],
-    ['nearby', 'Nearby'],
+    ['search', 'All airports'],
+    ['recent', 'Recent airports'],
+    ['favorites', 'Favorite airports'],
+    ['nearby', 'Nearby airports'],
   ];
   const scopeButtons = new Map();
   for (const [key, label] of scopeDefs) {
@@ -263,7 +263,9 @@ export function createAirportLayer({
       if (button) button.textContent = `${t(label)}${counts[key]}`;
     }
     clearSaved.textContent =
-      scope === 'favorites' ? t('Clear favorites') : t('Clear recent');
+      scope === 'favorites'
+        ? t('Clear favorite airports')
+        : t('Clear airport history');
   }
 
   function updateMetaHint() {

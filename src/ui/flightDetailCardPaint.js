@@ -37,7 +37,6 @@ export function createFlightDetailCardPaint(ctx) {
     rememberShare,
     readHistory,
     onFocus,
-    onAirport,
     onReplay,
     onSelect,
   } = ctx;
@@ -188,37 +187,32 @@ export function createFlightDetailCardPaint(ctx) {
 
   function paintActions(m) {
     const focus = $('.fd-action-focus');
-    const airport = $('.fd-action-airport');
     const replay = $('.fd-action-replay');
     const favorite = $('.fd-action-favorite');
     const share = $('.fd-action-share');
     const history = $('.fd-action-history');
     focus.hidden = typeof onFocus !== 'function';
-    focus.textContent = t('FOCUS');
+    focus.textContent = t('Reset follow view');
+    focus.title = t('Reset follow view');
     focus.setAttribute(
       'aria-label',
-      t('Focus {label}').replace('{label}', m?.callsign || m?.icao24 || ''),
+      t('Reset follow view for {label}').replace(
+        '{label}',
+        m?.callsign || m?.icao24 || '',
+      ),
     );
-    const code =
-      m?.destinationDetail?.icao ||
-      m?.destinationDetail?.code ||
-      m?.originDetail?.icao ||
-      m?.originDetail?.code ||
-      '';
-    airport.hidden = typeof onAirport !== 'function' || !code;
-    airport.textContent = t('Airport');
-    if (code) airport.title = code;
     replay.hidden = typeof onReplay !== 'function' || !m?.icao24;
-    replay.textContent = t('Replay 24h');
+    replay.textContent = t('Track replay');
+    replay.title = t('Open track replay');
     favorite.hidden = !m?.icao24;
     const fav = isFavorite(m?.icao24);
     favorite.textContent = fav ? t('Favorited') : t('Favorite');
     favorite.setAttribute('aria-pressed', String(fav));
     favorite.dataset.favorite = fav ? 'true' : 'false';
-    share.textContent = t('Share');
+    share.textContent = t('Copy flight link');
     share.hidden = !m;
     history.hidden = !m;
-    history.textContent = t('History');
+    history.textContent = t('Local records');
     const panel = $('.fd-history');
     history.setAttribute(
       'aria-expanded',

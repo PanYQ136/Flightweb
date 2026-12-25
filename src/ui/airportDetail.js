@@ -518,7 +518,7 @@ export function createAirportDetail({
   const expand = doc.createElement('button');
   expand.type = 'button';
   expand.className = 'ad-action';
-  expand.textContent = '⛶';
+  expand.textContent = '▾';
   expand.setAttribute('aria-label', t('Expand airport board'));
   expand.setAttribute('aria-expanded', 'false');
   const close = doc.createElement('button');
@@ -766,7 +766,7 @@ export function createAirportDetail({
       miniPinned = true;
     }
     root.classList.toggle('is-expanded', expanded);
-    expand.textContent = expanded ? '↙' : '⛶';
+    expand.textContent = expanded ? '▴' : '▾';
     expand.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     expand.setAttribute(
       'aria-label',

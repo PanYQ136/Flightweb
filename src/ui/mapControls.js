@@ -8,7 +8,11 @@
  * dev 下该全局不存在，globalThis.Cesium 会让定位在开发态恒失败。
  */
 import * as Cesium from 'cesium';
-import { locateDevice, wgsToGcj } from '../compat/legacyCapabilities.js';
+import { wgsToGcj } from '../compat/legacyCapabilities.js';
+import {
+  createLocationController,
+  locationErrorMessage,
+} from './locationController.js';
 import { safeObliquePitch } from './viewPitch.js';
 import { createMapControlsToast } from './toast.js';
 import { createToolbarButton } from './button.js';
@@ -23,7 +27,10 @@ export function createMapControls({
   flights,
   t,
   gpuLabel,
+  location: sharedLocation,
 }) {
+  const ownsLocation = !sharedLocation;
+  const location = sharedLocation || createLocationController({ viewer });
   const root = document.createElement('div');
   root.id = 'map-controls';
   root.setAttribute('role', 'toolbar');
@@ -266,10 +273,16 @@ export function createMapControls({
     });
   };
 
+  const unsubscribeLocation = location.subscribe(({ locating }) => {
+    locateBtn.disabled = Boolean(locating);
+  });
+
   const onLocate = async () => {
     locateBtn.disabled = true;
-    try {
-      const pos = await locateDevice({ timeoutMs: 8000 });
+    const result = await location.locate({ force: true });
+    if (result?.cancelled) return;
+    if (result?.ok) {
+      const pos = result.pos;
       const [gLat, gLon] = wgsToGcj(pos.lat, pos.lon);
       const h = viewer.camera.positionCartographic?.height ?? 20000;
       viewer.camera.flyTo({
@@ -279,18 +292,10 @@ export function createMapControls({
       notify(
         t('Located: accuracy {m} m', { m: Math.round(pos.accuracy || 0) }),
       );
-    } catch (err) {
-      // PositionError.code：1 拒绝 / 2 不可用 / 3 超时；无 geolocation → 不支持。
-      const code = err?.code;
-      if (code === 1) notify(t('Location permission denied'));
-      else if (code === 3) notify(t('Location timed out'));
-      else if (code === 2) notify(t('Location unavailable'));
-      else if (/geolocation-unavailable/.test(String(err?.message || '')))
-        notify(t('Location unsupported'));
-      else notify(t('Location failed'));
-    } finally {
-      locateBtn.disabled = false;
+    } else {
+      notify(locationErrorMessage(result?.error, t));
     }
+    locateBtn.disabled = Boolean(location.isLocating());
   };
 
   const onView = () => {
@@ -356,6 +361,8 @@ export function createMapControls({
         for (const type of awarenessTypes)
           window.removeEventListener(type, onAwareness);
       }
+      unsubscribeLocation();
+      if (ownsLocation) location.dispose();
       toast.dispose();
       root.remove();
     },

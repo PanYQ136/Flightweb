@@ -11,8 +11,8 @@
  * lazily fetched chunk, while constructors still run in the original order and
  * every module keeps its own file for unit tests / direct imports.
  */
-import { createHistoryPanel } from './historyPanel.js';
 import { createMapControls } from './mapControls.js';
+import { createLocationController } from './locationController.js';
 import { createWeatherRadar } from './weatherLayer.js';
 import { createCommandDock } from './commandDock.js';
 import { createStatusFold } from './statusFold.js';
@@ -39,17 +39,8 @@ export function mountBootUi({
   const host = doc.querySelector('#cesiumContainer');
   const getTrackedId = () => flights.getTrackedSubject?.()?.id || null;
 
-  // 增强 A：历史航迹面板（折叠态零请求）。
-  const historyPanel = createHistoryPanel({
-    host:
-      doc.querySelector('#flight-status .status-body') ||
-      doc.querySelector('#flight-status'),
-    getTrackedId,
-    getTrackedInfo: () => flights.getTrackedInfo?.() ?? null,
-    history,
-  });
-
-  // R9：独立地图工具栏（朝北/定位/视角三态），不占 status-head 布局断言。
+  // 单一设备定位控制器：地图控件（唯一手动入口）与设置页自动定位共用。
+  const location = createLocationController({ viewer });
   const mapControls = createMapControls({
     viewer,
     host,
@@ -57,6 +48,7 @@ export function mountBootUi({
     flights,
     t,
     gpuLabel,
+    location,
   });
 
   // R12：天气雷达控制器。入口只保留底部“天气”面板，不再挂右上角按钮。
@@ -129,11 +121,12 @@ export function mountBootUi({
     t,
     flights,
     tabsHost: commandDock.tabsHost,
+    location,
   });
 
   return {
-    historyPanel,
     mapControls,
+    location,
     weatherRadar,
     commandDock,
     statusFold,

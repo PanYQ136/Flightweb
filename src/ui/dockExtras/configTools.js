@@ -33,6 +33,11 @@ export function createConfigTools({
     healthEl,
   } = refs;
   let renderBeforeMobile = null;
+  const syncPowerButtons = () => {
+    const saving = Boolean(renderBeforeMobile);
+    if (mobilePresetBtn) mobilePresetBtn.disabled = saving;
+    if (restoreRenderBtn) restoreRenderBtn.disabled = !saving;
+  };
 
   const setCheckedRadio = (list, value) => {
     const radio = list.find((r) => r.value === value);
@@ -45,6 +50,7 @@ export function createConfigTools({
   };
 
   const updateAdvanced = () => {
+    syncPowerButtons();
     if (!healthEl) return;
     const stats =
       flights?.getStats?.() || globalThis.__flights?.getStats?.() || {};
@@ -82,7 +88,18 @@ export function createConfigTools({
     setTimeout(() => URL.revokeObjectURL(url), 1200);
   };
 
+  const restoreRender = () => {
+    if (!viewer) return;
+    viewer.resolutionScale = renderBeforeMobile?.resolutionScale ?? 1;
+    viewer.targetFrameRate = renderBeforeMobile?.targetFrameRate ?? 60;
+    if (viewer.scene?.fog)
+      viewer.scene.fog.enabled = renderBeforeMobile?.fog ?? true;
+    renderBeforeMobile = null;
+    syncPowerButtons();
+  };
+
   const onResetAll = () => {
+    if (renderBeforeMobile) restoreRender();
     qualityPageUi?.reset();
     setCheckedRadio(radios, DEFAULT_BASEMAP_MODE);
     setCheckedRadio(terrainRadios, 'off');
@@ -153,7 +170,7 @@ export function createConfigTools({
   };
 
   const onMobilePreset = () => {
-    if (!viewer) return;
+    if (!viewer || renderBeforeMobile) return;
     renderBeforeMobile = {
       resolutionScale: viewer.resolutionScale,
       targetFrameRate: viewer.targetFrameRate,
@@ -167,16 +184,13 @@ export function createConfigTools({
   };
 
   const onRestoreRender = () => {
-    if (!viewer) return;
-    viewer.resolutionScale = renderBeforeMobile?.resolutionScale ?? 1;
-    viewer.targetFrameRate = renderBeforeMobile?.targetFrameRate ?? 60;
-    if (viewer.scene?.fog)
-      viewer.scene.fog.enabled = renderBeforeMobile?.fog ?? true;
-    renderBeforeMobile = null;
+    if (!viewer || !renderBeforeMobile) return;
+    restoreRender();
     updateAdvanced();
     notify(t('Rendering restored'));
   };
 
+  syncPowerButtons();
   resetAllBtn?.addEventListener('click', onResetAll);
   exportConfigBtn?.addEventListener('click', onExportConfig);
   importConfigInput?.addEventListener('change', onImportConfig);

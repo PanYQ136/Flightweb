@@ -266,7 +266,9 @@ check(
 
 await page.click('#dx-settings');
 await sleep(250);
-await page.mouse.click(640, 240, { label: 'click map outside settings' });
+// 设置面板新增坐标显示分组后在 1280×800 下更高，固定点 (640,240) 会落进面板；
+// 改点左侧空白地图区域，保证验证的是“点击面板外部关闭”。
+await page.mouse.click(200, 400, { label: 'click map outside settings' });
 await sleep(250);
 const sSettingsOutside = await readState();
 check(

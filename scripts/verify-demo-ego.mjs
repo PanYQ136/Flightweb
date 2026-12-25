@@ -275,6 +275,10 @@ async function checkSwitchResidue() {
     () => (window.__flights?.getStats?.()?.count ?? 0) >= 300,
     { timeout: 30_000 },
   );
+  // 航班数先于异步 trackedReadout 导入就绪；等调试桥挂好再切源，避免竞态。
+  await waitFor(page, () => Boolean(window.__flightsDebug), {
+    timeout: 30_000,
+  });
 
   const rounds = [];
   let current = 'demo';

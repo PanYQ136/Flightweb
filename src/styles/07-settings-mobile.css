@@ -41,6 +41,15 @@
   background: rgba(88, 166, 255, 0.12);
   color: #fff;
 }
+#settings-panel .sp-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#settings-panel .sp-action:disabled:hover {
+  border-color: inherit;
+  background: transparent;
+  color: inherit;
+}
 #settings-panel .sp-import {
   position: relative;
   overflow: hidden;

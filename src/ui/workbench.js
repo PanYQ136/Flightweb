@@ -2,7 +2,7 @@
  * 底栏「面板」二级层：工作台。
  *
  * 只做 UI 可见性编排，不改变任何面板自身的业务逻辑：
- *  - 每个面板一个独立开关（左侧状态、详情卡、底栏读数、地图工具、右侧工具、GPU/3D 徽标）；
+ *  - 每个真实面板一个独立开关（状态、详情、地图控件、相机高度、地图工具、3D 徽标）；
  *  - 四套预设（监控 / 极简 / 分析 / 演示）一键切；
  *  - 顶部摘要读取 flights.getStats()，打开或手动刷新时才读，不新增轮询。
  *
@@ -17,53 +17,56 @@ export const WORKBENCH_PANELS = [
     label: 'Flight detail',
     note: 'Selected aircraft card',
   },
-  { key: 'status-bar', label: 'Status bar', note: 'Bottom feed readout' },
-  { key: 'map-controls', label: 'Map controls', note: 'Compass / home / 3D' },
+  {
+    key: 'map-controls',
+    label: 'Map controls',
+    note: 'Compass / locate / view',
+  },
+  {
+    key: 'camera-altitude',
+    label: 'Camera altitude',
+    note: 'Altitude readout',
+  },
   { key: 'map-tools', label: 'Map tools', note: 'Right-side quick tools' },
-  { key: 'gpu-label', label: 'GPU badge', note: 'Renderer label' },
   { key: 'view3d-badge', label: '3D badge', note: '3D mode indicator' },
 ];
+
+const panelsWith = (overrides = {}) =>
+  Object.fromEntries(
+    WORKBENCH_PANELS.map((p) => [p.key, Boolean(overrides[p.key])]),
+  );
 
 const PRESETS = [
   {
     key: 'monitor',
     label: 'Monitor',
     note: 'Status + detail visible',
-    panels: {
+    panels: panelsWith({
       'flight-status': true,
       'flight-detail': true,
-      'status-bar': true,
       'map-controls': true,
-      'map-tools': false,
-      'gpu-label': false,
-      'view3d-badge': false,
-    },
+      'camera-altitude': true,
+    }),
   },
   {
     key: 'minimal',
     label: 'Minimal',
     note: 'Map only',
-    panels: Object.fromEntries(WORKBENCH_PANELS.map((p) => [p.key, false])),
+    panels: panelsWith(),
   },
   {
     key: 'analysis',
     label: 'Analysis',
     note: 'All data panels visible',
-    panels: Object.fromEntries(WORKBENCH_PANELS.map((p) => [p.key, true])),
+    panels: panelsWith(
+      Object.fromEntries(WORKBENCH_PANELS.map((p) => [p.key, true])),
+    ),
   },
   {
     key: 'demo',
     label: 'Demo',
     note: 'Keep map controls only',
-    panels: {
-      'flight-status': false,
-      'flight-detail': false,
-      'status-bar': false,
-      'map-controls': true,
-      'map-tools': false,
-      'gpu-label': false,
-      'view3d-badge': false,
-    },
+    panels: panelsWith({ 'map-controls': true }),
   },
 ];
 
@@ -156,21 +159,7 @@ export function createWorkbench({
     list.appendChild(row);
   }
 
-  const footer = doc.createElement('div');
-  footer.className = 'wb-footer';
-  const showAll = doc.createElement('button');
-  showAll.type = 'button';
-  showAll.className = 'wb-footer-btn';
-  showAll.id = 'wb-show-all';
-  showAll.textContent = t('Show all');
-  const hideAll = doc.createElement('button');
-  hideAll.type = 'button';
-  hideAll.className = 'wb-footer-btn';
-  hideAll.id = 'wb-hide-all';
-  hideAll.textContent = t('Hide all');
-  footer.append(showAll, hideAll);
-
-  root.append(header, summary, presets, list, footer);
+  root.append(header, summary, presets, list);
 
   const state = Object.fromEntries(WORKBENCH_PANELS.map((p) => [p.key, true]));
   let activePreset = 'analysis';
@@ -250,23 +239,8 @@ export function createWorkbench({
     if (key) setPreset(key);
   };
 
-  const showAllPanels = () => {
-    for (const panel of WORKBENCH_PANELS) state[panel.key] = true;
-    activePreset = 'analysis';
-    apply();
-    refresh();
-  };
-  const hideAllPanels = () => {
-    for (const panel of WORKBENCH_PANELS) state[panel.key] = false;
-    activePreset = 'minimal';
-    apply();
-    refresh();
-  };
-
   list.addEventListener('change', onToggle);
   for (const b of presetButtons.values()) b.addEventListener('click', onPreset);
-  showAll.addEventListener('click', showAllPanels);
-  hideAll.addEventListener('click', hideAllPanels);
   refreshBtn.addEventListener('click', refresh);
   closeBtn.addEventListener('click', () => onClose?.({ restoreFocus: true }));
   apply();
@@ -292,8 +266,6 @@ export function createWorkbench({
       list.removeEventListener('change', onToggle);
       for (const b of presetButtons.values())
         b.removeEventListener('click', onPreset);
-      showAll.removeEventListener('click', showAllPanels);
-      hideAll.removeEventListener('click', hideAllPanels);
       refreshBtn.removeEventListener('click', refresh);
       root.remove();
     },

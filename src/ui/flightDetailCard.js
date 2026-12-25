@@ -357,14 +357,6 @@ export function createFlightDetailCard({
   $('.fd-action-focus').addEventListener('click', () => {
     if (last?.icao24) onFocus?.(last.icao24);
   });
-  $('.fd-action-airport').addEventListener('click', () => {
-    const code =
-      last?.destinationDetail?.icao ||
-      last?.destinationDetail?.code ||
-      last?.originDetail?.icao ||
-      last?.originDetail?.code;
-    if (code) onAirport?.(code);
-  });
   $('.fd-action-share').addEventListener(
     'click',
     () => void paintCtl.copyShareLink(),

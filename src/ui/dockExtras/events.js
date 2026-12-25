@@ -15,7 +15,11 @@ import {
   markOverlayClosed,
   isTopmostOverlay,
 } from '../escapeStack.js';
-import { createLocationControl } from './locationControl.js';
+import { getCoordFrame, setCoordFrame } from '../../geo/coordFrame.js';
+import {
+  createLocationController,
+  locationErrorMessage,
+} from '../locationController.js';
 import { createConfigTools } from './configTools.js';
 import { createSettingsTabs } from './settingsTabs.js';
 
@@ -40,6 +44,7 @@ export function wireDockExtrasEvents({
   notify,
   updates,
   qualityPageUi,
+  location: sharedLocation,
 }) {
   const {
     tabs,
@@ -51,29 +56,54 @@ export function wireDockExtrasEvents({
     buildingsToggle,
     buildingsTierRadios = [],
     radios,
-    locateBtn,
+    coordRadios = [],
     closeBtn,
   } = refs;
-  const {
-    setStatus,
-    updateQuality,
-    updateTerrain,
-    updateBuildingsBudget,
-    updateStatus,
-  } = updates;
+  const { updateQuality, updateTerrain, updateBuildingsBudget, updateStatus } =
+    updates;
   const panels = [mainPage, qualityPage, terrainPage];
 
   let disposed = false;
 
-  const location = createLocationControl({
-    viewer,
-    locateBtn,
-    notify,
-    t,
-    setStatus,
-    updateStatus,
+  const ownsLocation = !sharedLocation;
+  const location = sharedLocation || createLocationController({ viewer });
+  const requestLocation = async ({ force = false, silent = false } = {}) => {
+    const result = await location.locate({ force });
+    if (disposed || result?.cancelled) return result;
+    if (result?.ok) {
+      if (!silent) notify(t('Location updated'));
+    } else if (!silent) {
+      notify(locationErrorMessage(result?.error, t));
+    }
+    updateStatus();
+    return result;
+  };
+  const unsubscribeLocation = location.subscribe(() => {
+    if (!disposed) updateStatus();
   });
-  const { requestLocation } = location;
+
+  const updateCoord = () => {
+    const frame = getCoordFrame();
+    for (const radio of coordRadios) {
+      const checked = radio.value === frame;
+      radio.checked = checked;
+      radio.closest('label')?.classList.toggle('is-selected', checked);
+    }
+  };
+  const onCoordChange = (event) => {
+    const next = event.target?.value === 'gcj' ? 'gcj' : 'wgs';
+    const frame = setCoordFrame(next);
+    try {
+      globalThis.localStorage?.setItem('gev:gcj', frame === 'gcj' ? '1' : '0');
+    } catch {
+      /* 隐私模式忽略持久化 */
+    }
+    updateCoord();
+    notify(t('Coordinate display updated'));
+  };
+  for (const radio of coordRadios) {
+    radio.addEventListener('change', onCoordChange);
+  }
 
   const onModeChange = (event) => {
     const next = event.target?.value;
@@ -256,6 +286,7 @@ export function wireDockExtrasEvents({
     setActiveTab(0);
     markOverlayOpened(SETTINGS_OVERLAY_ID);
     announceOverlayOpen(SETTINGS_OVERLAY_ID);
+    updateCoord();
     updateStatus();
     updateQuality();
     updateTerrain();
@@ -327,9 +358,7 @@ export function wireDockExtrasEvents({
   buttons.get('settings')?.setAttribute('aria-expanded', 'false');
   buttons.get('weather')?.setAttribute('aria-haspopup', 'dialog');
   syncWeatherButton();
-  const onLocate = () => void requestLocation({ force: true });
   closeBtn?.addEventListener('click', onClose);
-  locateBtn?.addEventListener('click', onLocate);
   doc.addEventListener('keydown', onKeyDown);
   doc.addEventListener('pointerdown', onDocPointer);
   doc.addEventListener(DOCK_OVERLAY_OPEN_EVENT, onDockOverlayOpen);
@@ -339,6 +368,7 @@ export function wireDockExtrasEvents({
   if (viewer?.__getBaseImageryState?.()?.mode === 'auto')
     void requestLocation();
   setActiveTab(0);
+  updateCoord();
   updateStatus();
   updateQuality();
   updateTerrain();
@@ -439,11 +469,14 @@ export function wireDockExtrasEvents({
       for (const radio of buildingsTierRadios)
         radio.removeEventListener('change', onBuildingsTierChange);
       closeBtn?.removeEventListener('click', onClose);
+      for (const radio of coordRadios) {
+        radio.removeEventListener('change', onCoordChange);
+      }
       tabsUi.dispose();
-      locateBtn?.removeEventListener('click', onLocate);
       unsubscribeTerrain?.();
       unsubscribeBuildings?.();
-      location.dispose();
+      unsubscribeLocation();
+      if (ownsLocation) location.dispose();
       configTools.dispose();
       qualityPageUi?.dispose?.();
       markOverlayClosed(SETTINGS_OVERLAY_ID);

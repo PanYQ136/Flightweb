@@ -107,13 +107,11 @@ async function boot() {
   const { createHistoryTrack } =
     await import('./layers/flights/historyTrack.js');
   const historyTrack = createHistoryTrack(viewer);
-  let historyPanel = null;
   const app = createFlightsApp({
     viewer,
     getProfileSeries: (id) => historyTrack.series(id),
     onLayerDestroy: () => {
       historyTrack.clear();
-      historyPanel?.resetState?.();
     },
     // 极端场景面板跟随数据源模式：只有 demo 时挂载，live 时立即卸载。
     onModeChange: syncDemoPanel,
@@ -163,9 +161,9 @@ async function boot() {
     t,
     gpuLabel: renderGpuLabel,
   });
-  historyPanel = ui.historyPanel;
   const {
     mapControls,
+    location,
     weatherRadar,
     commandDock,
     statusFold,
@@ -177,7 +175,6 @@ async function boot() {
     airportLayer,
     dockExtras,
   } = ui;
-  let lastHistRefreshMs = 0;
 
   // R11：主渲染 context 的 GPU 型号徽标（与分档/__GEV_GPU_NAME 完全解耦）。
   // 徽标已在 mapControls 创建时同步挂载；这里只发布验收只读探针。
@@ -239,29 +236,32 @@ async function boot() {
     },
     statusFold,
   };
+  // Replay and demo scenario share the camera/playback clock: opening replay
+  // pauses and detaches the demo follow camera; starting demo playback closes
+  // any open replay panel.
+  const onReplayOpened = () => {
+    demoScenarioPanel?.suspend?.();
+  };
+  const onDemoPlaybackStarted = () => {
+    commandDock?.closeReplay?.();
+  };
+  window.addEventListener('gev:replay-opened', onReplayOpened);
+  window.addEventListener('gev:demo-playback-started', onDemoPlaybackStarted);
   // 可选机场入口：?airport=ZBAA 直接打开详情并把镜头落到机场场景；
   // 显式参数才触发，普通启动仍保持零额外请求。
   const bootAirport = bootParams.get('airport');
   if (bootAirport) void airportDetail.load(bootAirport);
-
-  // 历史面板可见性刷新（1s 节流，复用 postRender，BFCache 冻结时自然停摆）。
-  // 不再附带 FPS 自动降档监控：画质只由启动探测档位、?gpu= 与画质页手动设置决定。
-  const removeHistRefreshListener = viewer.scene.postRender.addEventListener(
-    () => {
-      const nowMs = performance.now();
-      if (nowMs - lastHistRefreshMs > 1000) {
-        lastHistRefreshMs = nowMs;
-        historyPanel.refresh();
-      }
-    },
-  );
 
   // P2-13：pagehide 单一 owner。顺序固定为"停数据源/拆 layer（app.destroy，
   // 幂等）→ 拆 tracked readout → 拆 world overlay → 解键盘"，不再依赖三个
   // 独立监听器的注册顺序；BFCache（persisted）由 app 内部监听器挂起/恢复。
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
-    removeHistRefreshListener();
+    window.removeEventListener('gev:replay-opened', onReplayOpened);
+    window.removeEventListener(
+      'gev:demo-playback-started',
+      onDemoPlaybackStarted,
+    );
     mapControls.dispose();
     statusFold.dispose();
     commandDock.dispose();
@@ -273,11 +273,11 @@ async function boot() {
     airportScene.dispose();
     airportLayer?.dispose();
     dockExtras.dispose();
+    location.dispose();
     demoScenarioPanel?.dispose();
     viewer.__cityBuildings?.destroy?.();
     viewer.__terrain?.dispose?.();
     viewer.__quality?.dispose?.();
-    historyPanel.dispose();
     historyTrack.dispose();
     app.destroy();
     destroyTrackedReadout();

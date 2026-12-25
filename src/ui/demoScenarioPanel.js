@@ -789,6 +789,14 @@ export function createDemoScenarioPanel({
     syncAnchor();
     updateReadout(true);
     ensureRenderPump();
+    const win = doc.defaultView ?? globalThis.window;
+    const Ctor = win?.CustomEvent || globalThis.CustomEvent;
+    if (
+      typeof win?.dispatchEvent === 'function' &&
+      typeof Ctor === 'function'
+    ) {
+      win.dispatchEvent(new Ctor('gev:demo-playback-started'));
+    }
   }
 
   function pauseSimulation() {
@@ -894,6 +902,11 @@ export function createDemoScenarioPanel({
     open,
     play: playSimulation,
     pause: pauseSimulation,
+    suspend() {
+      pauseSimulation();
+      exitFollow();
+      viewer.scene.requestRender?.();
+    },
     seek: seekSimulation,
     reset: resetSimulation,
     getState: () => {

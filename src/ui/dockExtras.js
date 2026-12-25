@@ -32,6 +32,7 @@ export function createDockExtras({
   t,
   tabsHost,
   flights,
+  location,
 }) {
   if (!host?.appendChild) return { element: null, dispose() {} };
   const root = doc.createElement('div');
@@ -46,6 +47,7 @@ export function createDockExtras({
   const buttons = new Map();
   const labelEls = new Map();
   const handlers = new Map();
+  let weatherBadge = null;
   const buttonHost = tabsHost?.appendChild ? tabsHost : root;
   for (const [key, label, shortLabel, glyph, controls] of items) {
     const b = createToolbarButton({
@@ -63,6 +65,14 @@ export function createDockExtras({
     labelEl.className = 'dock-tab-label';
     labelEl.textContent = t(shortLabel);
     b.append(icon, labelEl);
+    if (key === 'weather') {
+      weatherBadge = doc.createElement('span');
+      weatherBadge.id = 'dx-weather-badge';
+      weatherBadge.className = 'dock-tab-badge';
+      weatherBadge.hidden = true;
+      weatherBadge.setAttribute('aria-hidden', 'true');
+      b.appendChild(weatherBadge);
+    }
     b.setAttribute('aria-expanded', 'false');
     b.setAttribute('aria-controls', controls);
     buttons.set(key, b);
@@ -70,6 +80,17 @@ export function createDockExtras({
     buttonHost.appendChild(b);
   }
   if (buttonHost === root) host.appendChild(root);
+
+  const updateWeatherBadge = (count) => {
+    if (!weatherBadge) return;
+    const n = Number.isFinite(count) && count > 0 ? Math.round(count) : 0;
+    weatherBadge.hidden = n === 0;
+    weatherBadge.textContent = n ? String(n) : '';
+    weatherBadge.setAttribute('aria-hidden', 'true');
+  };
+  const onWeatherLayersChanged = (event) =>
+    updateWeatherBadge(Number(event?.detail?.count) || 0);
+  doc.addEventListener('weather-layers-changed', onWeatherLayersChanged);
 
   const notify = (msg) => notifyMapControlsToast(msg, doc);
 
@@ -97,6 +118,7 @@ export function createDockExtras({
     notify,
     updates,
     qualityPageUi,
+    location,
   });
 
   return {
@@ -125,6 +147,11 @@ export function createDockExtras({
       setSp('amap-note', t('China satellite · GCJ-02'));
       setSp('esri-title', t('Esri (global)'));
       setSp('esri-note', t('Global satellite · WGS-84'));
+      setSp('coord-label', t('Coordinate display'));
+      setSp('coord-wgs-title', t('WGS84 (raw)'));
+      setSp('coord-wgs-note', t('Aviation / OpenSky native coordinates'));
+      setSp('coord-gcj-title', t('GCJ-02 (map aligned)'));
+      setSp('coord-gcj-note', t('Align labels with AMap imagery inside China'));
       setSp('buildings-label', t('3D buildings'));
       setSp('buildings-title', t('Re:Earth global building models'));
       setSp(
@@ -137,7 +164,6 @@ export function createDockExtras({
         setSp(`buildings-tier-detail-${id}`, buildingsTierDetail(id, t));
       }
       refs.closeBtn?.setAttribute('aria-label', t('Close'));
-      refs.locateBtn.textContent = t('Retry location');
       refs.tabs.forEach((tab, i) => {
         tab.textContent = t(refs.tabKeys[i]);
       });
@@ -152,13 +178,15 @@ export function createDockExtras({
       panel.querySelector('#sp-advanced summary').textContent = t(
         'Advanced & diagnostics',
       );
-      panel.querySelector('#sp-reset-all').textContent = t('Restore defaults');
+      panel.querySelector('#sp-reset-all').textContent = t(
+        'Restore all settings',
+      );
       panel.querySelector('#sp-export-config').textContent = t('Export config');
       panel.querySelector('#sp-mobile-preset').textContent = t(
         'Mobile power saving',
       );
       panel.querySelector('#sp-restore-render').textContent =
-        t('Restore rendering');
+        t('Exit power saving');
       panel.querySelector('.sp-health').textContent = t('Data source health');
       panel.querySelector('.sp-advanced-note').textContent = t(
         'Config export includes basemap, terrain, 3D buildings, quality and feed diagnostics; imports only known keys.',
@@ -170,6 +198,7 @@ export function createDockExtras({
       events.refreshAdvanced?.();
     },
     dispose() {
+      doc.removeEventListener('weather-layers-changed', onWeatherLayersChanged);
       events.dispose();
       panel.remove();
       for (const b of buttons.values()) b.remove();

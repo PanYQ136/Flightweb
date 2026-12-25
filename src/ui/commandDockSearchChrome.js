@@ -26,12 +26,12 @@ export function createCommandDockSearchChrome(doc, t) {
   const scopesEl = doc.createElement('div');
   scopesEl.className = 'cd-scopes';
   scopesEl.setAttribute('role', 'tablist');
-  scopesEl.setAttribute('aria-label', t('Search scope'));
+  scopesEl.setAttribute('aria-label', t('Flight search scope'));
   const scopeDefs = [
-    ['search', 'Search'],
-    ['recent', 'Recent'],
-    ['favorites', 'Favorites'],
-    ['nearby', 'Nearby'],
+    ['search', 'All flights'],
+    ['recent', 'Recent flights'],
+    ['favorites', 'Favorite flights'],
+    ['nearby', 'Nearby flights'],
   ];
   const scopeButtons = new Map();
   for (const [key, label] of scopeDefs) {
@@ -87,7 +87,7 @@ export function createCommandDockSearchChrome(doc, t) {
   results.className = 'cd-results';
   results.hidden = true;
   results.setAttribute('role', 'listbox');
-  results.setAttribute('aria-label', t('Search results'));
+  results.setAttribute('aria-label', t('Flight search results'));
   // 结果数量/无结果播报：常驻 polite status，不抢焦点。
   const status = doc.createElement('span');
   status.className = 'cd-status';

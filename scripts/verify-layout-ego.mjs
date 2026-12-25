@@ -18,7 +18,7 @@ const CASES = [
 ];
 
 const task = await taskSpace('flight-web layout verify');
-const page = (await task.pages())[0];
+const page = await task.newPage();
 
 const results = [];
 for (const item of CASES) {

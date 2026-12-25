@@ -15,7 +15,7 @@ const { runControlsVerify } = await import(
   pathToFileURL(ROOT + 'scripts/controls-core.mjs').href
 );
 const task = await taskSpace('flight-web controls verify');
-const page = (await task.pages())[0];
+const page = await task.newPage();
 await page.cdp('Emulation.setDeviceMetricsOverride', {
   width: 1280,
   height: 800,
