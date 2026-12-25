@@ -51,6 +51,97 @@ export function hasProxySignals(headers = {}) {
 }
 
 /**
+ * Whether an HTTP Host / X-Forwarded-Host authority names this machine or a
+ * LAN-local address rather than a public DNS name. DNS-rebinding attacks make
+ * a public hostname resolve to 127.0.0.1, so same-origin checks alone cannot
+ * distinguish the attacker page from a legitimately served host. Accepts
+ * loopback, private/CGNAT/link-local IP literals, `.localhost` / `.local` /
+ * `.lan` / `.home.arpa` / `.internal`, single-label intranet names, and any
+ * hostname listed in `extraAllowed` (e.g. FLIGHTWEB_ALLOWED_HOSTS for a
+ * reverse proxy that forwards a public Host header).
+ * @param {string|undefined} hostHeader
+ * @param {string[]} [extraAllowed]
+ * @returns {boolean}
+ */
+function isLocalIPv4(hostname) {
+  const v4 = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!v4) return null;
+  const [a, b, c, d] = v4.slice(1).map(Number);
+  if ([a, b, c, d].some((n) => n > 255)) return null;
+  return (
+    a === 127 ||
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 169 && b === 254) ||
+    (a === 100 && b >= 64 && b <= 127)
+  );
+}
+
+export function isLocalHostAuthority(hostHeader, extraAllowed = []) {
+  const raw = String(hostHeader || '')
+    .trim()
+    .toLowerCase();
+  if (!raw || /[\s/?#@]/.test(raw)) return false;
+  let hostname;
+  try {
+    hostname = new URL(`http://${raw}`).hostname
+      .toLowerCase()
+      .replace(/^\[|\]$/g, '')
+      .replace(/\.+$/, '');
+  } catch {
+    return false;
+  }
+  if (!hostname) return false;
+  // FLIGHTWEB_ALLOWED_HOSTS is a hostname list, never a wildcard, scheme or
+  // path. Ignore empty/dirty entries so a typo cannot widen the guard.
+  const allowed = extraAllowed
+    .map((h) =>
+      String(h || '')
+        .trim()
+        .toLowerCase()
+        .replace(/^\[|\]$/g, '')
+        .replace(/\.+$/, ''),
+    )
+    .filter((h) => h && !/[\s/?#@*]/.test(h) && !h.includes('://'));
+  if (allowed.includes(hostname)) return true;
+  if (
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.lan') ||
+    hostname.endsWith('.home.arpa') ||
+    hostname.endsWith('.internal')
+  ) {
+    return true;
+  }
+  const v4 = isLocalIPv4(hostname);
+  if (v4 !== null) return v4;
+  if (hostname === '::1' || hostname === '0:0:0:0:0:0:0:1') return true;
+  if (hostname.startsWith('::ffff:')) {
+    // WHATWG URL normalizes IPv4-mapped IPv6 to ::ffff:7f00:1 (two hex groups).
+    const mapped = hostname.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (mapped) {
+      const high = parseInt(mapped[1], 16);
+      const low = parseInt(mapped[2], 16);
+      return Boolean(
+        isLocalIPv4(
+          [high >> 8, high & 255, low >> 8, low & 255].join('.'),
+        ),
+      );
+    }
+    return false;
+  }
+  if (hostname.includes(':')) {
+    const first = hostname.split(':')[0];
+    return /^f[cd][0-9a-f]{2}$/.test(first) || /^fe[89ab][0-9a-f]$/.test(first);
+  }
+  // Single-label intranet names (e.g. `flightweb:4325`) cannot be registered
+  // in public DNS and are therefore safe from remote rebinding.
+  return !hostname.includes('.');
+}
+
+/**
  * Compute a request's own authority (an origin string) from its protocol and
  * Host header. Unlike the credential-panel gate's localhost-restricted
  * `localAuthority`, this returns whatever Host the request actually carries —

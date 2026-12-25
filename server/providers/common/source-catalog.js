@@ -211,6 +211,17 @@ export const SOURCE_CATALOG = Object.freeze([
     provider: 'server/providers/weather/sigmet.js',
     notes: 'Direct international isigmet and CONUS airsigmet JSON feeds.',
   },
+  {
+    id: 'nhc-typhoon',
+    label: 'NOAA NHC Active Storms',
+    capability: 'typhoon',
+    access: 'direct',
+    status: 'active',
+    licence: 'Public Domain (NOAA / National Hurricane Center)',
+    provider: 'server/providers/hazards/typhoon.js',
+    notes:
+      'Same-origin /api/typhoon proxy for CurrentStorms.json; Atlantic and eastern/central Pacific only (no CORS upstream).',
+  },
 ]);
 
 /** Catalog plus a compact count for diagnostics clients. */

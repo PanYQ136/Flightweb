@@ -1,5 +1,85 @@
-import { admitSameSiteRequest } from '../../../src/localRequestGate.mjs';
+import {
+  admitSameSiteRequest,
+  isLocalHostAuthority,
+} from '../../../src/localRequestGate.mjs';
 import { resolveProxyTrust } from './proxy-trust.js';
+
+function allowedProxyHosts() {
+  return String(process.env.FLIGHTWEB_ALLOWED_HOSTS || '')
+    .split(',')
+    .map((h) =>
+      h
+        .trim()
+        .toLowerCase()
+        .replace(/^\[|\]$/g, '')
+        .replace(/\.+$/, ''),
+    )
+    .filter((h) => h && !/[\s/?#@*]/.test(h) && !h.includes('://'));
+}
+
+const SAME_SITE_VARY = [
+  'Host',
+  'X-Forwarded-Host',
+  'X-Forwarded-Proto',
+  'Origin',
+  'Sec-Fetch-Site',
+];
+
+/** Keep every host/origin variant out of shared proxy caches. */
+function appendVary(res) {
+  const existing = String(res.getHeader?.('Vary') || '')
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean);
+  for (const field of SAME_SITE_VARY) {
+    if (!existing.some((v) => v.toLowerCase() === field.toLowerCase())) {
+      existing.push(field);
+    }
+  }
+  res.setHeader?.('Vary', existing.join(', '));
+}
+
+/**
+ * When FLIGHTWEB_ALLOWED_HOSTS explicitly names the Origin host, accept that
+ * public Origin even if the operator rewrote Host to the local upstream and
+ * forgot X-Forwarded-Host. Only a single Scheme://Host[:port] Origin with no
+ * credentials/path/query qualifies; unrelated Origins still fail the exact
+ * same-origin comparison below.
+ * @param {string|undefined} origin
+ * @param {string[]} allowed
+ * @returns {string|null} Origin's authority (`host[:port]`)
+ */
+function allowedOriginAuthority(origin, allowed) {
+  if (!origin || origin === 'null' || !allowed.length) return null;
+  try {
+    const parsed = new URL(String(origin));
+    if (
+      parsed.username !== '' ||
+      parsed.password !== '' ||
+      parsed.pathname !== '/' ||
+      parsed.search !== '' ||
+      parsed.hash !== ''
+    ) {
+      return null;
+    }
+    const hostname = parsed.hostname
+      .toLowerCase()
+      .replace(/^\[|\]$/g, '')
+      .replace(/\.+$/, '');
+    return allowed.includes(hostname) ? parsed.host : null;
+  } catch {
+    return null;
+  }
+}
+
+function originAuthority(rawOrigin) {
+  try {
+    const parsed = new URL(String(rawOrigin));
+    return { host: parsed.host, protocol: parsed.protocol };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Cross-site request gate for cost-bearing and log endpoints. Feeds the
@@ -14,6 +94,7 @@ import { resolveProxyTrust } from './proxy-trust.js';
  * @returns {boolean} True when a 403 was sent.
  */
 export function admitSameSite(req, res) {
+  appendVary(res);
   const verdict = admitSameSiteRequest({
     hostHeader: req.headers?.host,
     protocol: req.socket?.encrypted ? 'https:' : 'http:',
@@ -73,8 +154,54 @@ export function sameSiteGated(handler) {
 }
 
 /**
+ * Hostname of a single `host[:port]` authority, or null when it is malformed
+ * (whitespace, comma chain, userinfo, path, query, hash, bad port).
+ * @param {string|undefined} authority
+ * @returns {string|null}
+ */
+function authorityHostname(authority) {
+  const raw = String(authority || '')
+    .trim()
+    .toLowerCase();
+  if (!raw || /[\s/?#@,]/.test(raw)) return null;
+  try {
+    return new URL(`http://${raw}`).hostname
+      .toLowerCase()
+      .replace(/^\[|\]$/g, '')
+      .replace(/\.+$/, '');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * X-Forwarded-Host is client-controlled unless an upstream proxy overwrites it.
+ * Trust it only when it is a single authority whose hostname is explicitly
+ * listed in FLIGHTWEB_ALLOWED_HOSTS; otherwise it must not be able to replace
+ * the upstream Host used for the same-origin comparison.
+ * @param {string|undefined} raw
+ * @param {string[]} allowed
+ * @returns {string|null}
+ */
+function trustedForwardedHost(raw, allowed) {
+  const value = String(raw || '')
+    .trim()
+    .toLowerCase();
+  if (!value || !allowed.length) return null;
+  const hostname = authorityHostname(value);
+  if (!hostname || !allowed.includes(hostname)) return null;
+  try {
+    return new URL(`http://${value}`).host;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Proxy header values arrive client-controlled; read one only when it is a
- * single scheme token, never a comma-separated chain.
+ * single scheme token, never a comma-separated chain. Callers only consult
+ * this after the authority has been trusted (allowlisted public host or
+ * peer-encrypted socket).
  * @param {import('node:http').IncomingMessage} req
  * @returns {'http:'|'https:'}
  */
@@ -84,20 +211,6 @@ function forwardedProtocol(req) {
     .trim()
     .toLowerCase();
   return proto === 'https' ? 'https:' : 'http:';
-}
-
-/**
- * Nginx usually forwards the public authority in `X-Forwarded-Host` while
- * keeping `Host` pointing at the upstream listener. Prefer a single
- * forwarded value; a comma-separated chain is left to the Host fallback so a
- * client cannot smuggle multiple authorities past the parser.
- * @param {import('node:http').IncomingMessage} req
- * @returns {string|undefined}
- */
-function forwardedHost(req) {
-  const raw = String(req.headers?.['x-forwarded-host'] || '').trim();
-  if (raw && !raw.includes(',')) return raw;
-  return req.headers?.host;
 }
 
 /**
@@ -118,9 +231,75 @@ function forwardedHost(req) {
  * @returns {boolean} True when a 403 was sent.
  */
 export function admitSameSiteKeyless(req, res) {
+  appendVary(res);
+  const allowedHosts = allowedProxyHosts();
+  // DNS-rebinding guard: a hostile public hostname resolving to 127.0.0.1
+  // reaches this server with `Host: evil.example` and a matching Origin, which
+  // the origin equality check alone cannot refuse. Direct requests must name
+  // a loopback/LAN authority; public reverse-proxy hostnames are opted in via
+  // FLIGHTWEB_ALLOWED_HOSTS (or by preserving the local upstream Host header).
+  if (!isLocalHostAuthority(req.headers?.host, allowedHosts)) {
+    res.statusCode = 403;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(
+      req.method === 'HEAD'
+        ? undefined
+        : JSON.stringify({
+            error:
+              'Host is not allowed; set FLIGHTWEB_ALLOWED_HOSTS for a public proxy hostname',
+          }),
+    );
+    return true;
+  }
+  const rawForwardedHost = String(
+    req.headers?.['x-forwarded-host'] || '',
+  ).trim();
+  let hostHeader = req.headers?.host;
+  let protocol = req.socket?.encrypted ? 'https:' : 'http:';
+  if (rawForwardedHost) {
+    // R4-01：X-Forwarded-Host 只有命中 FLIGHTWEB_ALLOWED_HOSTS 才可替代上游
+    // Host；未配置白名单或遇到链/非法值一律拒绝，不能借转发头把任意公网
+    // Origin 伪装成同源。
+    const forwarded = trustedForwardedHost(rawForwardedHost, allowedHosts);
+    if (!forwarded) {
+      res.statusCode = 403;
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(
+        req.method === 'HEAD'
+          ? undefined
+          : JSON.stringify({
+              error:
+                'X-Forwarded-Host is not allowed; list its hostname in FLIGHTWEB_ALLOWED_HOSTS',
+            }),
+      );
+      return true;
+    }
+    hostHeader = forwarded;
+    protocol = forwardedProtocol(req);
+  } else {
+    // Upstream Host rewritten to loopback without X-Forwarded-Host: an Origin
+    // matching an explicit allowlist host is still same-site. If the upstream
+    // Host itself is an allowlisted public host, honour X-Forwarded-Proto so
+    // https Origins compare correctly. A local Host never trusts XFP.
+    const originHost = allowedOriginAuthority(
+      req.headers?.origin,
+      allowedHosts,
+    );
+    const parsedOrigin = originAuthority(req.headers?.origin);
+    if (originHost && parsedOrigin) {
+      hostHeader = originHost;
+      protocol = parsedOrigin.protocol;
+    } else if (
+      allowedHosts.includes(authorityHostname(req.headers?.host) || '')
+    ) {
+      protocol = forwardedProtocol(req);
+    }
+  }
   const verdict = admitSameSiteRequest({
-    hostHeader: forwardedHost(req),
-    protocol: forwardedProtocol(req),
+    hostHeader,
+    protocol,
     origin: req.headers?.origin,
     secFetchSite: req.headers?.['sec-fetch-site'],
     proxyHeaders: {},

@@ -35,7 +35,14 @@ function openSkyPayload() {
 function invoke(url) {
   return new Promise((resolve, reject) => {
     const headers = {};
-    const req = { method: 'GET', url };
+    // R4-01：真实 Node HTTP 请求必带 Host；无 Host 的合成请求会被 DNS
+    // rebinding 守卫拒绝（403），测试请求按真实形状补上 loopback Host。
+    const req = {
+      method: 'GET',
+      url,
+      headers: { host: '127.0.0.1:4325' },
+      socket: { remoteAddress: '127.0.0.1' },
+    };
     const res = {
       statusCode: 200,
       setHeader(name, value) {

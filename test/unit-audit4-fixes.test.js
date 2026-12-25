@@ -303,6 +303,7 @@ test('3. HEAD requests omit response bodies on previously missed routes', async 
 
 test('3b. cost-bearing routes trust loopback proxies and explicit opt-in', () => {
   const prev = process.env.FLIGHTWEB_TRUST_PROXY;
+  const prevAllowed = process.env.FLIGHTWEB_ALLOWED_HOSTS;
   const proxied = {
     method: 'GET',
     headers: { host: 'localhost:4325', 'x-forwarded-proto': 'https' },
@@ -331,6 +332,7 @@ test('3b. cost-bearing routes trust loopback proxies and explicit opt-in', () =>
   };
   try {
     delete process.env.FLIGHTWEB_TRUST_PROXY;
+    delete process.env.FLIGHTWEB_ALLOWED_HOSTS;
     const strictRes = makeMockRes();
     // Remote peer: strict same-origin, forwarding headers are refused before a
     // key is spent.
@@ -344,8 +346,15 @@ test('3b. cost-bearing routes trust loopback proxies and explicit opt-in', () =>
     assert.equal(loopbackRes.statusCode, 0);
 
     const originRes = makeMockRes();
-    assert.equal(admitCostBearing(publicOrigin, originRes), false);
-    assert.equal(originRes.statusCode, 0);
+    // R4-01：未列入 FLIGHTWEB_ALLOWED_HOSTS 的 X-Forwarded-Host 不能替代
+    // 上游 Host，即使 Origin 看起来与它同源也拒绝。
+    assert.equal(admitCostBearing(publicOrigin, originRes), true);
+    assert.equal(originRes.statusCode, 403);
+
+    process.env.FLIGHTWEB_ALLOWED_HOSTS = 'flight.example.com';
+    const allowedOriginRes = makeMockRes();
+    assert.equal(admitCostBearing(publicOrigin, allowedOriginRes), false);
+    assert.equal(allowedOriginRes.statusCode, 0);
 
     const crossRes = makeMockRes();
     assert.equal(admitCostBearing(crossSite, crossRes), true);
@@ -379,6 +388,8 @@ test('3b. cost-bearing routes trust loopback proxies and explicit opt-in', () =>
   } finally {
     if (prev === undefined) delete process.env.FLIGHTWEB_TRUST_PROXY;
     else process.env.FLIGHTWEB_TRUST_PROXY = prev;
+    if (prevAllowed === undefined) delete process.env.FLIGHTWEB_ALLOWED_HOSTS;
+    else process.env.FLIGHTWEB_ALLOWED_HOSTS = prevAllowed;
   }
 });
 

@@ -87,7 +87,7 @@
               ><span class="v" data-field="updated">—</span>
             </div>
           </div>
-          <p class="hint" data-i18n>
+          <p class="hint">
             Click an aircraft to select · click again to clear · Esc stops
             following
           </p>
@@ -95,7 +95,14 @@
       </div>
     </aside>
     <div id="credit-stack">
-      <p id="buildings-credit" aria-live="polite" hidden></p>
+      <p
+        id="buildings-credit"
+        role="button"
+        tabindex="0"
+        aria-expanded="false"
+        aria-live="polite"
+        hidden
+      ></p>
       <p id="imagery-credit" aria-live="polite"></p>
     </div>
     <script type="module" src="/src/main.js"></script>

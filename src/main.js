@@ -159,6 +159,7 @@ async function boot() {
     viewer,
     flights: flightsLayer,
     history: historyTrack,
+    getMode: () => app.mode,
     t,
     gpuLabel: renderGpuLabel,
   });
@@ -191,7 +192,14 @@ async function boot() {
    */
   let demoScenarioPanel = null;
   let demoPanelLoading = null;
+  let syncedMode = null;
   function syncDemoPanel(mode) {
+    // R4-05：仅在真实模式切换（非首次同步）时关闭旧回放面板，避免
+    // demo 航迹/标记残留到 live，或 live 航迹残留到 demo；首次同步不关，
+    // 以免打断 ?replay= 深链的延迟打开。
+    const modeChanged = syncedMode !== null && syncedMode !== mode;
+    syncedMode = mode;
+    if (modeChanged) commandDock?.closeReplay?.();
     if (mode === 'demo') {
       if (demoScenarioPanel || demoPanelLoading) return;
       demoPanelLoading = import('./ui/demoScenarioPanel.js')

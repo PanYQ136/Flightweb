@@ -1,6 +1,8 @@
 import { t, getLocale } from '../i18n/index.js';
 import { LABELS, PHASE_LABELS } from './flightDetailCardContent.js';
 import { formatQuantity } from './unitLabels.js';
+import { copyText } from './clipboard.js';
+import { buildShareUrl } from './shareUrl.js';
 import {
   detailText,
   DETAIL_PLACEHOLDER,
@@ -228,15 +230,10 @@ export function createFlightDetailCardPaint(ctx) {
   async function copyShareLink() {
     const m = ctx.last;
     if (!m?.icao24) return;
-    let url = '';
-    try {
-      const u = new URL(globalThis.location?.href || '');
-      u.searchParams.set('sel', m.icao24);
-      u.searchParams.delete('verify');
-      url = u.toString();
-    } catch {
-      url = `${globalThis.location?.origin || ''}${globalThis.location?.pathname || '/'}?sel=${encodeURIComponent(m.icao24)}`;
-    }
+    const url = buildShareUrl(globalThis.location?.href || '', {
+      mode: ctx.getMode?.() === 'demo' ? 'demo' : 'live',
+      sel: m.icao24,
+    });
     const status = $('.fd-action-status');
     const flash = (text) => {
       if (!status) return;
@@ -249,31 +246,11 @@ export function createFlightDetailCardPaint(ctx) {
       rememberShare(historyEntry(m));
       paintHistory();
     };
-    try {
-      if (globalThis.navigator?.clipboard?.writeText) {
-        await globalThis.navigator.clipboard.writeText(url);
-      } else {
-        throw new Error('clipboard unavailable');
-      }
+    if (await copyText(url, doc)) {
       flash(t('Link copied!'));
       remember();
-    } catch {
-      try {
-        const area = doc.createElement('textarea');
-        area.value = url;
-        area.setAttribute('readonly', '');
-        area.style.position = 'fixed';
-        area.style.opacity = '0';
-        doc.body?.appendChild(area);
-        area.select();
-        const ok = doc.execCommand?.('copy');
-        area.remove();
-        if (!ok) throw new Error('copy failed');
-        flash(t('Link copied!'));
-        remember();
-      } catch {
-        flash(t('Copy failed'));
-      }
+    } else {
+      flash(t('Copy failed'));
     }
   }
 

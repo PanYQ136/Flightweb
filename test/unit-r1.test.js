@@ -111,6 +111,9 @@ test('R1 regional fallback cache is isolated by actual source', async () => {
         const req = {
           method: 'GET',
           url: `/?src=${src}&lat=12.34&lon=67.89`,
+          // R4-01：合成请求补 loopback Host，匹配真实 Node HTTP 请求。
+          headers: { host: '127.0.0.1:4325' },
+          socket: { remoteAddress: '127.0.0.1' },
         };
         const res = {
           statusCode: 200,

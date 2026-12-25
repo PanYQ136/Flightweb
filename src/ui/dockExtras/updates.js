@@ -163,14 +163,21 @@ export function createPanelUpdates({ panel, refs, viewer, t }) {
       radio.disabled = !buildings;
       radio.closest('label')?.classList.toggle('is-selected', checked);
     }
-    if (buildingsBudgetEl) {
-      buildingsBudgetEl.textContent = buildings
-        ? summarizeBuildingsBudget(tier, {
-            measuredFps: buildingsState?.measuredFps,
-            t,
-          })
-        : '';
-    }
+    updateBuildingsBudget();
+  };
+
+  // 帧率采样订阅只刷新预算文案；面板隐藏或非地形页时不写 DOM。
+  const updateBuildingsBudget = () => {
+    if (!buildingsBudgetEl) return;
+    if (panel && panel.hidden) return;
+    const buildings = viewer?.__cityBuildings;
+    const buildingsState = buildings?.state;
+    buildingsBudgetEl.textContent = buildings
+      ? summarizeBuildingsBudget(buildingsState?.tier, {
+          measuredFps: buildingsState?.measuredFps,
+          t,
+        })
+      : '';
   };
 
   const updateStatus = () => {
@@ -205,5 +212,11 @@ export function createPanelUpdates({ panel, refs, viewer, t }) {
     }
   };
 
-  return { setStatus, updateQuality, updateTerrain, updateStatus };
+  return {
+    setStatus,
+    updateQuality,
+    updateTerrain,
+    updateBuildingsBudget,
+    updateStatus,
+  };
 }

@@ -36,7 +36,7 @@ function makeResponse() {
 
 const request = {
   url: '/api/flights/track?icao24=abc123',
-  headers: {},
+  headers: { host: '127.0.0.1:4325' },
   socket: { remoteAddress: '127.0.0.1' },
 };
 

@@ -54,7 +54,13 @@ export function wireDockExtrasEvents({
     locateBtn,
     closeBtn,
   } = refs;
-  const { setStatus, updateQuality, updateTerrain, updateStatus } = updates;
+  const {
+    setStatus,
+    updateQuality,
+    updateTerrain,
+    updateBuildingsBudget,
+    updateStatus,
+  } = updates;
   const panels = [mainPage, qualityPage, terrainPage];
 
   let disposed = false;
@@ -92,6 +98,9 @@ export function wireDockExtrasEvents({
   const unsubscribeTerrain = viewer?.__terrain?.subscribe?.(() =>
     updateTerrain(),
   );
+  const unsubscribeBuildings = viewer?.__cityBuildings?.subscribe?.(() => {
+    if (!disposed) updateBuildingsBudget();
+  });
 
   const onTerrainChange = (event) => {
     const next = event.target?.value;
@@ -305,6 +314,8 @@ export function wireDockExtrasEvents({
   };
   const onDockOverlayOpen = (event) => {
     const id = event.detail?.id;
+    // 详情卡出现时自己折成 94px 小条，不应关闭设置/天气等用户正在用的覆盖层。
+    if (id === 'detail') return;
     if (id === SETTINGS_OVERLAY_ID || id === WEATHER_OVERLAY_ID) return;
     closeSettings({ restoreFocus: false });
     closeWeather({ restoreFocus: false });
@@ -431,6 +442,7 @@ export function wireDockExtrasEvents({
       tabsUi.dispose();
       locateBtn?.removeEventListener('click', onLocate);
       unsubscribeTerrain?.();
+      unsubscribeBuildings?.();
       location.dispose();
       configTools.dispose();
       qualityPageUi?.dispose?.();

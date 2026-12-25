@@ -88,15 +88,19 @@ npm run start:proxy
 本机回环反代（Nginx / Cloudflare Tunnel 连到 `127.0.0.1`）自动可信；跨机反代必须填该机内网 IP。
 **不要写 `1` / `true`**：代码会忽略布尔值，布尔信任等于允许任何直连者伪造 XFF。
 
+同源/无密钥接口另有 Host 守卫用于阻断 DNS rebinding：直连时上游 `Host` 必须是回环、内网/链路本地 IP、`.localhost` / `.local` / `.lan` / `.home.arpa` / `.internal` 或单标签主机名。反向代理转发公网域名时，推荐设置 `FLIGHTWEB_ALLOWED_HOSTS=flightweb.example.com`（逗号分隔，仅写域名、不带端口）并透传公网 `Host`；若把上游 `Host` 固定为 `127.0.0.1:4325`，请同时转发 `X-Forwarded-Host` 与 `X-Forwarded-Proto`（若未转发 `X-Forwarded-Host`，同源 `Origin` 命中 `FLIGHTWEB_ALLOWED_HOSTS` 时也会按白名单放行）。`X-Forwarded-Host` 仅在单值且主机名命中 `FLIGHTWEB_ALLOWED_HOSTS` 时被信任；未配置白名单或值不在白名单内会直接 403，不能借转发头把任意公网域名伪装成同源。`X-Forwarded-Host` 与 `Origin` 不一致时仍返回 403。
+
 本机 Nginx 最小配置（Node 在 `127.0.0.1:4325` 同机）：
 
 ```nginx
 location / {
     proxy_pass http://127.0.0.1:4325;
     proxy_http_version 1.1;
-    proxy_set_header Host $host;
+    proxy_set_header Host 127.0.0.1:4325;
     proxy_set_header X-Forwarded-Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
+    # 若改为透传 Host：proxy_set_header Host $host; 并设置
+    # FLIGHTWEB_ALLOWED_HOSTS=flightweb.example.com；带非标端口时用 $http_host。
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
@@ -113,15 +117,15 @@ npm start
 验证（天气路由是 `/api/weather-current`，不是 `/api/weather/current`）：
 
 ```powershell
-curl.exe -H "Host: flightweb.example.com" -H "Origin: https://flightweb.example.com" `
+curl.exe -H "Host: 127.0.0.1:4325" -H "Origin: https://flightweb.example.com" `
   -H "X-Forwarded-Host: flightweb.example.com" -H "X-Forwarded-Proto: https" `
   "http://127.0.0.1:4325/api/imagery/tianditu/img/2/1/2.jpg"
-curl.exe -H "Host: flightweb.example.com" -H "Origin: https://flightweb.example.com" `
+curl.exe -H "Host: 127.0.0.1:4325" -H "Origin: https://flightweb.example.com" `
   -H "X-Forwarded-Host: flightweb.example.com" -H "X-Forwarded-Proto: https" `
   "http://127.0.0.1:4325/api/weather-current?lat=31.23&lon=121.47"
 ```
 
-两条都应返回 200。403 时先看 JSON `error` 指出的 `X-Forwarded-Host` / `X-Forwarded-Proto` / `Origin` 具体不一致项。
+两条都应返回 200（若改为把上游 `Host` 设为公网域名，请先配置 `FLIGHTWEB_ALLOWED_HOSTS`；若 Host 固定为 127.0.0.1 但漏转 `X-Forwarded-Host`，同源 Origin 命中白名单也可放行）。403 时先看 JSON `error` 指出的 `Host is not allowed`，或 `X-Forwarded-Host` / `X-Forwarded-Proto` / `Origin` 具体不一致项。
 
 其他运维/工具变量：
 
@@ -218,7 +222,7 @@ R26（2026-12-22）新增：`verify:boundaries` 仓库边界审计、`budget:bun
 5. **默认底图是 Esri**：天地图需 `TIANDITU_KEY` + `VITE_TIANDITU_ENABLED`，且部署出口能访问 `t*.tianditu.gov.cn`；不可达时回退 Esri 属预期。
 6. **语言**：当前随包只发布 `zh-CN` 词表；i18n 接口保留，新增语言需补 `src/i18n/locales/`。
 7. **未实机验证**：Safari/iOS 兼容矩阵、30 分钟以上长跑与真实 GPU FPS 采样仍未闭环；相关数字只作环境基线，不代签。
-8. **反代 403**：优先检查 `FLIGHTWEB_TRUST_PROXY` 是否为具体 IP、`X-Forwarded-Host` 是否单值、`X-Forwarded-Proto` 是否为 http/https；`1`/`true` 无效。
+8. **反代 403**：`Host is not allowed` 表示上游 `Host` 是公网域名且未授权，见上文 Host 守卫 / `FLIGHTWEB_ALLOWED_HOSTS`；其余优先检查 `FLIGHTWEB_TRUST_PROXY` 是否为具体 IP、`X-Forwarded-Host` 是否单值、`X-Forwarded-Proto` 是否为 http/https；`1`/`true` 无效。
 9. **实机照片按注册号校验**：详情卡只展示与当前注册号对得上的照片；Planespotters 为主源，按详情 slug 前缀校验；无图或照片注册号不匹配时用 Airport-Data 兜底，服务端先以 `ac_info.json` 核验注册号，再取缩略图。Airport-Data 图片有防盗链，经同源 `/api/airport-photo` 流式转发（只过内存、不落盘）；同 hex 异注册号/异机型照片一律隐藏，注册号缺失时不展示。
 
 ## 目录

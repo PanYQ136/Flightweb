@@ -107,6 +107,7 @@ export function createFlightsApp({
   const detailCard = createLazyFlightDetailCard(
     {
       getProfileSeries,
+      getMode: () => ctx.mode,
       onFocus:
         typeof flights.refocusTrackedById === 'function'
           ? (icao) => flights.refocusTrackedById(icao, { origin: 'user' })

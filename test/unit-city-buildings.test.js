@@ -126,7 +126,46 @@ function makeViewer({ terrainMode = 'reearth' } = {}) {
 }
 
 function makeCredit() {
-  return { textContent: '', hidden: true };
+  const listeners = new Map();
+  const classes = new Set();
+  const attrs = new Map();
+  return {
+    textContent: '',
+    hidden: true,
+    title: '',
+    classList: {
+      toggle(name, force) {
+        if (force === undefined) {
+          if (classes.has(name)) classes.delete(name);
+          else classes.add(name);
+        } else if (force) classes.add(name);
+        else classes.delete(name);
+        return classes.has(name);
+      },
+      contains(name) {
+        return classes.has(name);
+      },
+    },
+    setAttribute(name, value) {
+      attrs.set(name, String(value));
+    },
+    getAttribute(name) {
+      return attrs.has(name) ? attrs.get(name) : null;
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatch(type, event = {}) {
+      for (const fn of [...(listeners.get(type) || [])]) fn(event);
+    },
+    listenerCount(type) {
+      return listeners.get(type)?.size ?? 0;
+    },
+  };
 }
 
 function makeHarness({ terrainMode = 'reearth', fromUrl, options = {} } = {}) {
@@ -525,6 +564,51 @@ test('cityBuildings: setTier 原地更新预算不重载，非法档位忽略', 
   assert.equal(harness.calls.length, 1);
 });
 
+test('cityBuildings: subscribe 收到帧率采样与切档通知，取消后退订，销毁清空', async () => {
+  const harness = makeHarness();
+  const { viewer, controller } = harness;
+  await controller.setEnabled(true);
+  const seen = [];
+  const unsubscribe = controller.subscribe((state) => {
+    seen.push({ fps: state.measuredFps, tier: state.tier });
+  });
+
+  viewer.emitPreRender();
+  harness.advance(20);
+  viewer.emitPreRender();
+  // 采样在 preRender 内只记录状态，订阅通知异步合并触发，不阻塞渲染帧。
+  assert.equal(seen.length, 0);
+  await sleep(5);
+  assert.ok(seen.length >= 1);
+  assert.ok(seen.at(-1).fps > 45);
+  assert.ok(seen.at(-1).fps <= 50.1);
+
+  // 单帧超过 1s（切后台/卡顿）的停顿直接丢弃，不污染 measuredFps。
+  const beforeSlow = { fps: controller.state.measuredFps, seen: seen.length };
+  viewer.emitPreRender();
+  harness.advance(1500);
+  viewer.emitPreRender();
+  await sleep(5);
+  assert.equal(controller.state.measuredFps, beforeSlow.fps);
+  assert.equal(seen.length, beforeSlow.seen);
+
+  const beforeTier = seen.length;
+  controller.setTier('detail');
+  assert.ok(seen.length > beforeTier);
+  assert.equal(seen.at(-1).tier, 'detail');
+
+  unsubscribe();
+  controller.setTier('eco');
+  assert.equal(seen.length, beforeTier + 1);
+
+  let calledAfterDestroy = 0;
+  controller.subscribe(() => {
+    calledAfterDestroy += 1;
+  });
+  controller.destroy();
+  assert.equal(calledAfterDestroy, 0);
+});
+
 test('cityBuildings: 可见时采样帧率、切档/隐藏重置且销毁解绑监听', async () => {
   const harness = makeHarness();
   const { viewer, controller } = harness;
@@ -549,4 +633,199 @@ test('cityBuildings: 可见时采样帧率、切档/隐藏重置且销毁解绑�
   controller.destroy();
   assert.equal(viewer.preRenderListenerCount(), 0);
   assert.equal(controller.state.measuredFps, null);
+});
+
+test('cityBuildings: loading 期间切档，落地 tileset 应用最新档位预算', async () => {
+  const pending = deferred();
+  const harness = makeHarness({ fromUrl: () => pending.promise });
+  const { controller } = harness;
+  const enabling = controller.setEnabled(true);
+  assert.equal(controller.state.status, 'loading');
+  controller.setTier('detail');
+  const ts = makeTileset();
+  pending.resolve(ts);
+  await enabling;
+  assert.equal(controller.state.status, 'ready');
+  assert.equal(controller.state.tier, 'detail');
+  assert.equal(ts.maximumScreenSpaceError, 8);
+  assert.equal(ts.cacheBytes, 512 * 1024 * 1024);
+  assert.equal(ts.maximumCacheOverflowBytes, 128 * 1024 * 1024);
+});
+
+test('cityBuildings: 署名可点击/键盘展开，隐藏时复位，销毁解绑监听', async () => {
+  const harness = makeHarness();
+  const { viewer, credit, controller } = harness;
+  await controller.setEnabled(true);
+  assert.equal(credit.title, BUILDINGS_CREDIT_TEXT);
+  assert.equal(credit.getAttribute('aria-expanded'), 'false');
+  credit.dispatch('click');
+  assert.equal(credit.classList.contains('is-expanded'), true);
+  assert.equal(credit.getAttribute('aria-expanded'), 'true');
+  let prevented = 0;
+  credit.dispatch('keydown', {
+    key: 'Enter',
+    preventDefault() {
+      prevented += 1;
+    },
+  });
+  assert.equal(prevented, 1);
+  assert.equal(credit.classList.contains('is-expanded'), false);
+  assert.equal(credit.getAttribute('aria-expanded'), 'false');
+  credit.dispatch('keydown', {
+    key: ' ',
+    preventDefault() {
+      prevented += 1;
+    },
+  });
+  assert.equal(credit.classList.contains('is-expanded'), true);
+
+  viewer.__terrain.setMode('local');
+  await flush();
+  assert.equal(credit.hidden, true);
+  assert.equal(credit.classList.contains('is-expanded'), false);
+  assert.equal(credit.getAttribute('aria-expanded'), 'false');
+  assert.equal(credit.listenerCount('click'), 1);
+
+  controller.destroy();
+  assert.equal(credit.listenerCount('click'), 0);
+  assert.equal(credit.listenerCount('keydown'), 0);
+});
+
+test('cityBuildings: 销毁清除待触发的帧率通知定时器', async () => {
+  const harness = makeHarness();
+  const { viewer, controller } = harness;
+  await controller.setEnabled(true);
+  let calls = 0;
+  controller.subscribe(() => {
+    calls += 1;
+  });
+  viewer.emitPreRender();
+  harness.advance(20);
+  viewer.emitPreRender();
+  controller.destroy();
+  await sleep(10);
+  assert.equal(calls, 0);
+});
+
+test('cityBuildings: loading 期间切到非 reearth 地形，落地后仍隐藏且切回不重载', async () => {
+  const pending = deferred();
+  let calls = 0;
+  const harness = makeHarness({
+    fromUrl: () => {
+      calls += 1;
+      return pending.promise;
+    },
+  });
+  const { viewer, credit, controller } = harness;
+  const enabling = controller.setEnabled(true);
+  await flush();
+  assert.equal(controller.state.status, 'loading');
+  viewer.__terrain.setMode('off');
+  await flush();
+  assert.equal(controller.state.blockedByTerrain, true);
+
+  const ts = makeTileset();
+  pending.resolve(ts);
+  await enabling;
+  await flush();
+  assert.equal(calls, 1);
+  assert.equal(viewer.primitivesList.length, 1);
+  assert.equal(ts.show, false);
+  assert.equal(controller.state.visible, false);
+  assert.equal(controller.state.blockedByTerrain, true);
+  assert.equal(credit.hidden, true);
+  assert.equal(ts.destroyed, false);
+
+  viewer.__terrain.setMode('reearth');
+  await flush();
+  assert.equal(calls, 1);
+  assert.equal(ts.show, true);
+  assert.equal(controller.state.visible, true);
+  assert.equal(credit.hidden, false);
+});
+
+test('cityBuildings: loading 期间 destroy，晚到 tileset 被销毁且不加入场景', async () => {
+  const pending = deferred();
+  let calls = 0;
+  const harness = makeHarness({
+    fromUrl: () => {
+      calls += 1;
+      return pending.promise;
+    },
+  });
+  const { viewer, controller } = harness;
+  const enabling = controller.setEnabled(true);
+  await flush();
+  controller.destroy();
+  const late = makeTileset();
+  pending.resolve(late);
+  await enabling;
+  await flush();
+  assert.equal(calls, 1);
+  assert.equal(late.destroyed, true);
+  assert.equal(viewer.primitivesList.length, 0);
+  assert.equal(controller.state.status, 'disposed');
+  assert.equal(controller.state.visible, false);
+});
+
+test('cityBuildings: loading 期间关闭后 reject 不记错误不进入冷却，可立即重试', async () => {
+  const pending = deferred();
+  let calls = 0;
+  const harness = makeHarness({
+    fromUrl: () => {
+      calls += 1;
+      return calls === 1 ? pending.promise : Promise.resolve(makeTileset());
+    },
+  });
+  const { viewer, controller } = harness;
+  const originalWarn = console.warn;
+  let warns = 0;
+  console.warn = () => {
+    warns += 1;
+  };
+  try {
+    const enabling = controller.setEnabled(true);
+    await flush();
+    await controller.setEnabled(false);
+    pending.reject(new Error('late failure'));
+    await enabling;
+    await flush();
+    assert.equal(calls, 1);
+    assert.equal(controller.state.status, 'idle');
+    assert.equal(controller.state.lastError, null);
+    assert.equal(viewer.primitivesList.length, 0);
+    assert.equal(warns, 0);
+
+    // 若被误判进 60 秒冷却，这里不会重新发起 fromUrl。
+    await controller.setEnabled(true);
+    assert.equal(calls, 2);
+    assert.equal(controller.state.status, 'ready');
+    assert.equal(controller.state.visible, true);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test('cityBuildings: 关闭或非 reearth 地形下 setTier 只保存偏好，不偷发 fromUrl', async () => {
+  const harness = makeHarness({ terrainMode: 'local' });
+  const { controller } = harness;
+
+  controller.setTier('detail');
+  assert.equal(controller.state.tier, 'detail');
+  assert.equal(controller.state.status, 'idle');
+  assert.equal(harness.calls.length, 0);
+
+  await controller.setEnabled(true);
+  assert.equal(harness.calls.length, 0);
+  controller.setTier('eco');
+  assert.equal(harness.calls.length, 0);
+
+  await controller.setEnabled(false);
+  controller.setTier('detail');
+  assert.equal(controller.state.tier, 'detail');
+  assert.equal(harness.calls.length, 0);
+
+  await controller.setEnabled(true, { forceInNonReearth: true });
+  assert.equal(harness.calls.length, 1);
+  assert.equal(harness.calls[0].opts.maximumScreenSpaceError, 8);
 });

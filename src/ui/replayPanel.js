@@ -7,6 +7,9 @@
  */
 import * as Cesium from 'cesium';
 import { haversineM } from '../layers/flights/historyTrack.js';
+import { onLocaleChange } from '../i18n/index.js';
+import { copyText } from './clipboard.js';
+import { buildShareUrl } from './shareUrl.js';
 
 const HOUR_OPTIONS = [6, 24, 72];
 const SPEED_OPTIONS = [1, 2, 4, 8];
@@ -76,8 +79,67 @@ async function fetchOnlineTrack(icao24) {
         signal: AbortSignal.timeout(10_000),
       },
     );
-    if (!res.ok) return null;
-    const series = onlinePathToSeries(await res.json());
+    // R6-01：区分「上游 200 且没有可用点」与「查询失败/超时」，后者不能
+    // 伪装成“该航班没有历史航迹”，否则用户无法判断是否值得重试。
+    if (!res.ok) return { ok: false, empty: false };
+    const body = await res.json();
+    // R8-03：只有合法 OpenSky 形状（path 为数组）的 200 响应才可能是“无航迹”；
+    // HTML/ captive portal / { ok:false } 等缺 path 的 200 一律按查询失败。
+    if (!body || !Array.isArray(body.path)) return { ok: false, empty: false };
+    const series = onlinePathToSeries(body);
+    return series.length >= 2
+      ? { ok: true, series }
+      : { ok: false, empty: true };
+  } catch {
+    return { ok: false, empty: false };
+  }
+}
+
+/**
+ * 离线演示态的合成机队不走任何网络请求：按 icao24 从同一条确定性演示航路
+ * 回采当前航段，生成与在线航迹同形状的点列。这样 ?demo=1&replay=<hex>
+ * 深链在全新页面也能立即回放，而不再等 10 秒后报“没有历史航迹”。
+ */
+let replayDemoSource = null;
+async function fetchDemoTrack(icao24) {
+  try {
+    if (!replayDemoSource) {
+      const mod = await import('../sources/demo/index.js');
+      replayDemoSource = mod.createDemoFlightSource();
+    }
+    const result = await replayDemoSource.getTrack(icao24);
+    const records = Array.isArray(result?.records) ? result.records : [];
+    const series = records
+      .map((row) => {
+        const tMs = Number(row?.observedAtMs);
+        const lat = Number(row?.latitude);
+        const lon = Number(row?.longitude);
+        const altM = Number(row?.baroAltitudeM);
+        if (
+          !Number.isFinite(tMs) ||
+          !Number.isFinite(lat) ||
+          !Number.isFinite(lon)
+        )
+          return null;
+        return {
+          tMs,
+          lat,
+          lon,
+          altM: Number.isFinite(altM) ? altM : undefined,
+          speedKmh: null,
+        };
+      })
+      .filter(Boolean);
+    for (let i = 1; i < series.length; i++) {
+      const a = series[i - 1];
+      const b = series[i];
+      const dtSec = (b.tMs - a.tMs) / 1000;
+      if (dtSec > 0)
+        b.speedKmh = (haversineM(a.lat, a.lon, b.lat, b.lon) / dtSec) * 3.6;
+    }
+    if (series.length > 1 && series[0].speedKmh == null) {
+      series[0].speedKmh = series[1].speedKmh;
+    }
     return series.length >= 2 ? series : null;
   } catch {
     return null;
@@ -151,6 +213,7 @@ export function createReplayPanel({
   viewer,
   flights,
   history,
+  getMode,
   getTrackedId,
   t,
   onClose,
@@ -333,6 +396,8 @@ export function createReplayPanel({
     marker: null,
     cursor: null,
     loadToken: 0,
+    loading: false,
+    errorKey: null,
     disposed: false,
   };
 
@@ -340,10 +405,35 @@ export function createReplayPanel({
     status.textContent = text || '';
     live.textContent = text || '';
   };
-  const setError = (text) => {
-    error.textContent = text || '';
-    error.hidden = !text;
+  /** R4-08：没有成功载入的航迹时禁用分享，避免复制必然失败的死链。
+   * R6-06：用纯 JS errorKey 作为状态源，不依赖 DOM 的 error.hidden；恢复
+   * 可用时把 title 一并还原，避免停留在禁用时的提示。 */
+  const syncShare = () => {
+    const ok = Boolean(
+      state.targetId &&
+      !state.loading &&
+      !state.errorKey &&
+      state.points.length > 0,
+    );
+    share.disabled = !ok;
+    share.setAttribute('aria-disabled', String(!ok));
+    share.title = ok
+      ? t('Copy replay link')
+      : t('No usable track to share yet');
   };
+  const setError = (key) => {
+    state.errorKey = key || null;
+    error.textContent = key ? t(key) : '';
+    error.hidden = !key;
+    if (key) state.loading = false;
+    syncShare();
+  };
+  syncShare();
+  // R8-03：已显示的错误文案与分享按钮 title 在切换语言时按当前 errorKey 重译。
+  const stopLocale = onLocaleChange(() => {
+    if (state.errorKey) error.textContent = t(state.errorKey);
+    syncShare();
+  });
 
   const resolveTarget = (id) => {
     if (!id) return null;
@@ -583,18 +673,48 @@ export function createReplayPanel({
 
   const load = async ({ force = false } = {}) => {
     const id = state.targetId;
-    if (!id) {
-      setError(t('Select an aircraft first'));
-      setHeadStatus('');
+    if (!id || root.hidden) {
+      // 面板已关闭时不再发起/继续航迹加载，避免隐藏控件被触发后留下
+      // cd-replay-marker（R5-01：切源关闭回放与慢请求竞争）。
+      if (!id) {
+        setError('Select an aircraft first');
+        setHeadStatus('');
+      }
       return false;
     }
     const token = ++state.loadToken;
     stopPlayback();
+    state.loading = true;
     setError('');
     setHeadStatus(t('Loading track…'));
+    // 换目标/重载时立刻清掉旧目标留下的点、曲线与地图标记，否则加载失败
+    // 会继续显示上一架航班的航迹（R5-03）。
+    state.points = [];
+    state.index = 0;
+    slider.max = '0';
+    slider.value = '0';
+    timeFrom.textContent = '—';
+    timeTo.textContent = '—';
+    renderStats();
+    renderChart();
+    clearMarker();
+    syncShare();
     const h = state.hours;
     let source = 'local';
     let series = force ? null : history.series?.(id, h);
+    const isDemo = getMode?.() === 'demo';
+    if (!series && isDemo) {
+      // 离线演示态不走本地历史库/在线只读航迹请求，直接用确定性演示机队
+      // 回采当前航段；新开页面（含分享深链）也能立刻回放。
+      series = await fetchDemoTrack(id);
+      if (state.disposed || token !== state.loadToken) return false;
+      if (!series) {
+        setError('No track history for this aircraft');
+        setHeadStatus('');
+        return false;
+      }
+      source = 'demo';
+    }
     if (!series) {
       let result;
       try {
@@ -608,17 +728,20 @@ export function createReplayPanel({
       } else {
         // 本地历史库为空或过期时，回退到在线只读航迹（/api/flights/track）；
         // 只对当前快照里仍可查到的航班有效，归档航班仍以本地库为准。
-        series = await fetchOnlineTrack(id);
+        const fetched = await fetchOnlineTrack(id);
         if (state.disposed || token !== state.loadToken) return false;
-        if (!series) {
+        if (!fetched.ok) {
+          // 200 空航迹才是“该航班没有历史航迹”；非 2xx/超时/网络错误是
+          // 查询失败，给出不同的可重试提示（R6-01）。
           setError(
-            result?.reason === 'empty'
-              ? t('No track history for this aircraft')
-              : t('History unavailable'),
+            fetched.empty
+              ? 'No track history for this aircraft'
+              : 'Track history query failed. Try again.',
           );
           setHeadStatus('');
           return false;
         }
+        series = fetched.series;
         source = 'online';
       }
     }
@@ -627,7 +750,7 @@ export function createReplayPanel({
       (p) => Number.isFinite(p.lat) && Number.isFinite(p.lon),
     );
     if (geo.length < 2) {
-      setError(t('History unavailable'));
+      setError('History unavailable');
       setHeadStatus('');
       return false;
     }
@@ -640,8 +763,15 @@ export function createReplayPanel({
     renderChart();
     showPoint(0);
     setHeadStatus(
-      `${geo.length} ${t('points')} · ${h}h${source === 'online' ? ` · ${t('Online')}` : ''}`,
+      `${geo.length} ${t('points')} · ${h}h${
+        source === 'online'
+          ? ` · ${t('Online')}`
+          : source === 'demo'
+            ? ` · ${t('Demo')}`
+            : ''
+      }`,
     );
+    state.loading = false;
     setError('');
     return true;
   };
@@ -649,7 +779,7 @@ export function createReplayPanel({
   const chooseTarget = () => {
     const q = query.value.trim();
     if (!q) {
-      setError(t('Enter a callsign or ICAO'));
+      setError('Enter a callsign or ICAO');
       return;
     }
     const hits = flights?.findCandidates?.(q, { limit: 6 }) ?? [];
@@ -666,12 +796,12 @@ export function createReplayPanel({
         void load();
         return;
       }
-      setError(t('No aircraft matched'));
+      setError('No aircraft matched');
       return;
     }
     const ok = flights?.trackById?.(hit.icao24, { origin: 'user' });
     if (!ok) {
-      setError(t('Aircraft not selectable'));
+      setError('Aircraft not selectable');
       return;
     }
     state.targetId = String(hit.icao24).toLowerCase();
@@ -736,16 +866,15 @@ export function createReplayPanel({
     );
   });
   share.addEventListener('click', async () => {
-    if (!state.targetId) return;
-    try {
-      const url = new URL(globalThis.location?.href || 'http://localhost/');
-      url.searchParams.set('replay', state.targetId);
-      url.searchParams.set('hours', String(state.hours));
-      await globalThis.navigator?.clipboard?.writeText(url.toString());
-      setHeadStatus(t('Replay link copied'));
-    } catch {
-      setHeadStatus(t('Copy failed'));
-    }
+    if (share.disabled) return;
+    if (!state.targetId || !state.points.length) return;
+    const url = buildShareUrl(globalThis.location?.href || '', {
+      mode: getMode?.() === 'demo' ? 'demo' : 'live',
+      replay: state.targetId,
+      hours: state.hours,
+    });
+    const ok = await copyText(url, doc);
+    setHeadStatus(t(ok ? 'Replay link copied' : 'Copy failed'));
   });
 
   return {
@@ -781,7 +910,7 @@ export function createReplayPanel({
       if (!/^[0-9a-f]{6}$/.test(next)) {
         state.targetId = null;
         syncTarget();
-        setError(t('Invalid ICAO'));
+        setError('Invalid ICAO');
         return false;
       }
       const alreadyTracked = getTrackedId?.();
@@ -794,14 +923,20 @@ export function createReplayPanel({
       return true;
     },
     close({ restoreFocus = false } = {}) {
+      // 关闭/切源时让仍在途的 load() 结果失效，否则它晚到后会在面板关闭
+      // 状态下重新写回 cd-replay-marker 并恢复分享状态（R5-01）。
+      state.loadToken += 1;
+      state.loading = false;
       stopPlayback();
       clearMarker();
       root.hidden = true;
+      syncShare();
       if (restoreFocus) doc.getElementById('cd-btn-replay')?.focus?.();
     },
     setHours,
     dispose() {
       state.disposed = true;
+      state.loadToken += 1;
       stopPlayback();
       clearMarker();
       for (const b of hoursEls.values())
@@ -810,6 +945,7 @@ export function createReplayPanel({
       pick.removeEventListener('click', chooseTarget);
       play.removeEventListener('click', togglePlay);
       close.removeEventListener('click', onCloseClick);
+      stopLocale?.();
       root.remove();
     },
   };

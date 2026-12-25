@@ -659,6 +659,7 @@ export function createAirportLayer({
     if (clickHandler) return;
     clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
     clickHandler.setInputAction((movement) => {
+      if (viewer.__mapMeasurePicking) return;
       if (!active) return;
       const id = pickAirport(movement.position);
       if (!id) return;

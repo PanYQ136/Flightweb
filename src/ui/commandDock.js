@@ -52,8 +52,10 @@ export function createCommandDock({
   viewer,
   flights,
   history,
+  getMode,
   getTrackedId,
   t,
+  statusFold = null,
 }) {
   const doc = globalThis.document;
   const root = doc.createElement('div');
@@ -503,7 +505,20 @@ export function createCommandDock({
     renderMode();
   };
 
+  // 窄屏（<=720px）互斥：底部搜索面板与状态条处在同一纵向带，搜索展开时
+  // 先折叠状态条，避免搜索框/结果盖住状态条；用户若再展开状态条则关搜索。
+  let searchCollapsedStatus = false;
+  const isNarrowViewport = () =>
+    (doc.defaultView?.innerWidth ?? globalThis.innerWidth ?? 1024) <= 720 ||
+    (doc.defaultView?.innerHeight ?? globalThis.innerHeight ?? 900) <= 480;
+  const collapseStatusForDock = () => {
+    if (!isNarrowViewport() || !statusFold || statusFold.collapsed) return;
+    statusFold.collapse();
+    searchCollapsedStatus = true;
+  };
+
   const openSearch = ({ focus = true } = {}) => {
+    collapseStatusForDock();
     searchWrap.classList.add('is-open');
     results.hidden = false;
     input.setAttribute('aria-expanded', 'true');
@@ -517,7 +532,7 @@ export function createCommandDock({
       input.select();
     }
   };
-  const closeSearch = ({ restoreFocus = false } = {}) => {
+  const closeSearch = ({ restoreFocus = false, restoreStatus = true } = {}) => {
     results.hidden = true;
     errorBox.hidden = true;
     searchWrap.classList.remove('is-open');
@@ -530,7 +545,17 @@ export function createCommandDock({
       peek = '';
       clearPeekTimer();
     }
+    if (searchCollapsedStatus) {
+      searchCollapsedStatus = false;
+      if (restoreStatus) statusFold?.expand?.({ pin: true });
+    }
     if (restoreFocus) searchBtn.focus?.();
+  };
+  const onStatusToggle = (event) => {
+    if (!event.detail?.expanded || !isNarrowViewport()) return;
+    if (!searchWrap.classList.contains('is-open')) return;
+    searchCollapsedStatus = false;
+    closeSearch({ restoreFocus: false, restoreStatus: false });
   };
   // 016：跟随失败就地呈现——保留查询词与候选，给一个可键盘触达的重试入口；
   // 不再用会自动消失的 toast 承载「需要人处理」的失败。
@@ -600,6 +625,14 @@ export function createCommandDock({
   };
   const onSearchBtn = () => {
     clearHoverTimer();
+    // 悬停预览已经摊开时，点击 Tab 的语义是“钉住”，不能再走开关分支把它关掉。
+    if (peek === 'search') {
+      peek = '';
+      clearPeekTimer();
+      clearHoverTimer();
+      openSearch();
+      return;
+    }
     if (!results.hidden) {
       closeSearch({ restoreFocus: true });
       return;
@@ -617,12 +650,19 @@ export function createCommandDock({
     if (!searchWrap.classList.contains('is-open')) return;
     const target = event.target;
     if (searchWrap.contains(target) || searchBtn.contains(target)) return;
-    closeSearch();
+    // Tapping the collapsed status bar should let its own click expand it,
+    // not first restore it here (which would make the follow-up click fold it).
+    const restoreStatus = !target?.closest?.('#flight-status');
+    closeSearch({ restoreStatus });
   };
   const onDockOverlayOpen = (event) => {
     const id = event.detail?.id;
+    // 详情卡在回放面板里选航班时自动弹出：它自己会折成 94px 小条（见
+    // flightDetailCard 的 onDockOverlayOpen），不应反手关掉正在使用的回放。
+    if (id === 'detail') return;
+    if (id) collapseStatusForDock();
     if (id !== SEARCH_OVERLAY_ID && searchWrap.classList.contains('is-open'))
-      closeSearch();
+      closeSearch({ restoreFocus: false, restoreStatus: false });
     if (id !== WORKBENCH_OVERLAY_ID && workbench?.isOpen())
       closeWorkbench({ restoreFocus: false });
     if (id !== REPLAY_OVERLAY_ID && replayPanel?.isOpen())
@@ -672,6 +712,7 @@ export function createCommandDock({
   searchBtn.addEventListener('click', onSearchBtn);
   doc.addEventListener('keydown', onDocKeyDown);
   doc.addEventListener('pointerdown', onDocPointerDown);
+  doc.addEventListener('flight-status-toggle', onStatusToggle);
 
   /* ── 工作台（面板二级层）──────────────────────────────────── */
   const workbench = createWorkbench({
@@ -708,6 +749,13 @@ export function createCommandDock({
   }
   const onPanels = () => {
     clearHoverTimer();
+    if (peek === 'panels') {
+      peek = '';
+      clearPeekTimer();
+      clearHoverTimer();
+      openWorkbench();
+      return;
+    }
     if (workbench.isOpen()) {
       closeWorkbench({ restoreFocus: true });
       return;
@@ -723,6 +771,7 @@ export function createCommandDock({
     viewer,
     flights,
     history,
+    getMode,
     getTrackedId,
     t,
     onClose: () => closeReplayPanel({ restoreFocus: true }),
@@ -786,6 +835,13 @@ export function createCommandDock({
   }
   const onReplay = () => {
     clearHoverTimer();
+    if (peek === 'replay') {
+      peek = '';
+      clearPeekTimer();
+      clearHoverTimer();
+      openReplayPanel();
+      return;
+    }
     if (replayPanel.isOpen()) {
       closeReplayPanel({ restoreFocus: true });
       return;
@@ -845,8 +901,8 @@ export function createCommandDock({
       clearHoverTimer();
       return;
     }
-    // 悬停驻留 140ms 才摊开：快速点击（pointerover→click 只有十几毫秒）
-    // 不会被悬停抢先展开，点击仍是干净的开关语义。
+    // 悬停驻留 140ms 才摊开预览；随后点击 Tab 由各 Tab 的点击处理
+    // 识别 peek 并“钉住”（完整打开），快速点击仍是干净的开关语义。
     clearHoverTimer();
     hoverTimer = setTimeout(() => {
       hoverTimer = 0;
@@ -885,14 +941,22 @@ export function createCommandDock({
 
   /* ── 回放深链：?replay=<icao24>&hours=24（默认不触发，只有参数存在）── */
   const deep = new URLSearchParams(globalThis.location?.search || '');
+  const deepHasReplay = deep.has('replay');
   const deepReplay = (deep.get('replay') || '').trim().toLowerCase();
+  const deepRawHours = (deep.get('hours') || '').trim();
+  const deepHours = Number(deepRawHours);
   let deepTimer = 0;
-  if (/^[0-9a-f]{6}$/.test(deepReplay)) {
+  if (deepHasReplay && !/^[0-9a-f]{6}$/.test(deepReplay)) {
+    notify(t('Invalid replay link'));
+  } else if (/^[0-9a-f]{6}$/.test(deepReplay)) {
+    if (deepRawHours && !HOURS.includes(deepHours)) {
+      notify(t('Invalid replay hours, using 24'));
+    }
     deepTimer = globalThis.setTimeout(() => {
-      const hours = Number(deep.get('hours'));
+      const hours = HOURS.includes(deepHours) ? deepHours : 24;
       if (!getTrackedId?.())
         flights?.trackById?.(deepReplay, { origin: 'programmatic' });
-      openReplayPanel(deepReplay, HOURS.includes(hours) ? hours : 24);
+      openReplayPanel(deepReplay, hours);
     }, 2400);
   }
 
@@ -936,6 +1000,10 @@ export function createCommandDock({
     openReplay(target = null, hours = 24) {
       openReplayPanel(target, hours);
     },
+    /** 跨数据源模式切换（demo ↔ live）时关闭旧航迹回放，避免残留标记。 */
+    closeReplay() {
+      if (replayPanel.isOpen() || replayBusyTimer) closeReplayPanel();
+    },
     refresh() {
       input.placeholder = t('Search callsign / registration / ICAO');
       input.setAttribute('aria-label', t('Search aircraft'));
@@ -944,7 +1012,9 @@ export function createCommandDock({
       scopesEl.setAttribute('aria-label', t('Search scope'));
       filtersEl.setAttribute('aria-label', t('Flight filters'));
       searchBtn.title = t('Search aircraft');
+      searchBtn.setAttribute('aria-label', t('Search aircraft'));
       panelsBtn.title = t('Panel workbench');
+      panelsBtn.setAttribute('aria-label', t('Panel workbench'));
       replayBtn.title = replayPanel.isOpen()
         ? t('Close replay')
         : t('Track replay');
@@ -973,6 +1043,7 @@ export function createCommandDock({
       replayBtn.removeEventListener('click', onReplay);
       doc.removeEventListener('keydown', onDocKeyDown);
       doc.removeEventListener('pointerdown', onDocPointerDown);
+      doc.removeEventListener('flight-status-toggle', onStatusToggle);
       doc.removeEventListener('pointerdown', onDocPointer);
       doc.removeEventListener('keydown', onDocEscape);
       doc.removeEventListener(DOCK_OVERLAY_OPEN_EVENT, onDockOverlayOpen);

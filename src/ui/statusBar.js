@@ -8,6 +8,9 @@
  * Chinese residue in the bar (P1-6).
  */
 import { t, formatDate, onLocaleChange } from '../i18n/index.js';
+const HINT_KEY =
+  'Click an aircraft to select · click again to clear · Esc stops following';
+
 /**
  * The single source of truth for the status chip. A captured stats.error must
  * win over stale/live; demo remains demo because it is intentionally offline.
@@ -66,6 +69,11 @@ export function createStatusBar({ doc = globalThis.document } = {}) {
   const chipNode = doc?.querySelector?.('#source-chip') ?? null;
   const banner = doc?.querySelector?.('#fallback-banner') ?? null;
   const view3dBadge = doc?.querySelector?.('#view3d-badge') ?? null;
+  const hintNode = status?.querySelector?.('.hint') ?? null;
+  const paintHint = () => {
+    if (hintNode) hintNode.textContent = t(HINT_KEY);
+  };
+  paintHint();
   let errorLatch = null;
   let lastStats = {};
   let lastSubject = null;
@@ -167,6 +175,7 @@ export function createStatusBar({ doc = globalThis.document } = {}) {
   const stopLocaleListener = onLocaleChange(() => {
     render(lastStats, lastSubject);
     paintBanner();
+    paintHint();
   });
 
   // P2-14：banner 存"键+参数"而非成品字符串，locale 切换时重译；

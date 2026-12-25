@@ -23,6 +23,7 @@ import { currentWeatherProxy } from './weather/currentWeather.js';
 import { gibsImageryProxy } from './imagery/gibs.js';
 import { tiandituImageryProxy } from './imagery/tianditu.js';
 import { earthquakesProxy } from './hazards/earthquakes.js';
+import { typhoonProxy } from './hazards/typhoon.js';
 import { sigmetProxy } from './weather/sigmet.js';
 
 /**
@@ -64,6 +65,7 @@ export function createApiProxyPlugins({ root } = {}) {
     gibsImageryProxy(),
     tiandituImageryProxy(),
     earthquakesProxy(),
+    typhoonProxy(),
     sigmetProxy(),
   ];
 }

@@ -33,6 +33,8 @@ export function createAirportScene({ viewer, focus = true } = {}) {
   let entities = [];
   let currentCode = null;
   let currentPlan = [];
+  let focusToken = 0;
+  const settleTimers = new Set();
   const groundLayer = createAirportGroundLayer({ viewer });
 
   const requestRender = () => {
@@ -44,6 +46,9 @@ export function createAirportScene({ viewer, focus = true } = {}) {
   };
 
   const clear = () => {
+    focusToken += 1;
+    for (const timer of settleTimers) clearTimeout(timer);
+    settleTimers.clear();
     groundLayer.clear();
     const collection = viewer?.entities;
     for (const entity of entities) {
@@ -91,8 +96,9 @@ export function createAirportScene({ viewer, focus = true } = {}) {
    */
   const focusWhenReady = (code, airport, groundPromise) => {
     let settled = false;
+    const token = focusToken;
     const apply = (ground) => {
-      if (settled || currentCode !== code) return;
+      if (settled || token !== focusToken || currentCode !== code) return;
       settled = true;
       focusAirport(
         airport,
@@ -103,14 +109,20 @@ export function createAirportScene({ viewer, focus = true } = {}) {
       apply(null);
       return;
     }
-    const timer = setTimeout(() => apply(null), AIRPORT_CAMERA_SETTLE_MS);
+    const timer = setTimeout(() => {
+      settleTimers.delete(timer);
+      apply(null);
+    }, AIRPORT_CAMERA_SETTLE_MS);
+    settleTimers.add(timer);
     Promise.resolve(groundPromise)
       .then((ground) => {
         clearTimeout(timer);
+        settleTimers.delete(timer);
         apply(ground);
       })
       .catch(() => {
         clearTimeout(timer);
+        settleTimers.delete(timer);
         apply(null);
       });
   };

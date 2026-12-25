@@ -33,24 +33,31 @@ export function measureCirclePoints(
   radiusM = MEASURE_RADIUS_M,
   steps = 72,
 ) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
   const out = [];
   const rad = Math.PI / 180;
-  const latR = lat * rad;
   const lonR = lon * rad;
   const angular = radiusM / 6_371_000;
   for (let i = 0; i <= steps; i += 1) {
     const brg = (i / steps) * 2 * Math.PI;
+    // 90° 极点处经线收敛（上式 0/0），夹到 89.99° 仅让极点的圆环偏移约 1km，
+    // 89.5° 以内（含 89.8°）保持真实球面大圆几何，不再整体偏移 55km。
+    const safeLat = Math.max(-89.99, Math.min(89.99, lat));
     const la = Math.asin(
-      Math.sin(latR) * Math.cos(angular) +
-        Math.cos(latR) * Math.sin(angular) * Math.cos(brg),
+      Math.sin(safeLat * rad) * Math.cos(angular) +
+        Math.cos(safeLat * rad) * Math.sin(angular) * Math.cos(brg),
     );
     const lo =
       lonR +
       Math.atan2(
-        Math.sin(brg) * Math.sin(angular) * Math.cos(latR),
-        Math.cos(angular) - Math.sin(latR) * Math.sin(la),
+        Math.sin(brg) * Math.sin(angular) * Math.cos(safeLat * rad),
+        Math.cos(angular) - Math.sin(safeLat * rad) * Math.sin(la),
       );
-    out.push([lo / rad, la / rad]); // [lon, lat]（与 fromDegrees 顺序一致）
+    let loDeg = lo / rad;
+    // Keep ring continuous across the antimeridian: unwrap each vertex to the
+    // nearest equivalent longitude relative to the circle centre.
+    loDeg = lon + (((((loDeg - lon + 540) % 360) + 360) % 360) - 180);
+    out.push([loDeg, la / rad]); // [lon, lat]（与 fromDegrees 顺序一致）
   }
   return out;
 }
@@ -101,35 +108,74 @@ export function createMapTools({
 
   let measureHandler = null;
   let measureEntities = [];
-  const clearMeasure = () => {
+  let measureFinishing = false;
+  const setMeasureActive = (active) => {
+    measure.dataset.active = active ? 'true' : 'false';
+    measure.setAttribute('aria-pressed', active ? 'true' : 'false');
+  };
+  const clearMeasureEntities = () => {
     for (const e of measureEntities) viewer.entities.remove(e);
     measureEntities = [];
+  };
+  const onMeasureKeyDown = (event) => {
+    if (event.key !== 'Escape' || !measureHandler) return;
+    event.preventDefault();
+    event.stopPropagation();
+    stopMeasurePicking();
+    clearMeasureEntities();
+    notify(t('Measure off'));
+  };
+  /** Stop collecting clicks; already drawn circle/label stay on the globe. */
+  const stopMeasurePicking = () => {
     if (measureHandler) measureHandler.destroy();
     measureHandler = null;
-    measure.dataset.active = 'false';
-    measure.setAttribute('aria-pressed', 'false');
+    measureFinishing = false;
+    if (viewer.__mapMeasurePicking) viewer.__mapMeasurePicking = false;
+    doc.removeEventListener('keydown', onMeasureKeyDown, true);
+    setMeasureActive(false);
   };
   const onMeasure = () => {
     if (measureHandler) {
-      clearMeasure();
+      stopMeasurePicking();
+      clearMeasureEntities();
       notify(t('Measure off'));
       return;
     }
-    measure.dataset.active = 'true';
-    measure.setAttribute('aria-pressed', 'true');
+    // Starting a new measurement always replaces the previous circle.
+    clearMeasureEntities();
+    setMeasureActive(true);
+    viewer.__mapMeasurePicking = true;
+    doc.addEventListener('keydown', onMeasureKeyDown, true);
     notify(t('Measure: click map for 50 km circle'));
     measureHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
     measureHandler.setInputAction((movement) => {
-      const carto = viewer.camera.pickEllipsoid(
+      if (measureFinishing) return;
+      const cartesian = viewer.camera.pickEllipsoid(
         movement.position,
         viewer.scene.globe.ellipsoid,
       );
-      if (!carto) return;
+      // pickEllipsoid returns a world Cartesian3; convert it to cartographic
+      // before reading longitude/latitude (reading .longitude directly yields
+      // undefined -> NaN geometry, which crashes Cesium's render loop).
+      const carto = cartesian
+        ? Cesium.Cartographic.fromCartesian(cartesian)
+        : null;
+      if (
+        !carto ||
+        !Number.isFinite(carto.longitude) ||
+        !Number.isFinite(carto.latitude)
+      ) {
+        notify(t('Please click the globe surface'));
+        return;
+      }
+      measureFinishing = true;
       const lon = Cesium.Math.toDegrees(carto.longitude);
       const lat = Cesium.Math.toDegrees(carto.latitude);
       const pts = measureCirclePoints(lat, lon);
+      clearMeasureEntities();
       measureEntities.push(
         viewer.entities.add({
+          id: 'mt-measure-circle',
           polyline: {
             positions: Cesium.Cartesian3.fromDegreesArray(pts.flat()),
             width: 2,
@@ -138,6 +184,7 @@ export function createMapTools({
           },
         }),
         viewer.entities.add({
+          id: 'mt-measure-label',
           position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
           label: {
             text: t('Radius {km} km', {
@@ -145,13 +192,34 @@ export function createMapTools({
             }),
             showBackground: true,
             font: '12px sans-serif',
+            disableDepthTestDistance: Number.POSITIVE_INFINITY,
           },
         }),
       );
-      clearMeasure();
+      // Keep the drawn circle/label; only exit picking mode (previously this
+      // called clearMeasure(), which immediately deleted what we just added).
+      stopMeasurePicking();
     }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+    measureHandler.setInputAction(() => {
+      stopMeasurePicking();
+      clearMeasureEntities();
+      notify(t('Measure off'));
+    }, Cesium.ScreenSpaceEventType.RIGHT_CLICK);
+  };
+  /** Remove entities and exit picking (toggle-off / dispose). */
+  const clearMeasure = () => {
+    stopMeasurePicking();
+    clearMeasureEntities();
   };
 
+  const syncFullscreen = () => {
+    const active = Boolean(doc.fullscreenElement);
+    const label = t(active ? 'Exit fullscreen' : 'Fullscreen');
+    fullscreen.title = label;
+    fullscreen.setAttribute('aria-label', label);
+    fullscreen.setAttribute('aria-pressed', String(active));
+    fullscreen.dataset.active = String(active);
+  };
   const onFullscreen = async () => {
     try {
       if (doc.fullscreenElement) await doc.exitFullscreen();
@@ -160,6 +228,11 @@ export function createMapTools({
           viewer.container?.requestFullscreen?.());
     } catch {
       notify(t('Fullscreen unavailable'));
+    } finally {
+      // Esc / browser chrome can leave fullscreen without a click; the
+      // fullscreenchange listener keeps state in sync, and immediate sync
+      // covers envs where the promise settles before the event.
+      syncFullscreen();
     }
   };
 
@@ -178,6 +251,7 @@ export function createMapTools({
   measure.addEventListener('click', onMeasure);
   airports?.addEventListener('click', onAirports);
   fullscreen.addEventListener('click', onFullscreen);
+  doc.addEventListener?.('fullscreenchange', syncFullscreen);
 
   return {
     element: root,
@@ -186,12 +260,17 @@ export function createMapTools({
       root.setAttribute('aria-label', t('Map tools'));
       zoomIn.title = t('Zoom in');
       zoomOut.title = t('Zoom out');
+      zoomIn.setAttribute('aria-label', t('Zoom in'));
+      zoomOut.setAttribute('aria-label', t('Zoom out'));
       measure.title = t('Measure 50 km');
+      measure.setAttribute('aria-label', t('Measure 50 km'));
       if (airports) {
         airports.title = t('Airport layer');
         airports.setAttribute('aria-label', t('Airport layer'));
       }
       fullscreen.title = t('Fullscreen');
+      fullscreen.setAttribute('aria-label', t('Fullscreen'));
+      syncFullscreen();
     },
     dispose() {
       clearMeasure();
@@ -200,6 +279,7 @@ export function createMapTools({
       measure.removeEventListener('click', onMeasure);
       airports?.removeEventListener('click', onAirports);
       fullscreen.removeEventListener('click', onFullscreen);
+      doc.removeEventListener?.('fullscreenchange', syncFullscreen);
       root.remove();
     },
   };

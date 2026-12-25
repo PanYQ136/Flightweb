@@ -65,6 +65,7 @@ export function createTrackingInput({ flightState, services, trail, actions }) {
     );
     trail.scrub.attachInput();
     bindTrackingClickGesture(flightState._clickHandler, (click, gesture) => {
+      if (viewer.__mapMeasurePicking) return;
       if (!isTrackingSelectionGesture(gesture)) return;
       if (document.body.classList.contains('cockpit-mode')) return;
       if (

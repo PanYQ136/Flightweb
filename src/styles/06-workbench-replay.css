@@ -508,6 +508,9 @@ body.wb-hide-view3d-badge #view3d-badge {
   font-size: 10px;
   line-height: 1.35;
 }
+#weather-suite .wx-error[data-level='info'] {
+  color: #9fc3dd;
+}
 #weather-suite .wx-error[hidden] {
   display: none;
 }

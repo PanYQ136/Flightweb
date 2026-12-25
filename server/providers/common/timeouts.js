@@ -104,3 +104,5 @@ export const VARIFLIGHT_BREAKER_COOLDOWN_MS = 60_000;
 export const USGS_QUAKES_TIMEOUT_MS = 5_000;
 /** Measured baseline: NOAA AWC isigmet (~127 KB) + airsigmet (~8 KB) concurrent JSON fetch. */
 export const AWC_SIGMET_TIMEOUT_MS = 6_000;
+/** NOAA NHC CurrentStorms.json (small JSON; same-origin proxy for the weather suite). */
+export const TYPHOON_TIMEOUT_MS = 8_000;

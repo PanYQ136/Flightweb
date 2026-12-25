@@ -4,7 +4,8 @@
  * 数据口径：
  *  - 机场 METAR / TAF：本地 /api/metar、/api/taf（NOAA AWC 公共域，服务端代理）；
  *  - 地表风：Open-Meteo 经 /api/open-meteo（同源代理，5 点采样，明确标注单点近似）；
- *  - 台风：NHC CurrentStorms.json；西太没有条目时明确提示以 CMA/JTWC 为准，不伪造；
+ *  - 台风：同源 /api/typhoon（服务端代理 NHC CurrentStorms.json）；西太没有
+ *    条目时明确提示以 CMA/JTWC 为准，不伪造；
  *  - 雷达：底部“天气”面板内的同一 RainViewer 图层，帧/透明度也在此控制；
  *  - 闪电 / 云图：无免费稳定源，按钮禁用并写明原因，不造假数据。
  *
@@ -15,10 +16,34 @@ import * as Cesium from 'cesium';
 import { notifyMapControlsToast } from './toast.js';
 import { earthquakeColorCss, sigmetColorCss } from './hazardLayers.js';
 
-const NHC_URL = 'https://www.nhc.noaa.gov/CurrentStorms.json';
+const TYPHOON_PROXY_URL = '/api/typhoon';
 const OPEN_METEO_PROXY = '/api/open-meteo?lat={lat}&lon={lon}';
 const CACHE_TTL = 5 * 60 * 1000;
 const DEFAULT_METAR_ICAO = 'ZBAA';
+
+function stormCoord(numeric, text, pos, neg) {
+  const direct = Number(numeric);
+  if (
+    numeric !== null &&
+    numeric !== undefined &&
+    numeric !== '' &&
+    Number.isFinite(direct)
+  ) {
+    return direct;
+  }
+  if (typeof text === 'number' && Number.isFinite(text)) return text;
+  if (typeof text !== 'string') return null;
+  const m = text
+    .trim()
+    .toUpperCase()
+    .match(/^(\d+(?:\.\d+)?)\s*([NSEW])$/);
+  if (!m) return null;
+  const value = Number(m[1]);
+  if (!Number.isFinite(value)) return null;
+  if (m[2] === pos) return value;
+  if (m[2] === neg) return -value;
+  return null;
+}
 
 /** 解析 NHC 风暴列表为 {name, lat, lon, category}[]；纯函数便于单测。 */
 export function parseStorms(raw) {
@@ -30,10 +55,16 @@ export function parseStorms(raw) {
       : [];
   return list
     .map((s) => {
-      const lat = Number(s.latitude ?? s.lat);
-      const lon = Number(s.longitude ?? s.lon);
-      const name = String(s.name || '').trim();
-      if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+      const lat = stormCoord(s.latitudeNumeric ?? s.lat, s.latitude, 'N', 'S');
+      const lon = stormCoord(
+        s.longitudeNumeric ?? s.lon,
+        s.longitude,
+        'E',
+        'W',
+      );
+      const name = String(s.name || s.binNumber || '').trim();
+      if (!name || lat === null || lon === null) return null;
+      if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
       return {
         name,
         lat,
@@ -42,6 +73,97 @@ export function parseStorms(raw) {
       };
     })
     .filter(Boolean);
+}
+
+function endpointFrom(rawObj, fallback) {
+  const obj = rawObj && typeof rawObj === 'object' ? rawObj : null;
+  const fallbackObj =
+    fallback && typeof fallback === 'object' ? fallback : null;
+  const fallbackStr = typeof fallback === 'string' ? fallback : '';
+  const pick = (...values) => {
+    for (const value of values) {
+      const text = String(value ?? '')
+        .trim()
+        .toUpperCase();
+      if (text) return text;
+    }
+    return '';
+  };
+  const code = pick(
+    obj?.code,
+    obj?.iata,
+    obj?.icao,
+    fallbackObj?.code,
+    fallbackObj?.iata,
+    fallbackObj?.icao,
+    fallbackStr,
+  );
+  if (!code) return null;
+  const icao =
+    pick(
+      obj?.icao,
+      fallbackObj?.icao,
+      /^[A-Z0-9]{4}$/.test(code) ? code : '',
+    ) || null;
+  const iata =
+    pick(obj?.iata, fallbackObj?.iata, /^[A-Z]{3}$/.test(code) ? code : '') ||
+    null;
+  const lat = Number(obj?.lat ?? fallbackObj?.lat);
+  const lon = Number(obj?.lon ?? fallbackObj?.lon);
+  return {
+    code,
+    icao,
+    iata,
+    lat: Number.isFinite(lat) ? lat : null,
+    lon: Number.isFinite(lon) ? lon : null,
+  };
+}
+
+/**
+ * 把 getTrackedDetail() 的真实形状归一化为航路两端。
+ * queries.js 顶层 origin/destination 是字符串，完整对象在 route.origin/destination；
+ * 同时兼容对象写法、单边缺失、同站折返与异步补全中的状态。
+ * @returns {{ok: true, origin: object, destination: object} | {ok: false, level: 'info', messageKey: string}}
+ */
+export function resolveTrackedRoute(detail) {
+  if (!detail) {
+    return {
+      ok: false,
+      level: 'info',
+      messageKey: 'Select a flight with a known route first',
+    };
+  }
+  const origin = endpointFrom(detail.route?.origin, detail.origin);
+  const destination = endpointFrom(
+    detail.route?.destination,
+    detail.destination,
+  );
+  if (!origin || !destination) {
+    const routeStatus = detail.enrichment?.route;
+    if (routeStatus === 'pending' || routeStatus === 'loading') {
+      return {
+        ok: false,
+        level: 'info',
+        messageKey: 'Route data is still loading',
+      };
+    }
+    return {
+      ok: false,
+      level: 'info',
+      messageKey:
+        origin || destination
+          ? 'Tracked flight has incomplete route data'
+          : 'Select a flight with a known route first',
+    };
+  }
+  if (origin.code === destination.code) {
+    return {
+      ok: false,
+      level: 'info',
+      messageKey: 'Tracked flight has invalid route endpoints',
+    };
+  }
+  return { ok: true, origin, destination };
 }
 
 /** 从 Open-Meteo 风响应抽风速/风向；兼容代理投影与原始 current 两种形状。纯函数。 */
@@ -474,7 +596,11 @@ export function createWeatherSuite({
 
   const populateAirports = (list) => {
     airports = list;
-    airportByIcao = new Map(list.map((a) => [a.icao, a]));
+    airportByIcao = new Map();
+    for (const a of list) {
+      if (a.icao) airportByIcao.set(a.icao.toUpperCase(), a);
+      if (a.iata) airportByIcao.set(a.iata.toUpperCase(), a);
+    }
     select.replaceChildren();
     for (const a of list) {
       const option = doc.createElement('option');
@@ -534,7 +660,24 @@ export function createWeatherSuite({
     }
     if (hit) cache.delete(key);
     const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      let code = '';
+      try {
+        const body = await res.json();
+        code = String(body?.errorCode || body?.error || '');
+      } catch {
+        /* non-JSON error body */
+      }
+      const err = new Error(`HTTP ${res.status}${code ? ` ${code}` : ''}`);
+      err.code =
+        res.status === 429
+          ? 'rate_limited'
+          : res.status === 504 || /timeout/i.test(code)
+            ? 'upstream_timeout'
+            : 'upstream_error';
+      err.status = res.status;
+      throw err;
+    }
     const value = parser(await res.json());
     if (cache.size >= CACHE_MAX) {
       const oldest = cache.keys().next().value;
@@ -746,20 +889,29 @@ export function createWeatherSuite({
     );
     if (!drawn) {
       notify(t('Wind data unavailable'));
-      return false;
+      return { ok: false, level: 'error', messageKey: 'Wind data unavailable' };
     }
     notify(t('Wind field: {n} samples', { n: drawn }));
-    return true;
+    return { ok: true };
   };
 
   const addTyphoons = async () => {
     clearGroup('typhoon');
-    const storms = await fetchCached('typhoon', NHC_URL, parseStorms);
+    let storms;
+    try {
+      storms = await fetchCached('typhoon', TYPHOON_PROXY_URL, parseStorms);
+    } catch {
+      return {
+        ok: false,
+        level: 'error',
+        messageKey: 'Typhoon data unavailable',
+      };
+    }
     if (!storms.length) {
-      notify(
-        t('No active storms (NHC); check CMA/JTWC for the western Pacific'),
-      );
-      return false;
+      const messageKey =
+        'No active storms (NHC); check CMA/JTWC for the western Pacific';
+      notify(t(messageKey));
+      return { ok: false, level: 'info', messageKey };
     }
     for (const s of storms) {
       layers.typhoon.push(
@@ -781,36 +933,50 @@ export function createWeatherSuite({
       );
     }
     notify(t('Active storms: {n}', { n: storms.length }));
-    return true;
+    return { ok: true };
   };
+
+  let routeToken = 0;
 
   const addRouteWeather = async () => {
     const detail = flights?.getTrackedDetail?.();
-    const origin = detail?.origin?.code || detail?.origin?.icao || null;
-    const destination =
-      detail?.destination?.code || detail?.destination?.icao || null;
-    if (!origin || !destination) {
-      notify(t('Select a flight with a known route first'));
-      return false;
+    const resolved = resolveTrackedRoute(detail);
+    if (!resolved.ok) {
+      notify(t(resolved.messageKey));
+      return resolved;
     }
+    const token = ++routeToken;
+    const cancelled = () => ({ ok: false, cancelled: true });
     await ensureAirports();
-    const codes = [
-      String(origin).toUpperCase(),
-      String(destination).toUpperCase(),
-    ];
+    if (token !== routeToken) return cancelled();
     const rows = [];
-    for (const code of codes) {
-      const result = await fetchWeather(code).catch(() => null);
-      const airport = findAirport(code);
-      if (airport) {
+    let loaded = 0;
+    for (const endpoint of [resolved.origin, resolved.destination]) {
+      const indexed = findAirport(endpoint.icao || endpoint.code);
+      const station =
+        (endpoint.icao && /^[A-Z0-9]{4}$/.test(endpoint.icao)
+          ? endpoint.icao
+          : null) ||
+        (indexed?.icao && /^[A-Z0-9]{4}$/.test(indexed.icao)
+          ? indexed.icao
+          : null) ||
+        (/^[A-Z0-9]{4}$/.test(endpoint.code) ? endpoint.code : null);
+      const display =
+        endpoint.iata || indexed?.iata || endpoint.code || station || '—';
+      const result = station
+        ? await fetchWeather(station).catch(() => null)
+        : null;
+      // The selected flight may change (or tracking may stop) while the
+      // weather requests are in flight; never draw a stale route.
+      if (token !== routeToken) return cancelled();
+      if (result?.metar || result?.taf) loaded += 1;
+      const lat = indexed?.lat ?? endpoint.lat;
+      const lon = indexed?.lon ?? endpoint.lon;
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
         const cat = categoryOf(result?.metar);
         layers.route.push(
           viewer.entities.add({
-            position: Cesium.Cartesian3.fromDegrees(
-              airport.lon,
-              airport.lat,
-              0,
-            ),
+            position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
             point: {
               pixelSize: 7,
               color: CATEGORY_COLOR[cat] || Cesium.Color.LIGHTGRAY,
@@ -818,14 +984,31 @@ export function createWeatherSuite({
               outlineWidth: 1,
             },
             label: {
-              text: `${code} ${cat || ''}`.trim(),
+              text: `${display} ${cat || ''}`.trim(),
               showBackground: true,
               font: '12px sans-serif',
             },
           }),
         );
       }
-      rows.push({ code, metar: result?.metar || null });
+      rows.push({
+        code:
+          display && station && display !== station
+            ? `${display} · ${station}`
+            : display || station || endpoint.code,
+        metar: result?.metar || null,
+      });
+    }
+    if (token !== routeToken) return cancelled();
+    if (!loaded) {
+      clearGroup('route');
+      routeBriefing.hidden = true;
+      notify(t('Route weather unavailable'));
+      return {
+        ok: false,
+        level: 'error',
+        messageKey: 'Route weather unavailable',
+      };
     }
     routeBriefing.replaceChildren();
     routeBriefing.hidden = false;
@@ -844,7 +1027,8 @@ export function createWeatherSuite({
       item.append(code, badge, raw);
       routeBriefing.appendChild(item);
     }
-    return true;
+    notify(t('Route weather loaded'));
+    return { ok: true };
   };
 
   const populateRadarFrames = async ({ force = false } = {}) => {
@@ -892,48 +1076,88 @@ export function createWeatherSuite({
     if (state.radar) await populateRadarFrames();
   };
 
-  const showRowError = (key, message = t('Weather layer unavailable')) => {
+  const rowErrorState = new Map();
+  const paintRowError = (key, message, level) => {
     const b = buttons.get(key);
     if (!b) return;
     let err = b.parentElement?.querySelector('.wx-error');
     if (!err) err = b.nextElementSibling;
     if (err) {
       err.textContent = message;
+      err.dataset.level = level;
       err.hidden = false;
     }
   };
+  /** spec: {messageKey, params?, level?: 'info'|'error'} 或旧式已翻译字符串 */
+  const showRowError = (key, spec = null) => {
+    const normalized =
+      typeof spec === 'string' || spec == null
+        ? { messageKey: spec || 'Weather layer unavailable', level: 'error' }
+        : {
+            messageKey: spec.messageKey || 'Weather layer unavailable',
+            params: spec.params,
+            level: spec.level === 'info' ? 'info' : 'error',
+          };
+    rowErrorState.set(key, normalized);
+    paintRowError(
+      key,
+      t(normalized.messageKey, normalized.params),
+      normalized.level,
+    );
+  };
   const clearRowError = (key) => {
+    rowErrorState.delete(key);
     const b = buttons.get(key);
     const err = b?.parentElement?.querySelector('.wx-error');
-    if (err) err.hidden = true;
+    if (err) {
+      err.hidden = true;
+      delete err.dataset.level;
+    }
   };
+
+  /** Drop the route overlay whenever tracking is cleared or moved to another
+   *  aircraft so stale origin/destination markers never linger on the globe. */
+  const resetRouteLayer = () => {
+    routeToken += 1;
+    clearGroup('route');
+    routeBriefing.hidden = true;
+    clearRowError('route');
+    if (state.route) {
+      state.route = false;
+      buttons.get('route')?.setAttribute('aria-pressed', 'false');
+    }
+  };
+  const routeOwnerWindow = doc.defaultView ?? globalThis.window;
+  routeOwnerWindow?.addEventListener(
+    'gev:awareness-subject-selected',
+    resetRouteLayer,
+  );
+  routeOwnerWindow?.addEventListener(
+    'gev:awareness-subject-cleared',
+    resetRouteLayer,
+  );
 
   const enable = async (key) => {
     if (key === 'metar') {
       const result = await loadAirportWeather();
       if (result?.metar) return true;
-      showRowError(key, t('Airport weather unavailable'));
+      showRowError(key, { messageKey: 'Airport weather unavailable' });
       return false;
     }
     if (key === 'wind') {
-      const ok = await addWindField();
-      if (!ok) showRowError(key);
-      return ok;
+      const result = await addWindField();
+      if (!result.ok) showRowError(key, result);
+      return result.ok;
     }
     if (key === 'route') {
-      const ok = await addRouteWeather();
-      if (!ok) showRowError(key);
-      return ok;
+      const result = await addRouteWeather();
+      if (!result.ok && !result.cancelled) showRowError(key, result);
+      return result.ok;
     }
     if (key === 'typhoon') {
-      try {
-        const ok = await addTyphoons();
-        if (!ok) showRowError(key, t('No active storms (NHC)'));
-        return ok;
-      } catch {
-        showRowError(key);
-        return false;
-      }
+      const result = await addTyphoons();
+      if (!result.ok) showRowError(key, result);
+      return result.ok;
     }
     if (key === 'earthquakes' || key === 'sigmet') {
       if (!hazards) {
@@ -1007,7 +1231,7 @@ export function createWeatherSuite({
     } catch {
       state[key] = false;
       b.setAttribute('aria-pressed', 'false');
-      showRowError(key);
+      showRowError(key, { messageKey: 'Weather layer unavailable' });
     } finally {
       b.disabled = false;
     }
@@ -1093,6 +1317,13 @@ export function createWeatherSuite({
       }
       radarFrameLabel.textContent = t('Frame');
       radarOpacityLabel.textContent = t('Opacity');
+      for (const [key, stateErr] of rowErrorState) {
+        paintRowError(
+          key,
+          t(stateErr.messageKey, stateErr.params),
+          stateErr.level,
+        );
+      }
       syncRadar();
       renderHazardBriefing();
     },
@@ -1101,6 +1332,14 @@ export function createWeatherSuite({
     },
     loadAirportWeather,
     dispose() {
+      routeOwnerWindow?.removeEventListener(
+        'gev:awareness-subject-selected',
+        resetRouteLayer,
+      );
+      routeOwnerWindow?.removeEventListener(
+        'gev:awareness-subject-cleared',
+        resetRouteLayer,
+      );
       observer.disconnect();
       clearAll();
       hazards?.dispose();

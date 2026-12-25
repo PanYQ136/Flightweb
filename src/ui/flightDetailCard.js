@@ -54,6 +54,7 @@ export function beijingDateKey(now = new Date()) {
 export function createFlightDetailCard({
   doc = globalThis.document,
   getProfileSeries = null,
+  getMode = null,
   onFocus = null,
   onAirport = null,
   onReplay = null,
@@ -216,6 +217,7 @@ export function createFlightDetailCard({
     onAirport,
     onReplay,
     onSelect,
+    getMode,
     getStorage: safeStorage,
     get last() {
       return last;

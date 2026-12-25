@@ -88,6 +88,13 @@
     width: calc(100vw - 22px);
     max-height: min(68vh, 560px);
   }
+  /* R7-01：竖屏窄高下回放面板需同时让开右侧工具列（底≈268）与状态条上方
+     的底栏/署名（底栏顶≈100dvh-62、署名底≈100dvh-64）。抬高 14px 并把
+     高度封顶到二者之间，390×844 / 375×667 / 390×480 均无相交。 */
+  #command-dock .cd-overlay {
+    bottom: calc(100% + 14px);
+    max-height: min(68vh, 560px, calc(100dvh - 352px));
+  }
   #command-dock .cd-search {
     bottom: calc(100% + 10px);
   }
@@ -123,19 +130,263 @@
     display: none;
   }
 }
+@media (max-width: 720px) {
+  /* F-06：390 宽下搜索面板与状态条同处纵向带（折叠状态条顶 y≈712、
+     搜索底边 y≈766）。窄屏统一把搜索抬到状态条上方，并允许内部纵向滚动；
+     JS 互斥（搜索展开→折叠状态条；展开状态条→关搜索）之外再加一层几何兜底。 */
+  /* #command-dock 自身只有药丸宽度，left/right/margin 相对它而非视口；
+     用 50vw 把面板左缘钉在视口 11px，并给右侧 40px 地图工具列留出 64px 净空。 */
+  #command-dock .cd-search,
+  #command-dock .cd-search.is-open {
+    transform: none;
+  }
+  #command-dock .cd-search {
+    left: 50%;
+    margin-left: calc(11px - 50vw);
+    right: auto;
+    width: calc(100vw - 72px);
+    bottom: calc(100% + 94px);
+    /* 软键盘把视口压到 480 高时，面板顶边不能盖住右上角性能/视角工具条。 */
+    max-height: min(56dvh, 480px, max(160px, calc(100dvh - 250px)));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #command-dock .cd-search .cd-results {
+    max-height: min(34dvh, 260px);
+  }
+  /* 天气台同样让开右侧地图工具列；短视口下不压折叠状态条与顶部工具条。 */
+  #weather-suite {
+    left: 11px;
+    right: auto;
+    top: 84px;
+    transform: none;
+    width: min(340px, calc(100vw - 72px));
+    max-height: min(70dvh, 480px, max(180px, calc(100dvh - 240px)));
+  }
+}
 @media (max-height: 480px) and (orientation: landscape) {
   #command-dock .cd-overlay,
   #command-dock .cd-search {
     max-height: calc(100vh - 100px);
   }
+  #command-dock .cd-search {
+    /* 横屏状态条移到左上（y16–60），搜索底边避开署名与底部坞，
+       顶边同时低于右上工具条与右侧竖排工具列。 */
+    bottom: calc(100% + 40px);
+    max-height: max(120px, calc(100dvh - 220px));
+  }
   #weather-suite {
-    top: 50px;
-    max-height: calc(100vh - 100px);
+    left: 12px;
+    right: auto;
+    /* 让开短横屏顶部提示条（y44–72）与 844 宽屏的居中提示条。 */
+    top: 96px;
+    width: min(320px, calc(100vw - 100px));
+    max-height: max(120px, calc(100dvh - 182px));
   }
   #command-dock .cd-result {
     padding: 4px 8px;
   }
   #cd-replay-panel .rp-chart-wrap {
     height: 38px;
+  }
+}
+
+/* ── 20261225 移动端面板避让矩阵补齐：设置面板 / 短横屏 / 提示条 ───────── */
+@media (max-width: 720px) {
+  #settings-panel,
+  #settings-panel[hidden] {
+    transform: translateY(8px);
+  }
+  #settings-panel:not([hidden]) {
+    transform: none;
+  }
+  #settings-panel {
+    left: 8px;
+    right: auto;
+    top: 84px;
+    bottom: auto;
+    width: min(360px, calc(100vw - 72px));
+    max-height: calc(100dvh - 240px);
+  }
+  #settings-panel.is-quality-page {
+    left: 8px;
+    right: auto;
+    top: 84px;
+    bottom: auto;
+    width: min(360px, calc(100vw - 72px));
+    height: calc(100dvh - 240px);
+    max-height: calc(100dvh - 240px);
+    transform: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 900px) {
+  #settings-panel,
+  #settings-panel[hidden] {
+    transform: translateY(8px);
+  }
+  #settings-panel:not([hidden]) {
+    transform: none;
+  }
+  #settings-panel {
+    left: 8px;
+    right: auto;
+    top: 96px;
+    bottom: auto;
+    width: min(360px, calc(100vw - 80px));
+    max-height: calc(100dvh - 180px);
+  }
+  #settings-panel.is-quality-page {
+    left: 8px;
+    right: auto;
+    top: 96px;
+    bottom: auto;
+    width: min(360px, calc(100vw - 80px));
+    height: calc(100dvh - 180px);
+    max-height: calc(100dvh - 180px);
+    transform: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 420px) and (max-width: 720px) {
+  #map-controls-toast {
+    top: 44px;
+    left: 144px;
+    max-width: min(300px, calc(100vw - 356px));
+  }
+}
+
+/* 短视口（软键盘 / 手机横屏）画质页：固定头+内滚列表会把列表压成 0–3px，
+   改为整面板滚动，保证所有画质分组都能滚到并操作。 */
+@media (max-height: 540px) {
+  #settings-panel.is-quality-page {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #settings-panel.is-quality-page .sp-quality-page:not([hidden]),
+  #settings-panel.is-quality-page
+    .sp-quality-page:not([hidden])
+    .sp-quality-host,
+  #settings-panel.is-quality-page .sp-quality-page:not([hidden]) .q-root {
+    display: block;
+    height: auto;
+  }
+  #settings-panel.is-quality-page .sp-quality-page:not([hidden]) .q-groups {
+    height: auto;
+    overflow: visible;
+    padding-right: 2px;
+  }
+}
+
+/* 署名/底栏/回放层避让覆盖全部短横屏宽度（含 667×375、640×360、720×400
+   与 900×450+；不能锁定 min-width:721px 漏掉小屏横屏）。 */
+@media (orientation: landscape) and (max-height: 480px) {
+  #command-dock .cd-overlay {
+    max-height: min(calc(100dvh - 160px), 290px);
+  }
+  #credit-stack {
+    max-width: min(48vw, max(120px, calc(50vw - 240px)));
+  }
+  #buildings-credit {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #buildings-credit.is-expanded {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    max-width: min(100%, calc(100vw - 24px));
+    padding: 4px 6px;
+    background: rgba(10, 16, 26, 0.86);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+}
+
+/* R7-02：中宽桌面（约 721–1366×高）底栏居中，默认 48vw 的署名会伸进
+   底栏药丸（1268×720 / 1280×720 实测相交）；回放面板 420 宽居中，左右又
+   各比底栏多出 15px，署名右缘还必须让到回放左缘外 8px。按回放左缘收紧：
+   right ≤ 50vw - 228，短横屏规则在下方接管。 */
+@media (min-width: 701px) and (min-height: 481px) {
+  #credit-stack {
+    max-width: min(48vw, max(120px, calc(50vw - 228px)));
+  }
+}
+
+/* 短横屏窄宽（≤720px）：上面 max-width:700 的整幅覆盖层会让回放压到左侧署名和
+   右侧地图工具列。回放面板收窄到两侧安全列之间（署名/状态条右缘 136、工具列
+   左缘随视口为 100vw-51），同时保持水平居中；667×375、640×360、720×400 均
+   留出 >=4px 净空。 */
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 720px) {
+  #command-dock .cd-overlay {
+    width: min(400px, calc(100vw - 280px));
+  }
+}
+
+/* 短横屏桌面宽度（1024×450 等）：设置面板统一收进左侧安全列，顶边低于状态条，
+   底边高于署名与底栏；面板内容自身滚动。 */
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 901px) {
+  #settings-panel,
+  #settings-panel[hidden] {
+    transform: translateY(8px);
+  }
+  #settings-panel:not([hidden]) {
+    transform: none;
+  }
+  #settings-panel,
+  #settings-panel.is-quality-page {
+    left: 12px;
+    right: auto;
+    top: 84px;
+    bottom: auto;
+    width: min(480px, max(300px, calc(100vw - 560px)));
+    height: auto;
+    max-height: calc(100dvh - 176px);
+    transform: none;
+  }
+}
+
+/* R8-01a：竖屏窄高同时展开署名时，展开态署名向上长出约 18px；把回放/
+   工作台层再抬高 30px 并按新底边重算高度，390×844、375×667 均留净空。 */
+/* R8-01c：≤900px 底栏状态条位于左下，展开态署名向上长出会与状态条重叠；
+   与机场详情打开时同一口径：阅读完整署名期间临时隐藏状态条，收起即恢复。 */
+@media (max-width: 900px) {
+  body:has(#buildings-credit.is-expanded) #flight-status {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  body:has(#buildings-credit.is-expanded)
+    #command-dock
+    .cd-overlay:not([hidden]) {
+    bottom: calc(100% + 44px);
+    max-height: min(68vh, 560px, calc(100dvh - 382px));
+  }
+}
+
+/* R8-01b：竖屏软键盘（≤520px 高）时，满宽回放会在 390×480 被压到 128px。
+   与搜索面板同口径：收窄到右侧地图工具列以左（宽 100vw-72，左缘 11），
+   底边抬到折叠状态条上方（100%+94px），高度保留 120–230px 且内部可滚动；
+   展开署名同样保持这套已避让状态条/工具列的几何。 */
+@media (max-width: 700px) and (max-height: 520px) and (orientation: portrait) {
+  #command-dock .cd-overlay,
+  #command-dock .cd-overlay[hidden] {
+    left: 50%;
+    right: auto;
+    margin-left: calc(11px - 50vw);
+    width: calc(100vw - 72px);
+    transform: none;
+    bottom: calc(100% + 94px);
+    max-height: min(56dvh, 480px, max(120px, calc(100dvh - 250px)));
+  }
+  body:has(#buildings-credit.is-expanded)
+    #command-dock
+    .cd-overlay:not([hidden]) {
+    bottom: calc(100% + 94px);
+    max-height: min(56dvh, 480px, max(120px, calc(100dvh - 250px)));
   }
 }

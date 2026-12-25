@@ -29,6 +29,7 @@ export function mountBootUi({
   viewer,
   flights,
   history,
+  getMode,
   t,
   gpuLabel,
   doc = document,
@@ -59,18 +60,21 @@ export function mountBootUi({
   // R12：天气雷达控制器。入口只保留底部“天气”面板，不再挂右上角按钮。
   const weatherRadar = createWeatherRadar({ viewer });
 
+  // 状态卡折叠控制器：标题按钮 + 详情卡 / 命令坞两处附加触发面（点击 + 悬停）。
+  // 先于命令坞创建，供窄屏下与搜索浮层互斥（搜索展开时折叠状态条）。
+  const statusFold = createStatusFold();
+
   // UI 广度扩展：底部命令坞（搜索/组件/回放），全部复用既有 API，boot 零请求。
   const commandDock = createCommandDock({
     host,
     viewer,
     flights,
     history,
+    getMode,
     getTrackedId,
     t,
+    statusFold,
   });
-
-  // 状态卡折叠控制器：标题按钮 + 详情卡 / 命令坞两处附加触发面（点击 + 悬停）。
-  const statusFold = createStatusFold();
 
   // R14：Variflight 对标功能套件（右侧工具 / 天气六层 / 机场详情 / 底部扩展），
   // 全部 additive、独立容器、默认关闭、boot 零请求；不碰 3 键/3 按钮门禁断言。

@@ -1,3 +1,4 @@
+import * as Cesium from 'cesium';
 import { governorRequestRender } from '../../renderGovernor.js';
 import {
   buildingsTierRequestOptions,
@@ -12,6 +13,60 @@ export const BUILDINGS_CREDIT_TEXT =
   'Buildings: Re:Earth Buildings, OpenStreetMap contributors, Overture Maps Foundation (ODbL). Terrain: Re:Earth Terrain, Mapterhorn.';
 
 const RETRY_COOLDOWN_MS = 60_000;
+
+/**
+ * 夜间补光权重：按相机焦点处的太阳高度角平滑过渡。
+ * 太阳 >= +6° 为白昼（0），<= -8° 为完全夜间（1），中间 smoothstep。
+ * 只看太阳高度角而不是系统时钟小时，跨时区/手动调太阳都一致。
+ * @param {number} elevationDeg
+ * @returns {number} 0..1
+ */
+export function computeNightFactor(elevationDeg) {
+  const e = Number(elevationDeg);
+  if (!Number.isFinite(e) || e >= 6) return 0;
+  if (e <= -8) return 1;
+  const t = Math.max(0, Math.min(1, (6 - e) / 14));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * 3D 建筑夜间补光 CustomShader。只在 nightFactor > 0 时向 PBR 材质的
+ * material.emissive 叠加“基色 × 冷灰蓝半球光”，让 20:00 后的城市不再
+ * 黑成纯剪影；白昼直接 return，不改 scene.light / globe.enableLighting，
+ * 不碰地形与底图。冷灰蓝与 Cesium 的 PBR 线性空间一致。
+ */
+export function createBuildingsNightShader() {
+  return new Cesium.CustomShader({
+    uniforms: {
+      u_nightFactor: { type: Cesium.UniformType.FLOAT, value: 0 },
+      u_fillColor: {
+        type: Cesium.UniformType.VEC3,
+        value: new Cesium.Cartesian3(0.075, 0.095, 0.13),
+      },
+    },
+    fragmentShaderText: /* glsl */ `
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        if (u_nightFactor <= 0.001) {
+          return;
+        }
+        // 冷灰蓝自发光：按世界法线的半球权重压暗立面与底面，保留屋顶亮面，
+        // 避免整栋建筑被均匀自发光抹平成浅蓝灰“塑料块”。
+        vec3 worldNormal = normalize(
+          czm_inverseViewRotation * fsInput.attributes.normalEC
+        );
+        float skyWeight = mix(
+          0.38,
+          1.0,
+          clamp(worldNormal.y * 0.5 + 0.5, 0.0, 1.0)
+        );
+        material.emissive +=
+          (material.diffuse * u_fillColor * skyWeight +
+            vec3(0.004, 0.005, 0.008)) *
+          u_nightFactor;
+      }
+    `,
+  });
+}
 
 function safeDestroyTileset(viewer, tileset) {
   if (!tileset || tileset.isDestroyed()) return;
@@ -103,6 +158,7 @@ export function createCityBuildingsController(viewer, options = {}) {
     tier: tierDef.id,
     budget: budgetFor(tierDef),
     measuredFps: null,
+    nightFill: 0,
   };
 
   let tileset = null;
@@ -111,15 +167,83 @@ export function createCityBuildingsController(viewer, options = {}) {
   let disposed = false;
   let retryAfter = 0;
   let lastFrameAt = 0;
+  let lastFpsNotifyAt = 0;
+  let fpsNotifyTimer = 0;
+  const subscribers = new Set();
+  const notify = () => {
+    for (const listener of [...subscribers]) {
+      try {
+        listener(state);
+      } catch {
+        /* 订阅方异常不能打断渲染循环 */
+      }
+    }
+  };
+  // 采样发生在 scene.preRender 里，不能同步触发订阅方写 DOM；推迟到
+  // 宏任务并合并同一轮通知，避免把设置面板更新塞进渲染关键路径。
+  const scheduleNotify = () => {
+    if (fpsNotifyTimer) return;
+    fpsNotifyTimer = setTimeout(() => {
+      fpsNotifyTimer = 0;
+      if (!disposed) notify();
+    }, 0);
+  };
+  let nightShader = null;
+  let nightFactorApplied = -1;
+
+  /** 每帧按 viewer.__sunInfo 的太阳高度角更新夜间补光 uniform（阈值 0.01）。 */
+  const applyNightUniform = () => {
+    if (!nightShader || !tileset) {
+      state.nightFill = 0;
+      return;
+    }
+    const factor = computeNightFactor(viewer.__sunInfo?.sunElevationDeg);
+    state.nightFill = factor;
+    if (Math.abs(factor - nightFactorApplied) < 0.01) return;
+    nightFactorApplied = factor;
+    nightShader.uniforms.u_nightFactor.value = factor;
+    if (factor > 0) requestRender('city-buildings-night');
+  };
+
+  const attachNightFill = (ts) => {
+    try {
+      const shader = createBuildingsNightShader();
+      ts.customShader = shader;
+      nightShader = shader;
+      nightFactorApplied = -1;
+      applyNightUniform();
+    } catch (error) {
+      nightShader = null;
+      console.warn('[cityBuildings] night fill shader unavailable:', error);
+    }
+  };
+
+  const detachNightFill = (ts) => {
+    nightShader = null;
+    nightFactorApplied = -1;
+    state.nightFill = 0;
+    if (!ts || ts.isDestroyed?.()) return;
+    try {
+      if (ts.customShader) ts.customShader = null;
+    } catch {
+      /* tileset may already be torn down */
+    }
+  };
 
   const resetFpsSample = () => {
+    if (fpsNotifyTimer) {
+      clearTimeout(fpsNotifyTimer);
+      fpsNotifyTimer = 0;
+    }
     state.measuredFps = null;
     lastFrameAt = 0;
+    lastFpsNotifyAt = 0;
   };
 
   // 仅做观测：统计 3D 建筑可见期间的实际渲染帧率，不据此改档或改分辨率。
   const sampleFrame = () => {
-    if (!state.visible) {
+    // 后台标签页不渲染也不应采样；单帧超过 1s 的停顿（切标签/卡顿）丢弃。
+    if (!state.visible || globalThis.document?.hidden) {
       lastFrameAt = 0;
       return;
     }
@@ -128,15 +252,27 @@ export function createCityBuildingsController(viewer, options = {}) {
     lastFrameAt = at;
     if (!previous) return;
     const delta = at - previous;
-    if (!(delta > 0) || delta > 5000) return;
+    if (!(delta > 0) || delta > 1000) return;
     const instant = Math.min(1000 / delta, 240);
     state.measuredFps =
       state.measuredFps == null
         ? instant
         : state.measuredFps * 0.85 + instant * 0.15;
+    // 每秒左右通知一次订阅者，让设置面板的实测帧率文案跟上采样，
+    // 不把 60fps 的 DOM 写入塞进每个渲染帧。
+    if (at - lastFpsNotifyAt >= 1000) {
+      lastFpsNotifyAt = at;
+      scheduleNotify();
+    }
+  };
+  const onScenePreRender = () => {
+    // 建筑不可见（地形关闭/档位关闭）时不采样、不更新 uniform，避免每帧空转。
+    if (!state.visible) return;
+    sampleFrame();
+    applyNightUniform();
   };
   const removeFrameListener =
-    viewer.scene?.preRender?.addEventListener?.(sampleFrame) || null;
+    viewer.scene?.preRender?.addEventListener?.(onScenePreRender) || null;
 
   const requestRender =
     options.requestRender ||
@@ -146,11 +282,36 @@ export function createCityBuildingsController(viewer, options = {}) {
       }
     });
 
+  const setCreditExpanded = (expanded) => {
+    if (!creditEl) return;
+    creditEl.classList?.toggle?.('is-expanded', expanded);
+    creditEl.setAttribute?.('aria-expanded', expanded ? 'true' : 'false');
+  };
+  const toggleCredit = () => {
+    if (!state.visible || !creditEl) return;
+    const expanded = creditEl.getAttribute?.('aria-expanded') === 'true';
+    setCreditExpanded(!expanded);
+  };
+  const onCreditClick = (event) => {
+    // 署名若未来加入外链，点链接不应冒泡折叠/展开容器。
+    if (event?.target?.closest?.('a')) return;
+    toggleCredit();
+  };
+  const onCreditKeyDown = (event) => {
+    if (event?.target?.closest?.('a')) return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    toggleCredit();
+  };
   const syncCredit = () => {
     if (!creditEl) return;
     creditEl.textContent = state.visible ? BUILDINGS_CREDIT_TEXT : '';
     creditEl.hidden = !state.visible;
+    creditEl.title = state.visible ? BUILDINGS_CREDIT_TEXT : '';
+    if (!state.visible) setCreditExpanded(false);
   };
+  creditEl?.addEventListener?.('click', onCreditClick);
+  creditEl?.addEventListener?.('keydown', onCreditKeyDown);
 
   const canShowOnTerrain = () =>
     state.terrainMode === 'reearth' || state.forceInNonReearth;
@@ -226,8 +387,15 @@ export function createCityBuildingsController(viewer, options = {}) {
         return null;
       }
       ts.show = false;
+      // 首次 fromUrl 期间用户可能已切档；以落地时的当前档位为准，避免
+      // 控件显示 detail 而 tileset 仍沿用旧 balanced 预算。
+      const landingOptions = requestOptionsFor(tierDef);
+      ts.maximumScreenSpaceError = landingOptions.maximumScreenSpaceError;
+      ts.cacheBytes = landingOptions.cacheBytes;
+      ts.maximumCacheOverflowBytes = landingOptions.maximumCacheOverflowBytes;
       viewer.scene.primitives.add(ts);
       tileset = ts;
+      attachNightFill(ts);
       state.status = 'ready';
       state.lastError = null;
       retryAfter = 0;
@@ -305,6 +473,7 @@ export function createCityBuildingsController(viewer, options = {}) {
       tileset.maximumCacheOverflowBytes = next.maximumCacheOverflowBytes;
     }
     requestRender('city-buildings');
+    notify();
     return state;
   };
 
@@ -325,26 +494,39 @@ export function createCityBuildingsController(viewer, options = {}) {
       if (!tileset && state.status === 'loading') state.status = 'idle';
     }
     await applyState();
+    notify();
+  };
+
+  const subscribe = (listener) => {
+    if (typeof listener !== 'function') return () => {};
+    subscribers.add(listener);
+    return () => {
+      subscribers.delete(listener);
+    };
   };
 
   const destroy = () => {
     if (disposed) return;
     disposed = true;
     loadSeq += 1;
+    creditEl?.removeEventListener?.('click', onCreditClick);
+    creditEl?.removeEventListener?.('keydown', onCreditKeyDown);
     unsubscribeTerrain?.();
     removeFrameListener?.();
     resetFpsSample();
     const current = tileset;
     tileset = null;
+    detachNightFill(current);
     safeDestroyTileset(viewer, current);
     state.visible = false;
     state.blockedByTerrain = false;
     state.status = 'disposed';
     syncCredit();
     requestRender('city-buildings');
+    subscribers.clear();
   };
 
   syncCredit();
 
-  return { state, setEnabled, setTier, destroy };
+  return { state, setEnabled, setTier, subscribe, destroy };
 }

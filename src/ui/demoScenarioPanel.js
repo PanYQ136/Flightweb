@@ -238,6 +238,80 @@ export function createDemoScenarioPanel({
   const _scratchMatrix = new Cesium.Matrix4();
   const _scratchHeadPos = new Cesium.Cartesian3();
   const _headPositions = [new Cesium.Cartesian3(), new Cesium.Cartesian3()];
+  // 场景航路按压缩时长播放，洲际航段（XTR2/XTR5）每帧可前进数百米至公里级；
+  // CesiumWidget._onTick 的 EntityView 在场景 preUpdate 推进进度之前采样，
+  // 相机因此落后 1–3 帧、高速航段上飞机会冲出画面。这里在 preUpdate 推进
+  // 进度并更新模型后，用同一采样位置同步重建相机 ENU 跟随帧；相机局部偏移
+  // 直接沿用 camera.position，因此滚轮缩放/拖拽环绕仍然有效。
+  const _followFrame = new Cesium.Matrix4();
+  const _followOffset = new Cesium.Cartesian3();
+  // 上一次真正应用到 camera.transform 的 ENU 帧。只有 camera.transform
+  // 仍等于它，才说明当前局部系归本面板所有；否则说明外部模块接管了
+  // 相机（机场 flyTo、实时跟踪等），此时只退出跟随、不去改写外部相机。
+  const _appliedFollowFrame = new Cesium.Matrix4();
+  let _followFrameApplied = false;
+  let _lastFollowProgress = NaN;
+
+  function resetFollowFrameState() {
+    _followFrameApplied = false;
+    _lastFollowProgress = NaN;
+  }
+
+  function syncFollowCamera() {
+    if (!state.follow || !state.aircraft) return;
+    if (viewer.trackedEntity !== state.aircraft) return;
+    if (viewer.scene.mode === Cesium.SceneMode.MORPHING) return;
+    const progress = state.progress;
+    // 先核验相机局部系所有权，再做进度去重：即使暂停/播完，外部把
+    // transform 复位为 world 或换成别的 ENU 也要退出跟随。
+    const transform = viewer.camera.transform;
+    if (Cesium.Matrix4.equals(transform, Cesium.Matrix4.IDENTITY)) {
+      // 首次进入跟随时 applyTrackedCameraFrame 可能尚未建立 ENU 变换；
+      // 若已经建立过又被复位为 world，说明外部代码接管/重置了相机。
+      if (_followFrameApplied) exitFollow({ resetViewToAircraft: true });
+      return;
+    }
+    if (
+      _followFrameApplied &&
+      !Cesium.Matrix4.equalsEpsilon(transform, _appliedFollowFrame, 1e-6)
+    ) {
+      // 外部代码替换了相机局部系：不把它当成本面板的局部偏移，直接退出跟随。
+      exitFollow({ resetViewToAircraft: true });
+      return;
+    }
+    // EntityView 每个 tick 会先把 camera.position（局部偏移）保存下来，
+    // 外部把 transform 重置为 world 后，EntityView 会立刻把 ENU 帧装回去，
+    // 但局部偏移已经变成地球半径量级。检测这种被污染的局部偏移并退出跟随，
+    // 否则后续 lookAtTransform 会把相机甩到异常高度。
+    if (
+      _followFrameApplied &&
+      Cesium.Cartesian3.magnitude(viewer.camera.position) > 2_000_000
+    ) {
+      exitFollow({ resetViewToAircraft: true });
+      return;
+    }
+    if (_followFrameApplied && progress === _lastFollowProgress) return;
+    const sample = sampleAt();
+    if (!sample) return;
+    const position = cartesianAt(sample, false);
+    Cesium.Transforms.eastNorthUpToFixedFrame(
+      position,
+      Cesium.Ellipsoid.WGS84,
+      _followFrame,
+    );
+    Cesium.Cartesian3.clone(viewer.camera.position, _followOffset);
+    // 落地/低空时不允许相机局部偏移沉到地面以下（XTR6 落地、仰视拖拽）。
+    const altM = Math.max(0, Number(sample.altFt) || 0) * 0.3048;
+    if (altM < 50 && _followOffset.z < 5) _followOffset.z = 5;
+    // 正上方俯视时水平偏移接近 0，给一点微小偏移防局部 up 退化。
+    if (Math.abs(_followOffset.x) < 1e-3 && Math.abs(_followOffset.y) < 1e-3) {
+      _followOffset.x = 0.01;
+    }
+    viewer.camera.lookAtTransform(_followFrame, _followOffset);
+    Cesium.Matrix4.clone(_followFrame, _appliedFollowFrame);
+    _followFrameApplied = true;
+    _lastFollowProgress = progress;
+  }
 
   function routeAt() {
     return EXTREME_ROUTES[state.index] || EXTREME_ROUTES[0];
@@ -274,8 +348,8 @@ export function createDemoScenarioPanel({
     updateReadout(true);
   }
 
-  function exitFollow() {
-    if (!state.follow && !state.cameraFrameStop) return;
+  function exitFollow({ resetViewToAircraft = false } = {}) {
+    const wasActive = state.follow || Boolean(state.cameraFrameStop);
     state.follow = false;
     follow.classList.remove('is-active');
     state.cameraFrameStop?.();
@@ -283,6 +357,37 @@ export function createDemoScenarioPanel({
     if (viewer.trackedEntity === state.aircraft) {
       viewer.trackedEntity = undefined;
     }
+    if (resetViewToAircraft && !viewer.isDestroyed?.()) {
+      // 外部接管把 EntityView 的局部偏移污染成地球半径量级，不能直接
+      // 还原旧 pose；改用一个以当前飞机为中心的安全视角。
+      const sample = sampleAt();
+      viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+      if (sample) {
+        viewer.camera.lookAt(
+          cartesianAt(sample, false),
+          new Cesium.HeadingPitchRange(
+            0,
+            -Cesium.Math.toRadians(35),
+            FOLLOW_RANGE_M * 2,
+          ),
+        );
+      }
+    } else if (_followFrameApplied || wasActive) {
+      // 仅当局部系仍归本面板所有时才复位；若外部模块已改写 transform，
+      // 直接 lookAtTransform(IDENTITY) 会破坏对方的相机姿态。
+      if (
+        _followFrameApplied &&
+        !viewer.isDestroyed?.() &&
+        Cesium.Matrix4.equalsEpsilon(
+          viewer.camera.transform,
+          _appliedFollowFrame,
+          1e-6,
+        )
+      ) {
+        viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+      }
+    }
+    resetFollowFrameState();
   }
 
   function enterFollow() {
@@ -501,7 +606,9 @@ export function createDemoScenarioPanel({
     progressFill.style.width = `${percent}%`;
     phase.textContent =
       `${pose.sample.phase || '航路'} · ${pose.sample.event || ''}`.trim();
-    metrics.textContent = `高度 ${Math.round(pose.sample.altFt).toLocaleString()} ft · 速度 ${Math.round(pose.sample.speedKts)} kt · 航向 ${Math.round(pose.track)}° · 俯仰 ${pose.pitchDeg.toFixed(1)}° · 滚转 ${pose.rollDeg.toFixed(1)}° · ${route.durationSec}s 压缩`;
+    const highGround =
+      state.altitudeMode === 'ground' && pose.sample.altFt > 3000;
+    metrics.textContent = `高度 ${Math.round(pose.sample.altFt).toLocaleString()} ft · 速度 ${Math.round(pose.sample.speedKts)} kt · 航向 ${Math.round(pose.track)}° · 俯仰 ${pose.pitchDeg.toFixed(1)}° · 滚转 ${pose.rollDeg.toFixed(1)}° · ${route.durationSec}s 压缩${highGround ? ' · 贴地投影高空不可见，可切「3D 高度」' : ''}`;
     summary.textContent = route.summary;
     play.textContent = state.playing ? '暂停' : '播放';
     altModeBtn.textContent =
@@ -641,6 +748,8 @@ export function createDemoScenarioPanel({
       updateModelPose();
       updateReadout();
     }
+    // 与当前采样同帧对齐跟随相机；暂停/拖动时间轴后也保持画面与飞机一致。
+    syncFollowCamera();
   }
 
   const removePreUpdate =
