@@ -7,16 +7,20 @@
  *    随宽度过渡平滑让位；
  *  - 展开的只是按钮本身，不新建浮层；搜索 / 工作台 / 回放 / 设置 / 天气
  *    原有二级面板的开合与互斥逻辑不变；
- *  - 宽度 / 内边距 / 文字淡入走 CSS 过渡（时长取自 panelJelly 写入的
- *    --gev-panel-duration），果冻回弹复用 panelJelly.js 的 scale 弹簧；
+ *  - 整颗按钮宽度从 36px 迷你态直接过渡到实测完整宽度（与实时航班卡、
+ *    GPU 徽标的宽度过渡同思路），间隙 / 文字裁剪槽同步展开，不再靠
+ *    min-width 兜底而出现“先原地等、后段猛拉”的断层；
+ *  - 时长取自 panelJelly 写入的 --gev-panel-duration，果冻回弹复用
+ *    panelJelly.js 的 scale 弹簧；
  *  - 触屏不触发悬停展开，鼠标点按后即使按钮保留焦点也不因 focus 卡住。
  */
 
 export const DOCK_TAB_OPEN_ATTR = 'data-dock-open';
+export const DOCK_TAB_MEASURE_ATTR = 'data-dock-measure';
 export const DOCK_TAB_HOVER_CLOSE_MS = 260;
 
-/** 取按钮文字自然宽度并写入 --dock-label-w；输入宽度为 0 的槽位也能测量。 */
-export function measureDockTabLabel(btn) {
+/** 取按钮文字自然宽度并写入 --dock-label-w；同时实测完整态宽度写入 --dock-full-w。 */
+export function measureDockTabLabel(btn, host = null) {
   const label = btn?.querySelector?.('.dock-tab-label');
   if (!label) return 0;
   let width = Math.ceil(label.scrollWidth || 0);
@@ -27,6 +31,34 @@ export function measureDockTabLabel(btn) {
     label.style.width = prev;
   }
   btn.style?.setProperty?.('--dock-label-w', `${width}px`);
+  const fullWidth = measureDockTabFullWidth(btn, host);
+  if (fullWidth > 0) {
+    btn.style?.setProperty?.('--dock-full-w', `${fullWidth.toFixed(2)}px`);
+  }
+  return width;
+}
+
+/**
+ * 用离屏克隆量按钮完整态外框宽度，避免动原按钮导致样式已提前落到完整态、
+ * 真正展开时 width 过渡没有起点。克隆挂在坞根（不进 #dock-tabs，避免触发
+ * 本模块的 childList 观察循环），fixed 离屏、不参与布局，读完立即移除。
+ */
+function measureDockTabFullWidth(btn, host) {
+  const parent =
+    host ?? btn?.closest?.('#command-dock') ?? btn?.parentNode ?? null;
+  if (!btn?.cloneNode || !parent?.appendChild) return 0;
+  const clone = btn.cloneNode(true);
+  clone.removeAttribute?.(DOCK_TAB_OPEN_ATTR);
+  clone.setAttribute?.(DOCK_TAB_MEASURE_ATTR, 'true');
+  clone.setAttribute?.('aria-hidden', 'true');
+  clone.style.position = 'fixed';
+  clone.style.left = '-9999px';
+  clone.style.top = '0';
+  clone.style.visibility = 'hidden';
+  clone.style.pointerEvents = 'none';
+  parent.appendChild(clone);
+  const width = clone.getBoundingClientRect?.().width || 0;
+  clone.remove?.();
   return width;
 }
 
@@ -55,7 +87,7 @@ export function installDockTabMotion(doc = globalThis.document) {
 
   const measureAll = () => {
     for (const btn of bound.querySelectorAll('.dock-tab')) {
-      measureDockTabLabel(btn);
+      measureDockTabLabel(btn, bound);
     }
   };
   const scheduleMeasure = () => {
@@ -88,13 +120,13 @@ export function installDockTabMotion(doc = globalThis.document) {
     clearCloseTimer();
     const next = desired();
     if (next === openEl) {
-      if (next) measureDockTabLabel(next);
+      if (next) measureDockTabLabel(next, bound);
       return;
     }
     if (openEl) openEl.removeAttribute(DOCK_TAB_OPEN_ATTR);
     openEl = next;
     if (next) {
-      measureDockTabLabel(next);
+      measureDockTabLabel(next, bound);
       next.setAttribute(DOCK_TAB_OPEN_ATTR, 'true');
     }
   };
@@ -129,6 +161,15 @@ export function installDockTabMotion(doc = globalThis.document) {
     if (!btn || hoverEl !== btn) return;
     const related = event.relatedTarget;
     if (related && btn.contains?.(related)) return;
+    // 指针进入坞内自己的二级面板（搜索/工作台/回放）时保持按钮展开：
+    // 矮横屏下搜索结果层可能盖到按钮上，否则会被误判成“离开按钮”而收起。
+    if (
+      related &&
+      bound.contains?.(related) &&
+      related.closest?.('.cd-search, .cd-overlay')
+    ) {
+      return;
+    }
     hoverEl = null;
     scheduleClose();
   };

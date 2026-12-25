@@ -109,9 +109,18 @@ const PANEL_RULES = [
     selector: '#command-dock .dock-tab, #dock-extras .dock-tab',
     state: (el) => (el.dataset.dockOpen === 'true' ? 'open' : 'mini'),
     transitions: ['mini>open'],
+    // 小尺寸按钮沿用同一弹簧曲线，但按完整态宽度计尺寸并放大振幅，
+    // 让 36px→完整态的回弹在视觉上与实时航班卡同量级。
+    amplitudeScale: 2,
     measure: (el) => {
       const rect = el.getBoundingClientRect?.() || { width: 0, height: 0 };
-      return { width: rect.width || 36, height: rect.height || 36 };
+      const full = Number.parseFloat(
+        el.style?.getPropertyValue?.('--dock-full-w') || '',
+      );
+      return {
+        width: Number.isFinite(full) && full > 0 ? full : rect.width || 36,
+        height: rect.height || 36,
+      };
     },
   },
   {
@@ -337,8 +346,8 @@ export function installPanelJelly(doc = globalThis.document) {
    * 起点严格为 1，第一个峰值约 +1.7%，第二个谷约 -0.4%，末尾线性校正
    * 到 1，避免收尾时 0.3% 的阶跃；不再从 0.958 起手，防止标题先缩一下。
    */
-  function springFrames(progress, count, durationMs) {
-    const amplitude = 0.038 - progress * 0.008;
+  function springFrames(progress, count, durationMs, amplitudeScale = 1) {
+    const amplitude = (0.038 - progress * 0.008) * amplitudeScale;
     const damping = 4.8;
     const omega = Math.PI * 2 * 1.9;
     const seconds = durationMs / 1000;
@@ -377,7 +386,7 @@ export function installPanelJelly(doc = globalThis.document) {
     target.style.transformOrigin = originFor(target, rule);
     target.__gevPanelJelly?.cancel?.();
     const animation = target.animate(
-      springFrames(progress, frameCount, duration),
+      springFrames(progress, frameCount, duration, rule.amplitudeScale ?? 1),
       {
         duration,
         easing: 'linear',

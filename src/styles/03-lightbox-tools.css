@@ -368,14 +368,17 @@ body.panels-hidden #flight-detail {
   flex-wrap: nowrap;
 }
 #command-dock .dock-tab {
+  --dock-mini-w: 36px;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0;
+  width: var(--dock-mini-w);
   height: 36px;
-  min-width: 36px;
-  padding: 0;
+  min-width: 0;
+  padding: 0 12px;
+  overflow: hidden;
   border-radius: calc(var(--dock-radius) - var(--dock-pad));
   border: 1px solid transparent;
   background: transparent;
@@ -387,11 +390,14 @@ body.panels-hidden #flight-detail {
     background 160ms ease,
     border-color 160ms ease,
     color 160ms ease,
+    width var(--gev-panel-duration, 350ms) var(--ease-panel),
     gap var(--gev-panel-duration, 350ms) var(--ease-panel),
-    padding var(--gev-panel-duration, 350ms) var(--ease-panel),
     transform 120ms ease;
 }
 #command-dock .dock-tab-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
   font-size: 15px;
   line-height: 1;
 }
@@ -404,30 +410,39 @@ body.panels-hidden #flight-detail {
   flex: 0 0 15px;
   width: 15px;
 }
-/* 迷你态只留图标槽；悬停/键盘聚焦时单个按钮按实测文字宽度展开。
-   文字宽度由 dockTabMotion.js 写入 --dock-label-w，0↔px 可连续插值，
-   相邻按钮随 flex 布局同步平移；果冻回弹交给 panelJelly.js。 */
+/* 与实时航班卡同一套开合方式：按钮外框宽度从迷你态直接过渡到完整态，
+   文字槽 0 ↔ 自然宽度同步展开，文字始终在完整布局位、由按钮外框裁剪，
+   不再因 min-width 兜底先原地停顿再突然拉宽。完整宽度由 dockTabMotion.js
+   写入 --dock-full-w，--dock-label-w 只负责文字裁剪槽。 */
 #command-dock .dock-tab-label {
   display: inline-block;
   flex: 0 0 auto;
   width: 0;
   overflow: hidden;
-  opacity: 0;
   white-space: nowrap;
-  transition:
-    width var(--gev-panel-duration, 350ms) var(--ease-panel),
-    opacity 160ms ease;
+  transition: width var(--gev-panel-duration, 350ms) var(--ease-panel);
 }
 #command-dock .dock-tab[data-dock-open='true'] .dock-tab-label {
   width: var(--dock-label-w, max-content);
-  opacity: 1;
 }
 #command-dock .dock-tab[data-dock-open='true'] {
+  width: var(--dock-full-w, max-content);
   gap: 8px;
-  padding: 0 12px;
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.045);
   color: #e6f2fb;
+}
+/* 同步测量完整宽度时临时挂上：走完整态 gap/padding + max-content 且禁用过渡，
+   dockTabMotion.js 读完后立刻还原，不进入绘制帧。 */
+#command-dock .dock-tab[data-dock-measure='true'] {
+  width: max-content;
+  gap: 8px;
+  padding: 0 12px;
+  transition: none !important;
+}
+#command-dock .dock-tab[data-dock-measure='true'] .dock-tab-label {
+  width: var(--dock-label-w, max-content);
+  transition: none !important;
 }
 #command-dock .dock-tab-badge {
   position: absolute;
@@ -669,18 +684,19 @@ body.panels-hidden #flight-detail {
     bottom: 8px;
   }
   #command-dock .dock-tab {
+    --dock-mini-w: 32px;
     height: 26px;
-    min-width: 32px;
-    padding: 0;
     font-size: 12px;
   }
-  #command-dock .dock-tab[data-dock-open='true'] {
+  #command-dock .dock-tab[data-dock-open='true'],
+  #command-dock .dock-tab[data-dock-measure='true'] {
     gap: 6px;
     padding: 0 8px;
   }
 }
 @media (max-width: 560px) {
-  #command-dock .dock-tab[data-dock-open='true'] {
+  #command-dock .dock-tab[data-dock-open='true'],
+  #command-dock .dock-tab[data-dock-measure='true'] {
     gap: 6px;
     padding: 0 8px;
   }

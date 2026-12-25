@@ -853,6 +853,26 @@ test('dockTabMotion: touch hover ignored, keyboard focus expands, blur collapses
   h.motion.dispose();
 });
 
+test('dockTabMotion: pointer entering dock panel keeps tab expanded', () => {
+  const h = dockMotionHarness();
+  const [a] = h.buttons;
+  h.root.emit('pointerover', { target: a, pointerType: 'mouse' });
+  assert.equal(a.getAttribute(DOCK_TAB_OPEN_ATTR), 'true');
+  const panelChild = {
+    closest: (sel) => (sel.includes('.cd-search') ? {} : null),
+  };
+  const contains = h.root.contains;
+  h.root.contains = (node) => node === panelChild || contains(node);
+  h.root.emit('pointerout', {
+    target: a,
+    pointerType: 'mouse',
+    relatedTarget: panelChild,
+  });
+  h.flushTimers();
+  assert.equal(a.getAttribute(DOCK_TAB_OPEN_ATTR), 'true');
+  h.motion.dispose();
+});
+
 test('measureDockTabLabel falls back when scrollWidth is zero', () => {
   const label = {
     scrollWidth: 0,
@@ -871,4 +891,57 @@ test('measureDockTabLabel falls back when scrollWidth is zero', () => {
   assert.equal(measureDockTabLabel(btn), 38);
   assert.equal(props['--dock-label-w'], '38px');
   assert.equal(label.style.width, '');
+});
+
+test('measureDockTabLabel measures full width with an offscreen clone', () => {
+  const label = {
+    scrollWidth: 26,
+    style: { width: '' },
+    getBoundingClientRect: () => ({ width: 26 }),
+  };
+  const props = {};
+  let appendedClone = null;
+  let removedClone = null;
+  const cloneAttrs = {};
+  const clone = {
+    style: {},
+    setAttribute: (k, v) => {
+      cloneAttrs[k] = String(v);
+    },
+    removeAttribute: (k) => {
+      delete cloneAttrs[k];
+    },
+    getBoundingClientRect: () => ({
+      width: cloneAttrs['data-dock-measure'] === 'true' ? 75.6 : 36,
+    }),
+    remove: () => {
+      removedClone = clone;
+    },
+  };
+  const parentNode = {
+    appendChild: (node) => {
+      appendedClone = node;
+    },
+  };
+  const btn = {
+    attrs: { 'data-dock-open': 'true' },
+    querySelector: () => label,
+    style: {
+      setProperty: (k, v) => {
+        props[k] = v;
+      },
+    },
+    removeAttribute: (k) => {
+      delete btn.attrs[k];
+    },
+    cloneNode: () => clone,
+    parentNode,
+  };
+  assert.equal(measureDockTabLabel(btn), 26);
+  assert.equal(props['--dock-label-w'], '26px');
+  assert.equal(props['--dock-full-w'], '75.60px');
+  assert.equal(appendedClone, clone);
+  assert.equal(removedClone, clone);
+  assert.equal(cloneAttrs['data-dock-open'], undefined);
+  assert.equal(cloneAttrs['data-dock-measure'], 'true');
 });
