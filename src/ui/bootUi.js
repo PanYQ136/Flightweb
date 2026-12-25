@@ -27,6 +27,7 @@ import { createAirportDetail } from './airportDetail.js';
 import { createAirportScene } from '../view/airportScene.js';
 import { createAirportLayer } from './airportLayer.js';
 import { createDockExtras } from './dockExtras.js';
+import { installDockTabMotion } from './dockTabMotion.js';
 
 export function mountBootUi({
   viewer,
@@ -130,6 +131,8 @@ export function mountBootUi({
     tabsHost: commandDock.tabsHost,
     location,
   });
+  // 底栏 5 个功能按钮：默认迷你图标，悬停 / 键盘聚焦单个展开为图标+文字。
+  const dockTabMotion = installDockTabMotion(doc);
 
   return {
     mapControls,
@@ -146,5 +149,6 @@ export function mountBootUi({
     airportScene,
     airportLayer,
     dockExtras,
+    dockTabMotion,
   };
 }

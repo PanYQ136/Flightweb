@@ -372,10 +372,10 @@ body.panels-hidden #flight-detail {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 0;
   height: 36px;
   min-width: 36px;
-  padding: 0 12px;
+  padding: 0;
   border-radius: calc(var(--dock-radius) - var(--dock-pad));
   border: 1px solid transparent;
   background: transparent;
@@ -387,6 +387,8 @@ body.panels-hidden #flight-detail {
     background 160ms ease,
     border-color 160ms ease,
     color 160ms ease,
+    gap var(--gev-panel-duration, 350ms) var(--ease-panel),
+    padding var(--gev-panel-duration, 350ms) var(--ease-panel),
     transform 120ms ease;
 }
 #command-dock .dock-tab-icon {
@@ -402,8 +404,30 @@ body.panels-hidden #flight-detail {
   flex: 0 0 15px;
   width: 15px;
 }
+/* 迷你态只留图标槽；悬停/键盘聚焦时单个按钮按实测文字宽度展开。
+   文字宽度由 dockTabMotion.js 写入 --dock-label-w，0↔px 可连续插值，
+   相邻按钮随 flex 布局同步平移；果冻回弹交给 panelJelly.js。 */
 #command-dock .dock-tab-label {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
   white-space: nowrap;
+  transition:
+    width var(--gev-panel-duration, 350ms) var(--ease-panel),
+    opacity 160ms ease;
+}
+#command-dock .dock-tab[data-dock-open='true'] .dock-tab-label {
+  width: var(--dock-label-w, max-content);
+  opacity: 1;
+}
+#command-dock .dock-tab[data-dock-open='true'] {
+  gap: 8px;
+  padding: 0 12px;
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+  color: #e6f2fb;
 }
 #command-dock .dock-tab-badge {
   position: absolute;
@@ -647,19 +671,24 @@ body.panels-hidden #flight-detail {
   #command-dock .dock-tab {
     height: 26px;
     min-width: 32px;
-    padding: 0 8px;
+    padding: 0;
     font-size: 12px;
   }
-  #command-dock .dock-tab-label {
-    display: none;
+  #command-dock .dock-tab[data-dock-open='true'] {
+    gap: 6px;
+    padding: 0 8px;
   }
 }
 @media (max-width: 560px) {
-  #command-dock .dock-tab {
+  #command-dock .dock-tab[data-dock-open='true'] {
+    gap: 6px;
     padding: 0 8px;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  #command-dock .dock-tab,
   #command-dock .dock-tab-label {
-    display: none;
+    transition-duration: 1ms !important;
   }
 }
 

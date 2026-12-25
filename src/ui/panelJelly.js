@@ -106,6 +106,15 @@ const PANEL_RULES = [
     },
   },
   {
+    selector: '#command-dock .dock-tab, #dock-extras .dock-tab',
+    state: (el) => (el.dataset.dockOpen === 'true' ? 'open' : 'mini'),
+    transitions: ['mini>open'],
+    measure: (el) => {
+      const rect = el.getBoundingClientRect?.() || { width: 0, height: 0 };
+      return { width: rect.width || 36, height: rect.height || 36 };
+    },
+  },
+  {
     selector: '#command-dock .cd-search',
     state: (el) => (el.classList.contains('is-open') ? 'open' : 'closed'),
     transitions: ['closed>open'],
@@ -456,6 +465,7 @@ export function installPanelJelly(doc = globalThis.document) {
       'open',
       'data-collapsed',
       'data-expanded',
+      'data-dock-open',
     ],
   });
   bindTree(doc);
