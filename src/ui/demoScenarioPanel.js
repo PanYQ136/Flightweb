@@ -611,6 +611,7 @@ export function createDemoScenarioPanel({
     metrics.textContent = `高度 ${Math.round(pose.sample.altFt).toLocaleString()} ft · 速度 ${Math.round(pose.sample.speedKts)} kt · 航向 ${Math.round(pose.track)}° · 俯仰 ${pose.pitchDeg.toFixed(1)}° · 滚转 ${pose.rollDeg.toFixed(1)}° · ${route.durationSec}s 压缩${highGround ? ' · 贴地投影高空不可见，可切「3D 高度」' : ''}`;
     summary.textContent = route.summary;
     play.textContent = state.playing ? '暂停' : '播放';
+    play.classList.toggle('is-playing', state.playing);
     altModeBtn.textContent =
       state.altitudeMode === 'ground' ? '低空投影' : '3D 高度';
     altModeBtn.classList.toggle('is-active', state.altitudeMode === '3d');
