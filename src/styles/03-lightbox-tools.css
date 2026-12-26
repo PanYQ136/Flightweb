@@ -363,19 +363,26 @@ body.panels-hidden #flight-detail {
 }
 #command-dock .dock-tabs {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 2px;
   flex-wrap: nowrap;
+  /* 固定坞内内容高度：按钮向上长高时只让它自己越过坞顶，不把整条
+     command dock 撑高，也不让相邻迷你按钮上下跳动。 */
+  height: 36px;
+  overflow: visible;
 }
 #command-dock .dock-tab {
   --dock-mini-w: 36px;
+  --dock-mini-h: 36px;
+  --dock-open-h: 48px;
+  --dock-icon-scale: 1.3;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0;
   width: var(--dock-mini-w);
-  height: 36px;
+  height: var(--dock-mini-h);
   min-width: 0;
   padding: 0 12px;
   overflow: hidden;
@@ -391,7 +398,10 @@ body.panels-hidden #flight-detail {
     border-color 160ms ease,
     color 160ms ease,
     width var(--gev-panel-duration, 350ms) var(--ease-panel),
+    height var(--gev-panel-duration, 350ms) var(--ease-panel),
     gap var(--gev-panel-duration, 350ms) var(--ease-panel),
+    border-radius var(--gev-panel-duration, 350ms) var(--ease-panel),
+    box-shadow 180ms ease,
     transform 120ms ease;
 }
 #command-dock .dock-tab-icon {
@@ -400,6 +410,9 @@ body.panels-hidden #flight-detail {
   height: 16px;
   font-size: 15px;
   line-height: 1;
+  transform: scale(1);
+  transform-origin: center;
+  transition: transform var(--gev-panel-duration, 350ms) var(--ease-panel);
 }
 /* 回放按钮在「▶」与「■」之间切换，不同字形宽度不同；固定图标槽避免
    is-busy 原地转圈时按钮宽度跳动（Windows Segoe UI Symbol 下 ■ 更窄）。 */
@@ -410,9 +423,9 @@ body.panels-hidden #flight-detail {
   flex: 0 0 15px;
   width: 15px;
 }
-/* 与实时航班卡同一套开合方式：按钮外框宽度从迷你态直接过渡到完整态，
-   文字槽 0 ↔ 自然宽度同步展开，文字始终在完整布局位、由按钮外框裁剪，
-   不再因 min-width 兜底先原地停顿再突然拉宽。完整宽度由 dockTabMotion.js
+/* 与实时航班卡同一套开合方式：按钮外框从迷你态直接过渡到完整态，
+   底边锚定在坞内基线上向上长高（像 macOS Dock 悬停图标），文字槽
+   0 ↔ 自然宽度同步展开、由按钮外框裁剪。完整宽度由 dockTabMotion.js
    写入 --dock-full-w，--dock-label-w 只负责文字裁剪槽。 */
 #command-dock .dock-tab-label {
   display: inline-block;
@@ -427,16 +440,21 @@ body.panels-hidden #flight-detail {
 }
 #command-dock .dock-tab[data-dock-open='true'] {
   width: var(--dock-full-w, max-content);
-  gap: 8px;
-  border-color: rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.045);
-  color: #e6f2fb;
+  height: var(--dock-open-h);
+  gap: 10px;
+  border-radius: calc(var(--dock-radius) - var(--dock-pad) + 2px);
+  z-index: 2;
 }
-/* 同步测量完整宽度时临时挂上：走完整态 gap/padding + max-content 且禁用过渡，
+#command-dock .dock-tab[data-dock-open='true'] .dock-tab-icon,
+#command-dock .dock-tab[data-dock-measure='true'] .dock-tab-icon {
+  transform: scale(var(--dock-icon-scale, 1.3));
+}
+/* 同步测量完整宽度时临时挂上：走完整态尺寸/gap/padding + max-content 且禁用过渡，
    dockTabMotion.js 读完后立刻还原，不进入绘制帧。 */
 #command-dock .dock-tab[data-dock-measure='true'] {
   width: max-content;
-  gap: 8px;
+  height: var(--dock-open-h);
+  gap: 10px;
   padding: 0 12px;
   transition: none !important;
 }
@@ -492,6 +510,44 @@ body.panels-hidden #flight-detail {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 4px 12px rgba(35, 100, 180, 0.2);
+}
+/* 向上弹出的完整态表面：按钮半截越过坞顶，改用实底深色面板与投影，
+   避免上半截透出地图、下半截透出坞底造成割裂；激活态继续保持蓝色高亮。 */
+#command-dock .dock-tab[data-dock-open='true'] {
+  border-color: rgba(156, 190, 222, 0.32);
+  background: linear-gradient(
+    180deg,
+    rgba(30, 39, 51, 0.98),
+    rgba(14, 20, 28, 0.97)
+  );
+  color: #edf6ff;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.44),
+    0 2px 6px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+#command-dock .dock-tab[data-dock-open='true'].is-active,
+#command-dock .dock-tab[data-dock-open='true'][aria-expanded='true'] {
+  border-color: rgba(88, 166, 255, 0.68);
+  background: linear-gradient(
+    180deg,
+    rgba(38, 92, 154, 0.98),
+    rgba(18, 44, 74, 0.97)
+  );
+  color: #f3faff;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.44),
+    0 0 0 1px rgba(88, 166, 255, 0.18) inset,
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+#command-dock .dock-tab[data-dock-open='true'][aria-pressed='true'] {
+  border-color: rgba(88, 166, 255, 0.42);
+  background: linear-gradient(
+    180deg,
+    rgba(24, 54, 88, 0.98),
+    rgba(14, 30, 48, 0.97)
+  );
+  color: #eaf6ff;
 }
 /* 主操作（搜索/面板/回放）与工具（设置/天气）之间的轻分隔，层级靠位置而非第二套按钮。 */
 #command-dock #dx-settings {
@@ -683,27 +739,31 @@ body.panels-hidden #flight-detail {
     --dock-radius: 12px;
     bottom: 8px;
   }
+  #command-dock .dock-tabs {
+    height: 26px;
+  }
   #command-dock .dock-tab {
     --dock-mini-w: 32px;
-    height: 26px;
+    --dock-mini-h: 26px;
+    --dock-open-h: 38px;
+    --dock-icon-scale: 1.25;
     font-size: 12px;
   }
   #command-dock .dock-tab[data-dock-open='true'],
   #command-dock .dock-tab[data-dock-measure='true'] {
     gap: 6px;
-    padding: 0 8px;
   }
 }
 @media (max-width: 560px) {
   #command-dock .dock-tab[data-dock-open='true'],
   #command-dock .dock-tab[data-dock-measure='true'] {
     gap: 6px;
-    padding: 0 8px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   #command-dock .dock-tab,
-  #command-dock .dock-tab-label {
+  #command-dock .dock-tab-label,
+  #command-dock .dock-tab-icon {
     transition-duration: 1ms !important;
   }
 }

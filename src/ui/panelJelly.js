@@ -110,7 +110,9 @@ const PANEL_RULES = [
     state: (el) => (el.dataset.dockOpen === 'true' ? 'open' : 'mini'),
     transitions: ['mini>open'],
     // 小尺寸按钮沿用同一弹簧曲线，但按完整态宽度计尺寸并放大振幅，
-    // 让 36px→完整态的回弹在视觉上与实时航班卡同量级。
+    // 让迷你态→完整态的回弹在视觉上与实时航班卡同量级；回弹锚定
+    // 底边中心，按钮只向上放大，底边始终贴住命令坞基线。
+    origin: 'bottom-center',
     amplitudeScale: 2,
     measure: (el) => {
       const rect = el.getBoundingClientRect?.() || { width: 0, height: 0 };
@@ -278,6 +280,7 @@ export function installPanelJelly(doc = globalThis.document) {
   doc.addEventListener('keydown', rememberTrigger, true);
 
   function originFor(target, rule) {
+    if (rule.origin === 'bottom-center') return '50% 100%';
     if (rule.origin === 'center' || !target.getBoundingClientRect) {
       return 'center';
     }
