@@ -6,7 +6,7 @@
   z-index: 20;
   width: min(350px, calc(100vw - 24px));
   border: 1px solid var(--hud-border, var(--line));
-  border-radius: var(--hud-radius-lg, 16px);
+  border-radius: var(--hud-radius-lg, 24px);
   background: rgba(16, 20, 26, 0.94);
   background: color-mix(
     in srgb,
@@ -24,7 +24,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px;
   border-bottom: 1px solid rgba(36, 49, 61, 0.75);
   border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
   background: linear-gradient(90deg, rgb(85 183 255 / 12%), transparent 70%);
@@ -39,7 +39,7 @@
 #demo-scenario-panel .dsp-speed,
 #demo-scenario-panel .dsp-alt-mode {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: rgb(255 255 255 / 4%);
   color: var(--text);
   font: inherit;
@@ -50,7 +50,7 @@
 #demo-scenario-panel .dsp-toggle,
 #demo-scenario-panel .dsp-alt-mode {
   color: var(--text-dim);
-  padding: 2px 7px;
+  padding: 4px 8px;
   font-size: 10px;
 }
 #demo-scenario-panel .dsp-toggle:hover,
@@ -63,8 +63,8 @@
 #demo-scenario-panel .dsp-body {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px 12px 12px;
+  gap: 8px;
+  padding: 12px;
   max-height: min(400px, calc(100vh - 190px));
   overflow-y: auto;
 }
@@ -74,12 +74,12 @@
 #demo-scenario-panel .dsp-select {
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: #0d141c;
   color: var(--text);
   font: inherit;
   font-size: 12px;
-  padding: 6px 7px;
+  padding: 8px 12px;
 }
 #demo-scenario-panel .dsp-summary,
 #demo-scenario-panel .dsp-metrics {
@@ -102,9 +102,9 @@
   gap: 4px;
 }
 #demo-scenario-panel .dsp-legend-swatch {
-  width: 13px;
-  height: 3px;
-  border-radius: 2px;
+  width: 16px;
+  height: 4px;
+  border-radius: var(--hud-radius-xs);
 }
 #demo-scenario-panel .dsp-legend-swatch.is-planned {
   background: #55b7ff;
@@ -129,8 +129,8 @@
 #demo-scenario-panel .dsp-progress {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 17px;
+  gap: 8px;
+  height: 16px;
   font-size: 10px;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
@@ -139,7 +139,7 @@
   position: relative;
   flex: 1;
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--hud-radius-pill);
   background: rgb(255 255 255 / 8%);
   overflow: hidden;
 }
@@ -154,7 +154,7 @@
 #demo-scenario-panel .dsp-controls {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 #demo-scenario-panel .dsp-btn.is-active,
@@ -167,7 +167,7 @@
 #demo-scenario-panel .dsp-speed-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 #demo-scenario-panel .dsp-slider {
   flex: 1;

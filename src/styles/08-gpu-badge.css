@@ -95,7 +95,7 @@
   width: 24px;
   height: 24px;
   border: 1px solid rgb(79 209 197 / 24%);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: rgb(79 209 197 / 12%);
   color: var(--accent);
 }
@@ -190,7 +190,7 @@
   width: 6px;
 }
 #gpu-badge[data-expanded='true'] .gpu-fold-inner::-webkit-scrollbar-thumb {
-  border-radius: 999px;
+  border-radius: var(--hud-radius-pill);
   background: rgb(255 255 255 / 20%);
 }
 
@@ -214,7 +214,7 @@
 #gpu-badge .gpu-status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   color: #cfe8ff;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -248,9 +248,9 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 10px;
+  padding: 12px;
   border: 1px solid rgb(240 196 107 / 26%);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgb(240 196 107 / 7%);
   color: #e7d4a5;
   font-size: 11px;
@@ -285,11 +285,11 @@
   --gpu-accent: #9ecbff;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  padding: 8px 9px 7px;
+  padding: 8px 12px;
   border: 1px solid rgb(255 255 255 / 8%);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgb(255 255 255 / 3%);
 }
 
@@ -311,7 +311,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 2px 6px;
+  gap: 4px 8px;
   min-width: 0;
 }
 
@@ -388,7 +388,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
   color: var(--text-dim);
   font-size: 9.5px;
@@ -409,7 +409,7 @@
 #gpu-badge .gpu-specs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px 12px;
+  gap: 4px 12px;
   padding-top: 8px;
   border-top: 1px solid var(--hud-border);
 }
@@ -420,7 +420,7 @@
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  padding: 3px 0;
+  padding: 4px 0;
   line-height: 1.35;
 }
 
@@ -448,7 +448,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 6px;
+  padding-top: 8px;
   border-top: 1px solid rgb(255 255 255 / 7%);
   color: var(--text-dim);
   font-size: 9.5px;
@@ -502,14 +502,14 @@ body.panels-hidden #gpu-badge {
     max-height: calc(100dvh - 154px);
   }
   #gpu-badge[data-expanded='true'] {
-    padding: 10px 12px;
+    padding: 12px;
   }
   #gpu-badge .gpu-body,
   #gpu-badge .gpu-live {
-    gap: 6px;
+    gap: 4px;
   }
   #gpu-badge .gpu-spec {
-    padding: 2px 0;
+    padding: 4px 0;
   }
 }
 
@@ -518,7 +518,7 @@ body.panels-hidden #gpu-badge {
   #gpu-badge .gpu-metric-head {
     flex-direction: column;
     align-items: flex-start;
-    gap: 1px;
+    gap: 4px;
   }
   #gpu-badge .gpu-metric-value {
     font-size: 11.5px;

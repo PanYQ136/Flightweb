@@ -14,7 +14,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 8px 2px 4px;
+  padding: 8px 4px 4px;
   min-width: 0;
 }
 #cd-replay-panel .rp-target-name {
@@ -45,7 +45,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   height: 28px;
   box-sizing: border-box;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: #0c1116;
   color: #eaf2f8;
@@ -80,7 +80,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   height: 24px;
   padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: transparent;
   color: #9fb0bf;
   font: inherit;
@@ -96,7 +96,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   height: 26px;
   padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.03);
   color: #cfdae3;
   font: inherit;
@@ -116,7 +116,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   margin: 4px 0;
   padding: 8px 8px;
   border: 1px solid rgba(255, 138, 128, 0.38);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: rgba(38, 20, 20, 0.85);
   color: #ffb4a8;
   font-size: 11px;
@@ -152,15 +152,15 @@ body.wb-hide-gpu-badge #gpu-badge {
 #cd-replay-panel .rp-stat {
   padding: 4px 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   color: #9fb0bf;
   font-size: 10px;
 }
 #cd-replay-panel .rp-chart-wrap {
-  height: 48px;
+  height: 52px;
   margin: 5px 0;
-  padding: 2px 4px;
-  border-radius: 8px;
+  padding: 4px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.035);
 }
 #cd-replay-panel .rp-chart-wrap svg {
@@ -179,7 +179,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   height: 26px;
   padding: 0 4px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: #0c1116;
   color: #e6f2fb;
   font: inherit;
@@ -252,9 +252,9 @@ body.wb-hide-gpu-badge #gpu-badge {
 }
 #weather-suite .ws-active-count {
   flex: none;
-  padding: 2px 6px;
+  padding: 0 8px;
   border: 1px solid rgba(88, 166, 255, 0.35);
-  border-radius: 999px;
+  border-radius: var(--hud-radius-pill);
   background: rgba(88, 166, 255, 0.1);
   color: #bfe0ff;
   font-size: 10px;
@@ -268,7 +268,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   width: 30px;
   height: 30px;
   border: 1px solid var(--hud-border);
-  border-radius: var(--hud-radius-sm);
+  border-radius: var(--hud-radius-md);
   background: transparent;
   color: #cfdae3;
   font-size: 16px;
@@ -292,7 +292,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   box-sizing: border-box;
   padding: 0 8px;
   border: 1px solid var(--hud-border);
-  border-radius: var(--hud-radius-sm);
+  border-radius: var(--hud-radius-md);
   background: #0c1116;
   color: #e6f2fb;
   font: inherit;
@@ -300,13 +300,14 @@ body.wb-hide-gpu-badge #gpu-badge {
 }
 #weather-suite .ws-select-small {
   height: 26px;
+  border-radius: var(--hud-radius-xs);
   font-size: 10px;
 }
 #weather-suite .ws-btn {
   min-width: 0;
   height: 30px;
   padding: 0 8px;
-  border-radius: var(--hud-radius-sm);
+  border-radius: var(--hud-radius-md);
   border: 1px solid var(--hud-border);
   background: rgba(255, 255, 255, 0.03);
   color: #dfe8ef;
@@ -373,8 +374,8 @@ body.wb-hide-gpu-badge #gpu-badge {
 }
 #weather-suite .ws-cat {
   display: inline-block;
-  padding: 2px 4px;
-  border-radius: 8px;
+  padding: 4px;
+  border-radius: var(--hud-radius-xs);
   font-size: 10px;
   font-weight: 600;
   line-height: 1.2;
@@ -415,7 +416,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  padding: 2px 0;
+  padding: 4px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   font-size: 10px;
 }
@@ -443,7 +444,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   overflow: auto;
   margin: 4px 0 0;
   padding: 4px;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-xs);
   background: #0c1116;
   color: #d8e3ec;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -461,19 +462,19 @@ body.wb-hide-gpu-badge #gpu-badge {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 8px;
-  padding: 1px 2px;
+  padding: 0;
 }
 #weather-suite .ws-legend-item {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border-radius: 8px;
+  padding: 0 8px;
+  border-radius: var(--hud-radius-md);
   background: #6f8394;
   color: #fff;
   font-size: 10px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 16px;
 }
 #weather-suite .ws-legend-item i {
   display: none;
@@ -530,13 +531,13 @@ body.wb-hide-gpu-badge #gpu-badge {
 #weather-suite .ws-layer-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 #weather-suite .ws-layer-group {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-top: 6px;
+  padding-top: 4px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 #weather-suite .ws-layer-group:first-child {
@@ -544,7 +545,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   border-top: 0;
 }
 #weather-suite .ws-group-title {
-  padding: 0 2px;
+  padding: 0 4px;
   color: #7f9ab0;
   font-size: 10px;
   font-weight: 600;
@@ -553,7 +554,7 @@ body.wb-hide-gpu-badge #gpu-badge {
 #weather-suite .ws-layer-row {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 #weather-suite .ws-layer-row .ws-btn {
   width: 100%;
@@ -574,7 +575,7 @@ body.wb-hide-gpu-badge #gpu-badge {
 #weather-suite .ws-hazard-briefing {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 #weather-suite .ws-hazard-briefing[hidden] {
   display: none;
@@ -582,23 +583,23 @@ body.wb-hide-gpu-badge #gpu-badge {
 #weather-suite .ws-hazard-block {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px;
+  gap: 4px;
+  padding: 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.03);
 }
 #weather-suite .ws-hazard-head {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 4px;
 }
 #weather-suite .ws-hazard-titles {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
-  gap: 1px;
+  gap: 4px;
 }
 #weather-suite .ws-hazard-title {
   color: #eaf6ff;
@@ -612,8 +613,8 @@ body.wb-hide-gpu-badge #gpu-badge {
 }
 #weather-suite .ws-hazard-badge {
   flex: 0 0 auto;
-  padding: 1px 5px;
-  border-radius: 999px;
+  padding: 0 4px;
+  border-radius: var(--hud-radius-pill);
   font-size: 9px;
   line-height: 1.4;
   background: rgba(255, 255, 255, 0.1);
@@ -636,7 +637,7 @@ body.wb-hide-gpu-badge #gpu-badge {
 #weather-suite .ws-hazard-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px 5px;
+  gap: 4px;
 }
 #weather-suite .ws-hazard-chip {
   padding: 0 4px;
@@ -649,7 +650,7 @@ body.wb-hide-gpu-badge #gpu-badge {
 #weather-suite .ws-hazard-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -657,7 +658,7 @@ body.wb-hide-gpu-badge #gpu-badge {
 #weather-suite .ws-hazard-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
   color: #d7e6f2;
   font-size: 10px;
@@ -688,7 +689,7 @@ body.wb-hide-gpu-badge #gpu-badge {
   align-items: center;
   padding: 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.03);
 }
 #weather-suite .ws-radar-controls[hidden] {
@@ -703,16 +704,16 @@ body.wb-hide-gpu-badge #gpu-badge {
   accent-color: #58a6ff;
 }
 #weather-suite .ws-route-briefing {
-  padding: 8px;
+  padding: 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.03);
 }
 #weather-suite .ws-route-briefing[hidden] {
   display: none;
 }
 #weather-suite .ws-route-head {
-  margin-bottom: 3px;
+  margin-bottom: 4px;
   color: #eaf6ff;
   font-size: 11px;
   font-weight: 600;
@@ -782,10 +783,10 @@ body.wb-hide-gpu-badge #gpu-badge {
   gap: 8px;
   width: min(340px, calc(100vw - 24px));
   max-height: calc(100vh - 120px);
-  padding: 10px;
+  padding: 12px;
   overflow: auto;
   border: 1px solid rgba(125, 211, 252, 0.28);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-lg);
   background: rgba(8, 16, 26, 0.94);
   color: #e6f2fb;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
@@ -809,11 +810,11 @@ body.wb-hide-gpu-badge #gpu-badge {
 }
 .cam-preview-close {
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.08);
   color: #e6f2fb;
   font-size: 14px;
@@ -822,7 +823,7 @@ body.wb-hide-gpu-badge #gpu-badge {
 }
 .cam-preview-media {
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: #02070d;
 }
 .cam-preview-media img,
@@ -837,7 +838,7 @@ body.wb-hide-gpu-badge #gpu-badge {
 }
 .cam-preview-note {
   margin: 0;
-  padding: 18px 10px;
+  padding: 16px 12px;
   color: #9fb2c2;
   font-size: 11px;
   text-align: center;
@@ -850,7 +851,7 @@ body.wb-hide-gpu-badge #gpu-badge {
 .cam-preview-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 .cam-preview-link {
   color: #7dd3fc;

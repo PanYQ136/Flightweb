@@ -10,7 +10,7 @@
   max-height: calc(100vh - 300px);
   overflow: hidden;
   border: 1px solid var(--hud-border);
-  border-radius: var(--hud-radius-md);
+  border-radius: var(--hud-radius-lg);
   background: var(--hud-surface);
   box-shadow: var(--hud-shadow);
   color: #dfe8ef;
@@ -40,7 +40,7 @@
   margin-left: auto;
   padding: 0;
   border: 0;
-  border-radius: var(--hud-radius-sm);
+  border-radius: var(--hud-radius-md);
   background: transparent;
   color: #dfe8ef;
   font-size: 16px;
@@ -52,10 +52,10 @@
 }
 #airport-search input {
   height: 32px;
-  margin: 8px 10px;
-  padding: 0 8px;
+  margin: 8px 12px;
+  padding: 0 12px;
   border: 1px solid var(--hud-border);
-  border-radius: var(--hud-radius-sm);
+  border-radius: var(--hud-radius-md);
   outline: none;
   background: #0a0f15;
   color: #e8eef5;
@@ -67,7 +67,7 @@
 #airport-search .as-scopes {
   display: flex;
   gap: 4px;
-  margin: 0 10px 7px;
+  margin: 0 12px 8px;
   padding: 4px;
   border-radius: var(--hud-radius-md);
   background: rgb(255 255 255 / 5%);

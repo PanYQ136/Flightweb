@@ -64,7 +64,7 @@ body:has(#airport-detail:not([hidden])) #demo-scenario-panel {
 #airport-detail .ad-title-wrap {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 #airport-detail .ad-title {
@@ -86,7 +86,7 @@ body:has(#airport-detail:not([hidden])) #demo-scenario-panel {
 #airport-detail .ad-actions {
   display: flex;
   flex: 0 0 auto;
-  gap: 2px;
+  gap: 4px;
 }
 #airport-detail .ad-action,
 #airport-detail .ad-close {
@@ -202,8 +202,9 @@ body:has(#airport-detail:not([hidden])) #demo-scenario-panel {
   top: 8px;
   right: 8px;
   z-index: 2;
-  padding: 2px 8px;
-  border-radius: 8px;
+  padding: 0 8px;
+  line-height: 16px;
+  border-radius: var(--hud-radius-sm);
   background: rgb(0 0 0 / 62%);
   color: #f5f8fb;
   font-size: 10px;
@@ -269,7 +270,7 @@ body:has(#airport-detail:not([hidden])) #demo-scenario-panel {
   margin-top: 10px;
   overflow: hidden;
   border: 1px solid var(--hud-border);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: #0c1117;
 }
 #airport-detail .ad-notam-head {
@@ -317,7 +318,7 @@ body:has(#airport-detail:not([hidden])) #demo-scenario-panel {
 #airport-detail .ad-notam-top {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 #airport-detail .ad-notam-top b {
@@ -331,7 +332,7 @@ body:has(#airport-detail:not([hidden])) #demo-scenario-panel {
   flex: none;
   padding: 0 4px;
   border: 1px solid rgb(158 203 255 / 35%);
-  border-radius: 4px;
+  border-radius: var(--hud-radius-xs);
   color: #9ecbff;
   font-size: 8px;
   line-height: 1.5;
@@ -368,7 +369,7 @@ body:has(#airport-detail:not([hidden])) #demo-scenario-panel {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  padding: 10px 12px;
+  padding: 12px;
   color: #8fa2b2;
   font-size: 10px;
   line-height: 1.45;
@@ -386,13 +387,13 @@ body:has(#airport-detail:not([hidden])) #demo-scenario-panel {
   font-size: 9px;
 }
 #airport-detail .ad-notam-truncated {
-  padding: 6px 12px;
+  padding: 8px 12px;
   border-top: 1px solid rgb(255 255 255 / 7%);
   color: #8797a4;
   font-size: 9px;
 }
 #airport-detail .ad-notam-note {
-  padding: 6px 12px;
+  padding: 8px 12px;
   border-top: 1px solid var(--hud-border);
   background: #0a0f15;
   color: #758897;
@@ -402,7 +403,7 @@ body:has(#airport-detail:not([hidden])) #demo-scenario-panel {
 #airport-detail .ad-board {
   overflow: hidden;
   border: 1px solid var(--hud-border);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: #0c1117;
 }
 #airport-detail .ad-board > header {

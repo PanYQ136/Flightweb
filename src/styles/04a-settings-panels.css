@@ -37,7 +37,7 @@
   bottom: -1px;
   width: calc(100% / 3);
   height: 2px;
-  border-radius: 4px;
+  border-radius: var(--hud-radius-xs);
   background: #58a6ff;
   transition: transform 280ms var(--ease-in-out);
   pointer-events: none;
@@ -81,7 +81,7 @@
 #settings-panel .sp-option span {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 #settings-panel .sp-option b {
@@ -100,15 +100,15 @@
   margin-top: 6px;
 }
 #settings-panel .sp-buildings-tier-option {
-  padding: 6px 8px;
+  padding: 8px;
 }
 #settings-panel .sp-buildings-budget {
   margin-top: 6px;
 }
 #settings-panel .sp-source-status {
-  margin: 8px 0 6px;
-  padding: 8px 8px;
-  border-radius: 8px;
+  margin: 8px 0;
+  padding: 8px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.05);
   color: #c7d4df;
   font-size: 11px;
@@ -149,15 +149,16 @@
   display: flex;
   justify-content: flex-end;
   flex: 0 0 auto;
-  padding: 2px 0 4px;
+  padding: 4px 0;
 }
 #settings-panel .q-live-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex: 0 0 auto;
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: 0 8px;
+  line-height: 16px;
+  border-radius: var(--hud-radius-pill);
   background: rgba(35, 134, 54, 0.18);
   color: #93e6a7;
   font-size: 10px;
@@ -194,7 +195,7 @@
   margin-bottom: 6px;
   padding: 8px 8px;
   border: 1px solid rgba(88, 166, 255, 0.18);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgba(88, 166, 255, 0.06);
   color: #bcd6ee;
   font-size: 10.5px;
@@ -213,7 +214,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-right: 2px;
+  padding-right: 4px;
   scrollbar-gutter: stable;
 }
 #settings-panel .q-group {
@@ -261,16 +262,16 @@
 #settings-panel .q-group-count {
   min-width: 16px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: var(--hud-radius-pill);
   background: rgba(255, 255, 255, 0.08);
   color: #9fb0bf;
   font-size: 9.5px;
   text-align: center;
 }
 #settings-panel .q-group-status {
-  margin: 0 4px 6px;
+  margin: 0 4px 8px;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-sm);
   background: rgba(187, 128, 9, 0.12);
   color: #e3b341;
   font-size: 10px;
@@ -293,7 +294,7 @@
   opacity: 1;
 }
 #settings-panel .q-row {
-  padding: 8px 2px;
+  padding: 8px 4px;
   border-top: 1px solid rgba(255, 255, 255, 0.055);
 }
 #settings-panel .q-row:first-child {
@@ -311,7 +312,7 @@
 #settings-panel .q-row-label {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 4px;
   min-width: 0;
 }
 #settings-panel .q-label {
@@ -328,8 +329,8 @@
 }
 #settings-panel .q-value {
   flex: 0 0 auto;
-  padding: 1px 4px;
-  border-radius: 8px;
+  padding: 0 4px;
+  border-radius: var(--hud-radius-sm);
   background: rgba(255, 255, 255, 0.055);
   color: #9ecbff;
   font-size: 10.5px;
@@ -348,7 +349,7 @@
   height: 19px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 999px;
+  border-radius: var(--hud-radius-pill);
   background: rgba(60, 68, 78, 0.9);
   cursor: pointer;
 }
@@ -395,7 +396,7 @@
   height: 24px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: rgba(24, 28, 36, 0.9);
   color: #dfe8ef;
   font-size: 14px;
@@ -416,7 +417,7 @@
   min-width: 0;
   height: 24px;
   padding: 0 8px;
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.045);
 }
 #settings-panel .q-wheel-value {
@@ -453,7 +454,7 @@
   display: inline-block;
   max-width: 100%;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-sm);
   background: rgba(255, 255, 255, 0.045);
   color: #9fb0bf;
   font-size: 10px;
@@ -501,9 +502,9 @@
 #settings-panel .q-reset,
 #settings-panel .q-reload {
   min-height: 25px;
-  padding: 2px 8px;
+  padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgba(24, 28, 36, 0.9);
   color: #dfe8ef;
   font-size: 11px;
@@ -539,7 +540,7 @@
     height: auto;
   }
   #settings-panel .q-row {
-    padding: 8px 2px;
+    padding: 8px 4px;
   }
   #settings-panel .q-switch {
     width: 38px;

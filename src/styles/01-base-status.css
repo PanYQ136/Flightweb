@@ -19,6 +19,8 @@
   --hud-radius-lg: 24px;
   --hud-radius-md: 12px;
   --hud-radius-sm: 8px;
+  --hud-radius-xs: 4px;
+  --hud-radius-pill: 999px;
 
   /* 展开动效的几何过渡与 scale 弹簧共用同一时长；panelJelly.js 会在绑定
      面板时按展开后的尺寸写入具体毫秒数，避免尺寸动画先结束、缩放后摇晃。 */
@@ -276,7 +278,7 @@ button.gev-jelly {
 #flight-status .status-toggle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  border-radius: 4px;
+  border-radius: var(--hud-radius-xs);
 }
 
 #flight-status[data-collapsed='true'] .status-toggle::after {
@@ -415,7 +417,7 @@ button.gev-jelly {
   transform: translateX(-50%);
   border: 1px solid #8a6a2f;
   border: 1px solid color-mix(in srgb, #f0c46b 55%, var(--line));
-  border-radius: 4px;
+  border-radius: var(--hud-radius-xs);
   background: #2a2213;
   background: color-mix(in srgb, #2a2213 92%, transparent);
   color: #f4d79a;
@@ -474,7 +476,7 @@ button.gev-jelly {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 2px 0;
+  padding: 4px 0;
   line-height: 1.35;
 }
 
@@ -569,7 +571,7 @@ button.gev-jelly {
     flex: 1 1 auto;
     width: auto;
     height: 36px;
-    padding: 2px 24px 2px 8px;
+    padding: 0 24px 0 8px;
   }
 
   #source-chip {
@@ -661,7 +663,7 @@ button.gev-jelly {
 
   /* 横屏高度预算紧：把竖屏扩出来的触控 padding 压回，守住面板高度断言。 */
   #locale-select {
-    padding: 2px 24px 2px 4px;
+    padding: 0 24px 0 4px;
   }
 
   #flight-status .hint {
@@ -740,13 +742,13 @@ button.gev-jelly {
   overscroll-behavior: contain;
   padding: 8px;
   border: 1px solid var(--gev-border, rgba(255, 255, 255, 0.18));
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: var(--gev-panel, rgba(16, 20, 26, 0.92));
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 #source-menu[hidden] {
   display: none;
@@ -754,7 +756,7 @@ button.gev-jelly {
 #source-menu button {
   appearance: none;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-xs);
   padding: 8px 12px;
   text-align: left;
   font: inherit;

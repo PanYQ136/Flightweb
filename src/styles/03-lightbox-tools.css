@@ -28,7 +28,7 @@
   max-width: 100%;
   max-height: calc(100vh - 100px);
   object-fit: contain;
-  border-radius: 12px;
+  border-radius: var(--hud-radius-lg);
   background: rgba(255, 255, 255, 0.05);
 }
 #fd-lightbox .fd-lightbox-credit {
@@ -50,7 +50,7 @@
   height: 36px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 999px;
+  border-radius: var(--hud-radius-pill);
   background: rgba(255, 255, 255, 0.08);
   color: #e8edf2;
   font-size: 18px;
@@ -93,7 +93,7 @@
   #fd-lightbox .fd-lightbox-nav {
     width: 30px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: var(--hud-radius-md);
   }
 }
 @media (max-width: 480px) {
@@ -130,7 +130,7 @@
     display: block;
     width: 28px;
     height: 4px;
-    border-radius: 999px;
+    border-radius: var(--hud-radius-pill);
     background: rgba(232, 237, 242, 0.3);
     transform: translateX(-50%);
   }
@@ -151,7 +151,7 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   max-width: calc(100vw - 24px);
-  gap: 2px;
+  gap: 4px;
   align-items: center;
   padding: 4px;
   border: 1px solid var(--hud-border);
@@ -193,8 +193,8 @@
 #map-controls .mc-compass {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 9px 0 6px;
+  gap: 4px;
+  padding: 0 8px;
 }
 .mc-compass-dial {
   display: inline-flex;
@@ -270,7 +270,7 @@
   white-space: nowrap;
   padding: 4px 12px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgba(16, 20, 26, 0.92);
   color: #ffd7a1;
   font-size: 12px;
@@ -307,7 +307,7 @@
   #map-controls {
     top: 40px;
     right: var(--hud-edge);
-    gap: 2px;
+    gap: 4px;
   }
   #map-controls .mc-btn {
     height: 24px;
@@ -316,7 +316,7 @@
   }
   #map-controls .mc-compass {
     gap: 4px;
-    padding: 0 6px 0 4px;
+    padding: 0 4px;
   }
   .mc-compass-dial {
     flex-basis: 18px;
@@ -367,7 +367,7 @@ body.panels-hidden #flight-detail {
 #command-dock .dock-tabs {
   display: flex;
   align-items: flex-end;
-  gap: 2px;
+  gap: 4px;
   flex-wrap: nowrap;
   /* 固定坞内内容高度：按钮向上长高时只让它自己越过坞顶，不把整条
      command dock 撑高，也不让相邻迷你按钮上下跳动。 */
@@ -457,8 +457,8 @@ body.panels-hidden #flight-detail {
 #command-dock .dock-tab[data-dock-open='true'] {
   width: var(--dock-full-w, max-content);
   height: var(--dock-open-h);
-  gap: 10px;
-  border-radius: calc(var(--dock-radius) - var(--dock-pad) + 2px);
+  gap: 12px;
+  border-radius: calc(var(--dock-radius) - var(--dock-pad));
   z-index: 2;
 }
 #command-dock .dock-tab[data-dock-open='true'] .dock-tab-icon,
@@ -470,7 +470,7 @@ body.panels-hidden #flight-detail {
 #command-dock .dock-tab[data-dock-measure='true'] {
   width: max-content;
   height: var(--dock-open-h);
-  gap: 10px;
+  gap: 12px;
   padding: 0 12px;
   transition: none !important;
 }
@@ -483,15 +483,15 @@ body.panels-hidden #flight-detail {
   position: absolute;
   top: 1px;
   right: 3px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 999px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--hud-radius-pill);
   background: #3b82f6;
   color: #fff;
   font-size: 9px;
   font-weight: 600;
-  line-height: 14px;
+  line-height: 16px;
   text-align: center;
   pointer-events: none;
 }
@@ -614,7 +614,7 @@ body.panels-hidden #flight-detail {
   max-height: 180px;
   padding: 4px;
   overflow: auto;
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   border: 1px solid rgba(88, 166, 255, 0.35);
   background: #10141a;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
@@ -624,7 +624,7 @@ body.panels-hidden #flight-detail {
 }
 #command-dock .cd-result,
 #command-dock .cd-noresult {
-  border-radius: 8px;
+  border-radius: var(--hud-radius-sm);
   padding: 8px 12px;
   font-size: 12px;
   color: #dfe8ef;
@@ -637,7 +637,7 @@ body.panels-hidden #flight-detail {
 #command-dock .cd-result {
   display: flex;
   align-items: baseline;
-  gap: 2px;
+  gap: 4px;
 }
 #command-dock .cd-result-hex {
   color: #8fa3b3;
@@ -664,7 +664,7 @@ body.panels-hidden #flight-detail {
   gap: 8px;
   margin-top: 4px;
   padding: 8px 12px;
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   border: 1px solid rgba(255, 138, 128, 0.42);
   background: rgba(38, 20, 20, 0.94);
   color: #ffc4bc;
@@ -680,7 +680,7 @@ body.panels-hidden #flight-detail {
 #command-dock .cd-retry {
   flex: 0 0 auto;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-xs);
   border: 1px solid rgba(255, 138, 128, 0.55);
   background: rgba(255, 138, 128, 0.14);
   color: #ffd7d2;
@@ -698,7 +698,7 @@ body.panels-hidden #flight-detail {
   bottom: calc(100% + 8px);
   max-width: min(280px, 70vw);
   padding: 8px 12px;
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   border: 1px solid rgba(255, 138, 128, 0.42);
   background: rgba(38, 20, 20, 0.94);
   color: #ffc4bc;
@@ -766,13 +766,13 @@ body.panels-hidden #flight-detail {
   }
   #command-dock .dock-tab[data-dock-open='true'],
   #command-dock .dock-tab[data-dock-measure='true'] {
-    gap: 6px;
+    gap: 8px;
   }
 }
 @media (max-width: 560px) {
   #command-dock .dock-tab[data-dock-open='true'],
   #command-dock .dock-tab[data-dock-measure='true'] {
-    gap: 6px;
+    gap: 8px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -798,8 +798,15 @@ body.panels-hidden #flight-detail {
     #settings-panel .q-live-badge,
     #settings-panel .q-group-count,
     #settings-panel .q-switch,
+    #settings-panel .sp-tab-indicator,
     #command-dock .cd-filter,
-    #cd-workbench .wb-switch
+    #command-dock .dock-tab-badge,
+    #cd-workbench .wb-switch,
+    #weather-suite .ws-active-count,
+    #weather-suite .ws-hazard-badge,
+    #demo-scenario-panel .dsp-progress-bar,
+    #flight-detail .fd-route-fill,
+    #gpu-badge[data-expanded='true'] .gpu-fold-inner::-webkit-scrollbar-thumb
   ) {
     corner-shape: round;
   }
@@ -814,7 +821,8 @@ body.panels-hidden #flight-detail {
     #airport-detail .ad-spinner,
     #airport-search .as-star,
     #cd-workbench .wb-switch i,
-    #weather-suite .ws-legend-item i
+    #weather-suite .ws-legend-item i,
+    #weather-suite .ws-hazard-dot
   ) {
     corner-shape: round;
   }
@@ -895,7 +903,7 @@ body.panels-hidden #flight-detail {
   min-width: 118px;
   height: 26px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(24, 28, 36, 0.9);
   color: #dfe8ef;
@@ -909,8 +917,8 @@ body.panels-hidden #flight-detail {
 }
 /* 016：天气图层打开失败就地贴在按钮下方；按钮本身已恢复可点，即自带重试。 */
 #weather-suite .wx-error {
-  margin: -2px 0 2px;
-  padding: 0 2px;
+  margin: -4px 0 4px;
+  padding: 0 4px;
   font-size: 11px;
   line-height: 1.35;
   color: #ffb4a8;
@@ -928,10 +936,10 @@ body.panels-hidden #flight-detail {
   z-index: 25;
   transform: translateX(-50%);
   display: flex;
-  gap: 2px;
+  gap: 4px;
   padding: 4px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgba(16, 20, 26, 0.9);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
 }
@@ -939,7 +947,7 @@ body.panels-hidden #flight-detail {
   height: 26px;
   min-width: 30px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: #dfe8ef;
@@ -996,7 +1004,7 @@ body.panels-hidden #flight-detail {
   width: 24px;
   height: 24px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: transparent;
   color: #dfe8ef;
   font-size: 16px;

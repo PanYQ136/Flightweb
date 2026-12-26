@@ -610,7 +610,7 @@ export function installDockPanelMorph(doc = globalThis.document) {
       layout.panelRect.width,
       layout.panelRect.height,
     );
-    const radiusStart = px(getComputedStyle(trigger).borderTopLeftRadius) || 14;
+    const radiusStart = px(getComputedStyle(trigger).borderTopLeftRadius) || 12;
     const from = startClipOpen(layout, radiusStart);
     const to = endClip(panel, layout.panelRect);
 
@@ -697,7 +697,7 @@ export function installDockPanelMorph(doc = globalThis.document) {
       bottom: 0,
       radius: px(getComputedStyle(panel).borderTopLeftRadius) || 24,
     };
-    const radiusEnd = px(getComputedStyle(trigger).borderTopLeftRadius) || 14;
+    const radiusEnd = px(getComputedStyle(trigger).borderTopLeftRadius) || 12;
     // 收起的终点直接对准按钮完整胶囊的顶边占位（宽 = 胶囊宽）。
     const anchorRect = {
       left: last.anchor.left,

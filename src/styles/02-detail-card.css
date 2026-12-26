@@ -55,7 +55,7 @@
   width: 64px;
   height: 44px;
   object-fit: cover;
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.08);
 }
 #flight-detail .fd-photo.is-placeholder,
@@ -71,7 +71,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 #flight-detail .fd-callsign {
   font-size: 14px;
@@ -94,7 +94,7 @@
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-sm);
   background: rgba(255, 255, 255, 0.1);
   color: rgba(232, 237, 242, 0.85);
   font-size: 9px;
@@ -108,7 +108,7 @@
 #flight-detail .fd-close {
   appearance: none;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -175,7 +175,7 @@
 #flight-detail .fd-cell {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 4px;
   min-width: 0;
 }
 /* .fd-cell 的 display:flex 会压过 hidden 属性；隐藏空字段时必须显式恢复。 */
@@ -197,9 +197,9 @@
   color: #ffb4a8;
 }
 #flight-detail .fd-retry {
-  margin-left: 6px;
-  padding: 1px 8px;
-  border-radius: 8px;
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: var(--hud-radius-sm);
   border: 1px solid rgba(255, 138, 128, 0.5);
   background: rgba(255, 138, 128, 0.14);
   color: #ffd7d2;
@@ -216,7 +216,7 @@
   display: inline-block;
   width: 72%;
   height: 10px;
-  border-radius: 4px;
+  border-radius: var(--hud-radius-xs);
   background: linear-gradient(
     90deg,
     rgba(232, 237, 242, 0.1),
@@ -254,7 +254,7 @@
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 #flight-detail .fd-profile[hidden] {
   display: none;
@@ -268,7 +268,7 @@
   width: 100%;
   height: 32px;
   background: rgba(255, 255, 255, 0.05);
-  border-radius: 4px;
+  border-radius: var(--hud-radius-xs);
 }
 #flight-detail .fd-spark polyline {
   fill: none;
@@ -318,7 +318,7 @@
   padding: 0;
   border: 0;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: transparent;
   cursor: zoom-in;
   touch-action: pan-y;
@@ -328,8 +328,8 @@
   right: 3px;
   bottom: 3px;
   z-index: 2;
-  padding: 1px 4px;
-  border-radius: 8px;
+  padding: 0 4px;
+  border-radius: var(--hud-radius-sm);
   background: rgb(0 0 0 / 62%);
   color: #f5f8fb;
   font-size: 9px;
@@ -350,7 +350,7 @@
   gap: 4px;
   padding: 4px;
   border: 1px solid rgb(255 255 255 / 16%);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: rgb(7 12 18 / 72%);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
@@ -360,7 +360,7 @@
 }
 #flight-detail .fd-photo-count-hero {
   position: static;
-  padding: 0 2px;
+  padding: 0 4px;
   background: transparent;
   color: #dbe6f1;
   font-size: 10px;
@@ -374,7 +374,7 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--hud-radius-sm);
   background: rgb(255 255 255 / 9%);
   color: #e8f0f8;
   font: inherit;
@@ -409,7 +409,7 @@
   min-height: 17px;
   padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
+  border-radius: var(--hud-radius-pill);
   background: rgba(255, 255, 255, 0.06);
   color: rgba(232, 237, 242, 0.8);
   font-size: 10px;
@@ -450,7 +450,7 @@
   margin-top: 8px;
   padding: 8px 8px;
   border: 1px solid rgba(210, 153, 34, 0.4);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-md);
   background: rgba(210, 153, 34, 0.1);
   color: #e4b95f;
   font-size: 10px;
@@ -461,9 +461,9 @@
 }
 #flight-detail .fd-route-brief {
   margin-top: 8px;
-  padding: 8px;
+  padding: 12px;
   border: 1px solid rgba(89, 208, 255, 0.16);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgba(89, 208, 255, 0.055);
 }
 #flight-detail .fd-route-brief[hidden] {
@@ -521,7 +521,7 @@
   bottom: -1px;
   width: 0;
   height: 2px;
-  border-radius: 4px;
+  border-radius: var(--hud-radius-xs);
   background: #59d0ff;
 }
 #flight-detail .fd-route-plane {
@@ -570,9 +570,9 @@
 #flight-detail .fd-route-retry {
   appearance: none;
   flex: 0 0 auto;
-  padding: 1px 8px;
+  padding: 0 8px;
   border: 1px solid rgba(255, 180, 84, 0.45);
-  border-radius: 8px;
+  border-radius: var(--hud-radius-xs);
   background: rgba(255, 180, 84, 0.1);
   color: #ffd38a;
   font-size: 10px;
@@ -594,7 +594,7 @@
   min-height: 26px;
   padding: 4px 8px;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.04);
   color: rgba(232, 237, 242, 0.82);
   font: inherit;
@@ -672,7 +672,7 @@
   margin-top: 8px;
   padding: 8px 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.035);
 }
 #flight-detail .fd-history[hidden] {
@@ -756,7 +756,7 @@
 #flight-detail .fd-hero {
   position: relative;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--hud-radius-md);
   background: rgba(255, 255, 255, 0.05);
 }
 #flight-detail .fd-photo-large {
@@ -812,7 +812,7 @@
 #flight-detail details.fd-block > summary {
   cursor: pointer;
   list-style-position: inside;
-  padding: 2px 0 4px;
+  padding: 4px 0;
 }
 #flight-detail details.fd-block > summary::marker {
   color: rgba(89, 208, 255, 0.7);
