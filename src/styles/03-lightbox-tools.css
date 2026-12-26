@@ -339,6 +339,9 @@ body.panels-hidden #flight-detail {
 #command-dock {
   --dock-radius: 16px;
   --dock-pad: 4px;
+  /* 底栏按钮从迷你态长成完整态：起步要立刻可见，不能像 --ease-panel 那样
+     前半程几乎不动，否则帧率一掉看起来就像完整卡片凭空出现。 */
+  --dock-grow-ease: cubic-bezier(0.22, 1, 0.36, 1);
   position: absolute;
   bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   left: 50%;
@@ -387,21 +390,30 @@ body.panels-hidden #flight-detail {
   padding: 0 12px;
   overflow: hidden;
   border-radius: calc(var(--dock-radius) - var(--dock-pad));
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  /* 迷你态就存在一颗很轻的胶囊底，悬停时是同一颗底长成完整态，而不是
+     图标上方凭空冒出一整块实底卡片。只用纯色 background-color，保证
+     中性→深色/激活蓝能随尺寸一起连续插值（渐变背景会瞬间切换）。 */
+  background-color: rgba(255, 255, 255, 0.035);
+  /* 三层投影与完整态保持相同层级顺序（外×2 + 内高光），否则 inset 与外投影
+     对不上会被浏览器按离散切换，悬停首帧就会突然出现整块完整态投影。 */
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0),
+    0 2px 6px rgba(0, 0, 0, 0),
+    inset 0 1px 0 rgba(255, 255, 255, 0.035);
   color: #9fb0bf;
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
   transition:
-    background 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease,
-    width var(--gev-panel-duration, 350ms) var(--ease-panel),
-    height var(--gev-panel-duration, 350ms) var(--ease-panel),
-    gap var(--gev-panel-duration, 350ms) var(--ease-panel),
-    border-radius var(--gev-panel-duration, 350ms) var(--ease-panel),
-    box-shadow 180ms ease,
+    background-color var(--gev-panel-duration, 350ms) var(--dock-grow-ease),
+    border-color var(--gev-panel-duration, 350ms) var(--dock-grow-ease),
+    color 180ms ease,
+    width var(--gev-panel-duration, 350ms) var(--dock-grow-ease),
+    height var(--gev-panel-duration, 350ms) var(--dock-grow-ease),
+    gap var(--gev-panel-duration, 350ms) var(--dock-grow-ease),
+    border-radius var(--gev-panel-duration, 350ms) var(--dock-grow-ease),
+    box-shadow var(--gev-panel-duration, 350ms) var(--dock-grow-ease),
     transform 120ms ease;
 }
 #command-dock .dock-tab-icon {
@@ -412,7 +424,7 @@ body.panels-hidden #flight-detail {
   line-height: 1;
   transform: scale(1);
   transform-origin: center;
-  transition: transform var(--gev-panel-duration, 350ms) var(--ease-panel);
+  transition: transform var(--gev-panel-duration, 350ms) var(--dock-grow-ease);
 }
 /* 回放按钮在「▶」与「■」之间切换，不同字形宽度不同；固定图标槽避免
    is-busy 原地转圈时按钮宽度跳动（Windows Segoe UI Symbol 下 ■ 更窄）。 */
@@ -433,10 +445,14 @@ body.panels-hidden #flight-detail {
   width: 0;
   overflow: hidden;
   white-space: nowrap;
-  transition: width var(--gev-panel-duration, 350ms) var(--ease-panel);
+  opacity: 0;
+  transition:
+    width var(--gev-panel-duration, 350ms) var(--dock-grow-ease),
+    opacity calc(var(--gev-panel-duration, 350ms) * 0.55) ease-out;
 }
 #command-dock .dock-tab[data-dock-open='true'] .dock-tab-label {
   width: var(--dock-label-w, max-content);
+  opacity: 1;
 }
 #command-dock .dock-tab[data-dock-open='true'] {
   width: var(--dock-full-w, max-content);
@@ -460,6 +476,7 @@ body.panels-hidden #flight-detail {
 }
 #command-dock .dock-tab[data-dock-measure='true'] .dock-tab-label {
   width: var(--dock-label-w, max-content);
+  opacity: 1;
   transition: none !important;
 }
 #command-dock .dock-tab-badge {
@@ -482,8 +499,8 @@ body.panels-hidden #flight-detail {
   display: none;
 }
 #command-dock .dock-tab:hover {
-  border-color: rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.085);
   color: #e6f2fb;
 }
 #command-dock .dock-tab:active {
@@ -494,32 +511,29 @@ body.panels-hidden #flight-detail {
   outline-offset: 2px;
 }
 #command-dock .dock-tab[aria-pressed='true'] {
-  border-color: rgba(88, 166, 255, 0.28);
-  background: rgba(88, 166, 255, 0.08);
-  color: #bfe0ff;
+  border-color: rgba(88, 166, 255, 0.34);
+  background-color: rgba(30, 78, 132, 0.82);
+  color: #d8eeff;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0),
+    0 2px 6px rgba(0, 0, 0, 0),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 #command-dock .dock-tab.is-active,
 #command-dock .dock-tab[aria-expanded='true'] {
-  border-color: rgba(88, 166, 255, 0.55);
-  background: linear-gradient(
-    180deg,
-    rgba(88, 166, 255, 0.24),
-    rgba(35, 100, 180, 0.18)
-  );
-  color: #eaf6ff;
+  border-color: rgba(88, 166, 255, 0.58);
+  background-color: rgba(44, 102, 168, 0.88);
+  color: #f0f8ff;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 4px 12px rgba(35, 100, 180, 0.2);
+    0 10px 24px rgba(0, 0, 0, 0),
+    0 4px 12px rgba(35, 100, 180, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
-/* 向上弹出的完整态表面：按钮半截越过坞顶，改用实底深色面板与投影，
-   避免上半截透出地图、下半截透出坞底造成割裂；激活态继续保持蓝色高亮。 */
+/* 完整态表面：纯色 background-color 与宽高共用同一时长/曲线，从迷你态
+   的轻胶囊底逐步染成实底深色面板或激活蓝，避免渐变背景在首帧跳变。 */
 #command-dock .dock-tab[data-dock-open='true'] {
   border-color: rgba(156, 190, 222, 0.32);
-  background: linear-gradient(
-    180deg,
-    rgba(30, 39, 51, 0.98),
-    rgba(14, 20, 28, 0.97)
-  );
+  background-color: rgba(19, 27, 37, 0.97);
   color: #edf6ff;
   box-shadow:
     0 10px 24px rgba(0, 0, 0, 0.44),
@@ -529,25 +543,21 @@ body.panels-hidden #flight-detail {
 #command-dock .dock-tab[data-dock-open='true'].is-active,
 #command-dock .dock-tab[data-dock-open='true'][aria-expanded='true'] {
   border-color: rgba(88, 166, 255, 0.68);
-  background: linear-gradient(
-    180deg,
-    rgba(38, 92, 154, 0.98),
-    rgba(18, 44, 74, 0.97)
-  );
+  background-color: rgba(34, 86, 146, 0.98);
   color: #f3faff;
   box-shadow:
-    0 10px 26px rgba(0, 0, 0, 0.44),
-    0 0 0 1px rgba(88, 166, 255, 0.18) inset,
+    0 10px 24px rgba(0, 0, 0, 0.44),
+    0 4px 14px rgba(35, 100, 180, 0.28),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 #command-dock .dock-tab[data-dock-open='true'][aria-pressed='true'] {
   border-color: rgba(88, 166, 255, 0.42);
-  background: linear-gradient(
-    180deg,
-    rgba(24, 54, 88, 0.98),
-    rgba(14, 30, 48, 0.97)
-  );
+  background-color: rgba(24, 58, 96, 0.98);
   color: #eaf6ff;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.44),
+    0 2px 8px rgba(24, 58, 96, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 /* 主操作（搜索/面板/回放）与工具（设置/天气）之间的轻分隔，层级靠位置而非第二套按钮。 */
 #command-dock #dx-settings {

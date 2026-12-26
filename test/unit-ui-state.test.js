@@ -11,6 +11,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { esc } from '../src/ui/escape.js';
 import { buildSettingsPanelHtml } from '../src/ui/dockExtras/panel.js';
 import {
@@ -944,4 +945,64 @@ test('measureDockTabLabel measures full width with an offscreen clone', () => {
   assert.equal(removedClone, clone);
   assert.equal(cloneAttrs['data-dock-open'], undefined);
   assert.equal(cloneAttrs['data-dock-measure'], 'true');
+});
+
+test('command dock CSS: mini surface and open state share continuously interpolable colors/shadows', () => {
+  const css = readFileSync(
+    new URL('../src/styles/03-lightbox-tools.css', import.meta.url),
+    'utf8',
+  );
+  const bodies = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(
+      `(?:^|\\n)${escaped}\\s*\\{([\\s\\S]*?)\\n\\}`,
+      'g',
+    );
+    return [...css.matchAll(re)].map((m) => m[1]);
+  };
+  const [dock] = bodies('#command-dock');
+  assert.match(dock, /--dock-grow-ease:\s*cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)/);
+
+  const [base] = bodies('#command-dock .dock-tab');
+  assert.ok(base, 'mini dock-tab rule exists');
+  assert.match(base, /background-color:\s*rgba\(255,\s*255,\s*255,\s*0\.035\)/);
+  assert.doesNotMatch(base, /linear-gradient/);
+  assert.match(base, /0 10px 24px rgba\(0,\s*0,\s*0,\s*0\)/);
+  assert.match(base, /0 2px 6px rgba\(0,\s*0,\s*0,\s*0\)/);
+  assert.match(base, /inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.035\)/);
+  assert.match(
+    base,
+    /background-color var\(--gev-panel-duration,\s*350ms\) var\(--dock-grow-ease\)/,
+  );
+  assert.match(
+    base,
+    /box-shadow var\(--gev-panel-duration,\s*350ms\) var\(--dock-grow-ease\)/,
+  );
+  assert.match(
+    base,
+    /width var\(--gev-panel-duration,\s*350ms\) var\(--dock-grow-ease\)/,
+  );
+
+  const openBodies = bodies("#command-dock .dock-tab[data-dock-open='true']");
+  assert.equal(openBodies.length, 2, 'open geometry + surface rules exist');
+  assert.doesNotMatch(openBodies.join('\n'), /linear-gradient/);
+  assert.match(openBodies[0], /height:\s*var\(--dock-open-h\)/);
+  assert.match(openBodies[1], /background-color:\s*rgba\(19,\s*27,\s*37,\s*0\.97\)/);
+  assert.match(openBodies[1], /0 10px 24px rgba\(0,\s*0,\s*0,\s*0\.44\)/);
+  assert.match(openBodies[1], /0 2px 6px rgba\(0,\s*0,\s*0,\s*0\.3\)/);
+  assert.match(openBodies[1], /inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.1\)/);
+
+  const [openActive] = bodies(
+    "#command-dock .dock-tab[data-dock-open='true'].is-active,\n#command-dock .dock-tab[data-dock-open='true'][aria-expanded='true']",
+  );
+  assert.ok(openActive, 'open active rule exists');
+  assert.match(openActive, /background-color:\s*rgba\(34,\s*86,\s*146,\s*0\.98\)/);
+  assert.match(openActive, /inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.12\)/);
+
+  const [label] = bodies('#command-dock .dock-tab-label');
+  assert.match(label, /opacity:\s*0;/);
+  const openLabel = bodies(
+    "#command-dock .dock-tab[data-dock-open='true'] .dock-tab-label",
+  )[0];
+  assert.match(openLabel, /opacity:\s*1;/);
 });
