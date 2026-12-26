@@ -163,7 +163,12 @@ check(
     dockGeometry.gaps.every((g) => near(g, 4)) &&
     dockGeometry.widths.every((w) => near(w, dockGeometry.widths[0])) &&
     dockGeometry.icons.every(
-      (ic) => ic && near(ic.w, 16) && near(ic.h, 16) && near(ic.dx, 0) && near(ic.dy, 0),
+      (ic) =>
+        ic &&
+        near(ic.w, 16) &&
+        near(ic.h, 16) &&
+        near(ic.dx, 0) &&
+        near(ic.dy, 0),
     ) &&
     near(dockGeometry.midOffset, 0) &&
     near(dockGeometry.dockOffset, 0),
