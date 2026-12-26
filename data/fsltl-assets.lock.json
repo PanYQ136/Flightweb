@@ -14,8 +14,8 @@
       "id": "fsltl-baked",
       "archivePrefix": "02-成品资产/out/fsltl-baked",
       "localDir": "02-成品资产/out/fsltl-baked",
-      "fileCount": 275,
-      "bytes": 560420483
+      "fileCount": 274,
+      "bytes": 557538639
     }
   ],
   "files": [
@@ -20620,12 +20620,6 @@
     {
       "root": "fsltl-baked",
       "path": "FSLTL_B789.glb",
-      "bytes": 2881844,
-      "sha256": "154b9dc6e682ef7cae452d86ddb0ebd4b166136d12507b59671eee71b080874a"
-    },
-    {
-      "root": "fsltl-baked",
-      "path": "FSLTL_B789_before_hinge.glb",
       "bytes": 2881844,
       "sha256": "154b9dc6e682ef7cae452d86ddb0ebd4b166136d12507b59671eee71b080874a"
     },
