@@ -24,6 +24,7 @@ import {
   nearAnchors,
   nearBakedLiveryUrl,
   nearOfficialBaseUrl,
+  nearOfficialBaseAnyUrl,
   nearLiveryMode,
   nearLiveryReady,
   nearLiveryTexUrl,
@@ -581,8 +582,13 @@ export function nearModelSpec(farSpec, meta) {
   // 外部图集在 shader 内按 V=1-v 采样；动画节点名与自定义光环姿态表保持一致。
   if (mode === 'shader') {
     const palette = paletteFor(airline) || DEFAULT_PALETTE;
-    const officialBase = nearOfficialBaseUrl(family) || baseUrl;
     const liveryTex = nearLiveryTexUrl(family, airline, meta?.registration);
+    // 有外部贴图时必须用 UV 同源的官方底模（wide 底模 + FSLTL 贴图实测全白）；
+    // 无贴图时保持原策略（铰链族继续用 wide 保留襟翼驱动）。
+    const officialBase =
+      (liveryTex ? nearOfficialBaseAnyUrl(family) : null) ||
+      nearOfficialBaseUrl(family) ||
+      baseUrl;
     return {
       ...common,
       url: officialBase,

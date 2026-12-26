@@ -459,6 +459,19 @@ export function nearOfficialBaseUrl(family) {
       return null;
     }
   }
+  return nearOfficialBaseAnyUrl(family);
+}
+
+/**
+ * 仅按官方底模是否存在返回 URL，不看铰链族限制。
+ * 用于 shader 涂装路线：wide 底模的 UV 与 FSLTL 外部贴图不匹配（实测
+ * b738-wide + b738_AAL.webp 整机近纯白），官方底模 + V 翻转采样才能
+ * 正确显示真涂装。涂装正确优先于铰链驱动；有 baked 整机的航司仍走 baked。
+ */
+export function nearOfficialBaseAnyUrl(family) {
+  if (!FSLTL_NEAR_ENABLED) return null;
+  const type = NEAR_MODULE.types[family];
+  if (!type) return null;
   const code = String(type.family || family).toUpperCase();
   if (!OFFICIAL_BASE_TYPES.includes(code)) return null;
   const revision = OFFICIAL_BASE_REVISION[code];
