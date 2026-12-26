@@ -88,6 +88,8 @@ async function boot() {
   const { gpuTier } = resolveBootGpuTier({ search, profile: gpuProfile });
   globalThis.__GEV_GPU_TIER = gpuTier;
   globalThis.__GEV_GPU_NAME = gpuProfile.name;
+  // 触摸设备标记：供 3D 模型预算/就绪超时区分手机（GPU 名称与核心数常被误判为桌面 high）。
+  globalThis.__GEV_GPU_MOBILE = gpuProfile.mobile === true;
 
   // 增强 B：高德（GCJ-02）底图时可选显示对齐；?gcj=1 或持久化选择开启。
   // 默认 GIBS / ion 为 WGS-84，无需纠偏。

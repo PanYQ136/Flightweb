@@ -41,6 +41,46 @@ export const MODEL_MAX = 150;
 
 export const MODEL_MAX_ALL = 350;
 // 'all' cap (everything out to ~the horizon)
+
+/** Hard mobile device cap, independent of desktop GPU tier and `view3d` 'all' mode.
+ *  Phones report high-end Adreno/Mali names and >=8 cores, so they otherwise land on
+ *  the 350-model desktop budget; hundreds of GLBs/textures on a phone saturate the
+ *  network and GPU memory, and the nearest plane never reads as 3D. Keep the mobile
+ *  budget small enough that the closest in-view planes resolve quickly. */
+export const MOBILE_MODEL_MAX = 24;
+
+/** Pure cap resolver (unit-tested): desktop tier caps stay as before, coarse-pointer
+ *  devices never exceed MOBILE_MODEL_MAX even when view3d promotes them to 'all'. */
+export function modelCapForTier(
+  tier,
+  { mobile = false, mode = 'proximity', cockpit = false } = {},
+) {
+  const mapCap = mode === 'all' ? MODEL_MAX_ALL : MODEL_MAX;
+  const gpuCap = tier === 'low' ? 60 : tier === 'medium' ? 150 : 350;
+  const deviceCap = mobile ? MOBILE_MODEL_MAX : Infinity;
+  const base = cockpit ? Math.min(COCKPIT_MODEL_MAX, mapCap) : mapCap;
+  return Math.min(base, gpuCap, deviceCap);
+}
+
+/** Model-ready wait after `Model.fromGltfAsync` resolves. The old fixed 5s was too
+ *  tight on weakly-connected phones and slow mobile GPUs: a model whose GLB download
+ *  completed just before the deadline could be destroyed mid shader/texture compile
+ *  and retried forever. Slow/mobile devices get a wider budget; malformed assets stay
+ *  bounded. */
+export const MODEL_READY_TIMEOUT_MS = 15_000;
+export const MOBILE_MODEL_READY_TIMEOUT_MS = 45_000;
+
+export function modelReadyTimeoutMs({
+  mobile = false,
+  effectiveType = '',
+  saveData = false,
+} = {}) {
+  const slow =
+    Boolean(saveData) || /^(slow-2g|2g|3g)$/.test(String(effectiveType || ''));
+  return mobile || slow
+    ? MOBILE_MODEL_READY_TIMEOUT_MS
+    : MODEL_READY_TIMEOUT_MS;
+}
 // Per-mode ADD / KEEP radii. The two modes differ by RADIUS, not just cap — otherwise they look
 // IDENTICAL whenever fewer than a cap's worth of planes are in range (field bug: Proximity and All
 // rendered the same). 'proximity' = a tight ring; 'all' = roughly to the horizon (state-scale). Each

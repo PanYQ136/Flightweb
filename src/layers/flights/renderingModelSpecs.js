@@ -25,9 +25,8 @@ import {
   COCKPIT_CONTACT_SIZE_PX,
   COCKPIT_CIVILIAN_COLOR,
   MODEL_ALT_CEIL_M,
-  MODEL_MAX_ALL,
-  MODEL_MAX,
-  COCKPIT_MODEL_MAX,
+  modelCapForTier,
+  modelReadyTimeoutMs,
   MODEL_ALL_ADD_M,
   MODEL_PROX_ADD_M,
   MODEL_ALL_KEEP_M,
@@ -53,6 +52,24 @@ export function createRenderingModelSpecs({
   isMilitaryIcao,
   tr3bIconKind,
 }) {
+  function _isMobileDevice() {
+    if (globalThis.__GEV_GPU_MOBILE === true) return true;
+    try {
+      return Boolean(globalThis.matchMedia?.('(pointer: coarse)')?.matches);
+    } catch {
+      return false;
+    }
+  }
+
+  function _currentModelReadyTimeoutMs() {
+    const conn = globalThis.navigator?.connection;
+    return modelReadyTimeoutMs({
+      mobile: _isMobileDevice(),
+      effectiveType: conn?.effectiveType || '',
+      saveData: Boolean(conn?.saveData),
+    });
+  }
+
   /** 机载灯光系统（懒建）：一个 BillboardCollection 挂全机队光点。 */
   let _aircraftLights = null;
   /** 每 tick 复用的 retain 集合：同一批机模反复 new Set 只会给 GC 添垃圾。 */
@@ -168,9 +185,13 @@ export function createRenderingModelSpecs({
    * Waiting for `readyEvent` turns that silent failure into a rejected load so
    * the existing livery-demotion path can reload the base paint; a finite timeout
    * keeps a malformed/unsupported asset from leaving the contact on a billboard
-   * forever.
+   * forever. The default is adaptive (15s desktop, 45s mobile/slow network) so
+   * a slow phone shader/texture compile is not destroyed mid-load.
    */
-  function _waitForModelReady(model, timeoutMs = 5000) {
+  function _waitForModelReady(
+    model,
+    timeoutMs = _currentModelReadyTimeoutMs(),
+  ) {
     if (model.ready) return Promise.resolve();
     return new Promise((resolve, reject) => {
       let remove = null;
@@ -379,18 +400,14 @@ export function createRenderingModelSpecs({
    *  at the lower MODEL_MAX, silently degrading 'all' to 'proximity'. */
 
   function _modelCap() {
-    const mapCap =
-      _effectiveModels3dMode() === 'all' ? MODEL_MAX_ALL : MODEL_MAX;
-    // 增强 D：GPU 分档上限 low=60 / medium=150 / high=350（?gpu= 覆盖后由 main 写入）。
-    const tier = globalThis.__GEV_GPU_TIER;
-    const gpuCap = tier === 'low' ? 60 : tier === 'medium' ? 150 : 350;
-    // `Math.min` on purpose: cockpit may only ever LOWER the GLB budget. Cockpit is
-    // already the heaviest mode (20 Hz camera setView ahead of scene update, photoreal
-    // retraversal, the cloud pass) and every model is its own draw call.
-    const base = flightState._cockpitContactMode
-      ? Math.min(COCKPIT_MODEL_MAX, mapCap)
-      : mapCap;
-    return Math.min(base, gpuCap);
+    // 增强 D：GPU 分档上限 low=60 / medium=150 / high=350（?gpu= 覆盖后由 main 写入）；
+    // 手机/触摸设备再压到 MOBILE_MODEL_MAX=24，避免高刷 GPU 名称被误分到 350 档后
+    // 把网络与显存撑爆，反而看不到最近几架飞机的 3D 模型。
+    return modelCapForTier(globalThis.__GEV_GPU_TIER, {
+      mobile: _isMobileDevice(),
+      mode: _effectiveModels3dMode(),
+      cockpit: flightState._cockpitContactMode === true,
+    });
   }
 
   /** Active ADD radius (m) — new planes inside this range get a model. Mode-aware: 'all' reaches far. */
