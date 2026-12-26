@@ -248,7 +248,9 @@ check(
 /* ── 点击外部关闭 ───────────────────────────────────────────── */
 await page.click('#dx-weather');
 await sleep(250);
-await page.mouse.click(640, 240, { label: 'click map outside weather' });
+// 天气台改为从坞按钮原位展开后，1280×800 下面板中心覆盖 (640,240)；
+// 改点左侧空白地图区域，保证验证的是“点击面板外部关闭”。
+await page.mouse.click(200, 400, { label: 'click map outside weather' });
 await sleep(250);
 const sWeatherOutside = await readState();
 check(

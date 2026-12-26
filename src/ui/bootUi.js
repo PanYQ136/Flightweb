@@ -28,6 +28,7 @@ import { createAirportScene } from '../view/airportScene.js';
 import { createAirportLayer } from './airportLayer.js';
 import { createDockExtras } from './dockExtras.js';
 import { installDockTabMotion } from './dockTabMotion.js';
+import { installDockPanelMorph } from './dockPanelMorph.js';
 
 export function mountBootUi({
   viewer,
@@ -133,6 +134,8 @@ export function mountBootUi({
   });
   // 底栏 5 个功能按钮：默认迷你图标，悬停 / 键盘聚焦单个展开为图标+文字。
   const dockTabMotion = installDockTabMotion(doc);
+  // 底栏五个功能面板：底边锚在对应按钮顶边，从按钮里向上连续长成完整卡片。
+  const dockPanelMorph = installDockPanelMorph(doc);
 
   return {
     mapControls,
@@ -150,5 +153,6 @@ export function mountBootUi({
     airportLayer,
     dockExtras,
     dockTabMotion,
+    dockPanelMorph,
   };
 }

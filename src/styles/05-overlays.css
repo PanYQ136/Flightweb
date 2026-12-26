@@ -308,37 +308,33 @@
 #command-dock .cd-overlay[hidden] {
   display: none;
 }
-/* 二级面板开合（搜索 / 工作台 / 回放 / 设置 / 天气）：CSS 只负责透明度与
-   8px 位移；缩放全部交给 panelJelly.js 的弹簧 scale，避免 transform 里的
-   0.97→1 与独立 scale 两套回弹叠加。display 用 CSS Transitions L2 的
-   allow-discrete 延迟到动画结束。 */
+/* 二级面板开合（搜索 / 工作台 / 回放 / 设置 / 天气）：由 dockPanelMorph.js
+   从对应底栏按钮顶边做连续裁剪形变。这里不再叠 opacity/transform 过渡或
+   panelJelly 弹簧，否则两套动画会互相拉扯；hidden 仍在关闭瞬间置位，
+   dockPanelMorph 用 data-dock-closing 临时保留一张无内容的表面幽灵做反向
+   缩回，结束后立即回到 display:none。 */
 #command-dock .cd-search,
 #command-dock .cd-overlay,
 #settings-panel,
 #weather-suite {
-  transition:
-    opacity 160ms var(--ease-out),
-    transform var(--gev-panel-duration, 420ms) var(--ease-panel),
-    display var(--gev-panel-duration, 420ms) allow-discrete;
-}
-#command-dock .cd-search {
-  opacity: 0;
-  transform: translate(-50%, 8px);
-}
-#command-dock .cd-search.is-open {
+  transition: none;
   opacity: 1;
-  transform: translate(-50%, 0);
+  transform: none;
 }
-#command-dock .cd-overlay[hidden],
-#settings-panel[hidden] {
-  opacity: 0;
-  transform: translate(-50%, 8px);
+#command-dock .cd-search[data-dock-closing='true'],
+#command-dock .cd-overlay[data-dock-closing='true'],
+#settings-panel[data-dock-closing='true'],
+#weather-suite[data-dock-closing='true'] {
+  display: block !important;
+  pointer-events: none !important;
 }
-#weather-suite[hidden] {
-  opacity: 0;
-  transform: translateY(8px);
+#command-dock .cd-search[data-dock-panel-content='true'] > *,
+#command-dock .cd-overlay[data-dock-panel-content='true'] > *,
+#settings-panel[data-dock-panel-content='true'] > *,
+#weather-suite[data-dock-panel-content='true'] > * {
+  opacity: 0 !important;
 }
-/* 减少动态效果：二级面板与详情卡折叠退化为瞬时切换（同状态卡口径）。 */
+/* 减少动态效果：二级面板退化为瞬时切换（同状态卡口径）。 */
 @media (prefers-reduced-motion: reduce) {
   #command-dock .cd-search,
   #command-dock .cd-overlay,

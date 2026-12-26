@@ -176,6 +176,7 @@ async function boot() {
     airportLayer,
     dockExtras,
     dockTabMotion,
+    dockPanelMorph,
   } = ui;
 
   // R11：主渲染 context 的 GPU 型号徽标（与分档/__GEV_GPU_NAME 完全解耦）。
@@ -277,6 +278,7 @@ async function boot() {
     airportScene.dispose();
     airportLayer?.dispose();
     dockTabMotion.dispose();
+    dockPanelMorph.dispose();
     dockExtras.dispose();
     location.dispose();
     demoScenarioPanel?.dispose();

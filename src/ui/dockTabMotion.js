@@ -113,6 +113,12 @@ export function installDockTabMotion(doc = globalThis.document) {
   const desired = () => {
     if (connected(hoverEl)) return hoverEl;
     if (connected(focusEl)) return focusEl;
+    // 面板打开期间（含反向缩回形变）对应按钮保持完整胶囊，根部始终连着坞；
+    // 面板完全收回后 dockPanelMorph 才摘掉 data-dock-panel-open，再缩回迷你态。
+    const pinned = bound.querySelector?.(
+      '.dock-tab[data-dock-panel-open="true"]',
+    );
+    if (connected(pinned)) return pinned;
     return null;
   };
 
@@ -162,12 +168,13 @@ export function installDockTabMotion(doc = globalThis.document) {
     if (!btn || hoverEl !== btn) return;
     const related = event.relatedTarget;
     if (related && btn.contains?.(related)) return;
-    // 指针进入坞内自己的二级面板（搜索/工作台/回放）时保持按钮展开：
-    // 矮横屏下搜索结果层可能盖到按钮上，否则会被误判成“离开按钮”而收起。
+    // 指针进入该按钮打开的二级面板（搜索/工作台/回放/设置/天气）时保持按钮
+    // 展开：面板底边正锚在按钮顶边，移上去不能让胶囊先塌掉。
     if (
       related &&
-      bound.contains?.(related) &&
-      related.closest?.('.cd-search, .cd-overlay')
+      related.closest?.(
+        '.cd-search, .cd-overlay, #settings-panel, #weather-suite',
+      )
     ) {
       return;
     }
@@ -227,13 +234,20 @@ export function installDockTabMotion(doc = globalThis.document) {
   bound.addEventListener('focusout', onFocusOut);
   win.addEventListener?.('resize', scheduleMeasure);
 
+  const onTabsMutation = () => {
+    scheduleMeasure();
+    // aria-expanded / data-dock-panel-open 变化会改变“应保持展开”的按钮。
+    sync();
+  };
   const observer = win.MutationObserver
-    ? new win.MutationObserver(scheduleMeasure)
+    ? new win.MutationObserver(onTabsMutation)
     : null;
   observer?.observe(tabsHost, {
     subtree: true,
     childList: true,
     characterData: true,
+    attributes: true,
+    attributeFilter: ['aria-expanded', 'data-dock-panel-open'],
   });
   doc.fonts?.ready?.then?.(scheduleMeasure).catch?.(() => {});
 

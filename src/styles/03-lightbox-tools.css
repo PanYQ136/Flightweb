@@ -589,6 +589,11 @@ body.panels-hidden #flight-detail {
 #command-dock .cd-search.is-open {
   display: block;
 }
+#command-dock .cd-search {
+  /* 面板展开时底边锚在对应按钮顶边，内容超高时由面板自身滚动。 */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 #cd-search-input {
   width: 100%;
   height: 40px;

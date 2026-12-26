@@ -125,30 +125,9 @@ const PANEL_RULES = [
       };
     },
   },
-  {
-    selector: '#command-dock .cd-search',
-    state: (el) => (el.classList.contains('is-open') ? 'open' : 'closed'),
-    transitions: ['closed>open'],
-    measure: () => ({ width: 560, height: 420 }),
-  },
-  {
-    selector: '#command-dock .cd-overlay',
-    state: (el) => (el.hidden ? 'closed' : 'open'),
-    transitions: ['closed>open'],
-    measure: () => ({ width: 480, height: 520 }),
-  },
-  {
-    selector: '#settings-panel',
-    state: (el) => (el.hidden ? 'closed' : 'open'),
-    transitions: ['closed>open'],
-    measure: () => ({ width: 360, height: 520 }),
-  },
-  {
-    selector: '#weather-suite',
-    state: (el) => (el.hidden ? 'closed' : 'open'),
-    transitions: ['closed>open'],
-    measure: () => ({ width: 420, height: 620 }),
-  },
+  /* 底栏五个功能面板（搜索 / 工作台 / 回放 / 设置 / 天气）的连续形变由
+     dockPanelMorph.js 独占：它们从对应底栏按钮顶边向上长成完整卡片，
+     不再走这里的独立 spring scale，避免两套缩放叠加错位。 */
   {
     selector: '#airport-search',
     state: (el) => (el.hidden ? 'closed' : 'open'),
