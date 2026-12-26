@@ -72,6 +72,10 @@ body {
   /* 本工程是满视口地图，页面本身不该有滚动条。内部面板各自用
      overflow:auto 自行滚动，不受这条影响。 */
   overflow: hidden;
+  /* 2026-12-26：移动端禁止双击缩放整页，同时保留双指缩放（manipulation
+     允许 pan 与 pinch-zoom）。Cesium 的 .cesium-widget / canvas 自带
+     touch-action: none，地图的双指缩放仍由 Cesium 自己处理，不受影响。 */
+  touch-action: manipulation;
   background: var(--surface);
   color: var(--text);
   font:
