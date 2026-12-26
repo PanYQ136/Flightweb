@@ -24,7 +24,7 @@ import {
   EMERGENCY_TINT,
   COCKPIT_CONTACT_SIZE_PX,
   COCKPIT_CIVILIAN_COLOR,
-  MODEL_ALT_CEIL_M,
+  fleetModelRegimeAllowed,
   modelCapForTier,
   modelReadyTimeoutMs,
   MODEL_ALL_ADD_M,
@@ -389,10 +389,14 @@ export function createRenderingModelSpecs({
    *  (`_trackedModelRegimeActive`). */
 
   function _modelRegimeActive() {
-    if (!flightState.fleetView.models3dEnabled) return false;
-    const h =
-      flightState._viewer?.camera?.positionCartographic?.height ?? Infinity;
-    return h < MODEL_ALT_CEIL_M;
+    // Mobile: no fleet 3D models at all — only the tracked contact's separate
+    // model driver may render. Desktop keeps the toggle + altitude ceiling.
+    return fleetModelRegimeAllowed({
+      mobile: _isMobileDevice(),
+      models3dEnabled: flightState.fleetView.models3dEnabled,
+      cameraHeightM:
+        flightState._viewer?.camera?.positionCartographic?.height ?? Infinity,
+    });
   }
 
   /** Active model cap — the eligibility pre-pass AND _ensureModel's admission checks must use the
@@ -401,8 +405,7 @@ export function createRenderingModelSpecs({
 
   function _modelCap() {
     // 增强 D：GPU 分档上限 low=60 / medium=150 / high=350（?gpu= 覆盖后由 main 写入）；
-    // 手机/触摸设备再压到 MOBILE_MODEL_MAX=24，避免高刷 GPU 名称被误分到 350 档后
-    // 把网络与显存撑爆，反而看不到最近几架飞机的 3D 模型。
+    // 手机/触摸设备预算为 0：机队不做 3D，只保留跟随飞机的独立近景模型。
     return modelCapForTier(globalThis.__GEV_GPU_TIER, {
       mobile: _isMobileDevice(),
       mode: _effectiveModels3dMode(),

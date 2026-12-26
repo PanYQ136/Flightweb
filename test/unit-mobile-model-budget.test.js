@@ -6,6 +6,7 @@ import {
   MOBILE_MODEL_READY_TIMEOUT_MS,
   modelCapForTier,
   modelReadyTimeoutMs,
+  fleetModelRegimeAllowed,
 } from '../src/layers/flights/policy.js';
 
 test('desktop GPU tier caps stay unchanged', () => {
@@ -16,17 +17,70 @@ test('desktop GPU tier caps stay unchanged', () => {
   assert.equal(modelCapForTier('medium', { mode: 'all', cockpit: true }), 60);
 });
 
-test('mobile cap stays small even when GPU name scores high/all mode', () => {
-  assert.equal(MOBILE_MODEL_MAX, 24);
-  assert.equal(modelCapForTier('high', { mobile: true, mode: 'all' }), 24);
+test('mobile fleet 3D budget is zero even when GPU name scores high/all mode', () => {
+  assert.equal(MOBILE_MODEL_MAX, 0);
+  assert.equal(modelCapForTier('high', { mobile: true, mode: 'all' }), 0);
   assert.equal(
     modelCapForTier('medium', { mobile: true, mode: 'proximity' }),
-    24,
+    0,
   );
   assert.equal(
     modelCapForTier('low', { mobile: true, mode: 'all', cockpit: true }),
-    24,
+    0,
   );
+});
+
+test('fleet 3D regime: desktop unchanged, mobile always off', () => {
+  assert.equal(
+    fleetModelRegimeAllowed({
+      mobile: false,
+      models3dEnabled: true,
+      cameraHeightM: 5000,
+    }),
+    true,
+  );
+  assert.equal(
+    fleetModelRegimeAllowed({
+      mobile: false,
+      models3dEnabled: false,
+      cameraHeightM: 5000,
+    }),
+    false,
+  );
+  assert.equal(
+    fleetModelRegimeAllowed({
+      mobile: false,
+      models3dEnabled: true,
+      cameraHeightM: 800000,
+    }),
+    false,
+  );
+  assert.equal(
+    fleetModelRegimeAllowed({
+      mobile: false,
+      models3dEnabled: true,
+      cameraHeightM: Infinity,
+    }),
+    false,
+  );
+  for (const models3dEnabled of [true, false]) {
+    assert.equal(
+      fleetModelRegimeAllowed({
+        mobile: true,
+        models3dEnabled,
+        cameraHeightM: 5000,
+      }),
+      false,
+    );
+    assert.equal(
+      fleetModelRegimeAllowed({
+        mobile: true,
+        models3dEnabled,
+        cameraHeightM: Infinity,
+      }),
+      false,
+    );
+  }
 });
 
 test('model-ready timeout is wider on mobile and slow networks', () => {

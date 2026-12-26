@@ -42,15 +42,15 @@ export const MODEL_MAX = 150;
 export const MODEL_MAX_ALL = 350;
 // 'all' cap (everything out to ~the horizon)
 
-/** Hard mobile device cap, independent of desktop GPU tier and `view3d` 'all' mode.
- *  Phones report high-end Adreno/Mali names and >=8 cores, so they otherwise land on
- *  the 350-model desktop budget; hundreds of GLBs/textures on a phone saturate the
- *  network and GPU memory, and the nearest plane never reads as 3D. Keep the mobile
- *  budget small enough that the closest in-view planes resolve quickly. */
-export const MOBILE_MODEL_MAX = 24;
+/** Mobile fleet budget = 0: phone/tablet renders NO fleet 3D models at all.
+ *  Every untracked aircraft stays a 2D billboard; only the TRACKED aircraft's
+ *  separate model driver (trackedModelDriver.js, camera-distance driven) may
+ *  load one GLB. This keeps mobile to at most one 3D model regardless of GPU
+ *  tier or `view3d` 'all' promotion. */
+export const MOBILE_MODEL_MAX = 0;
 
-/** Pure cap resolver (unit-tested): desktop tier caps stay as before, coarse-pointer
- *  devices never exceed MOBILE_MODEL_MAX even when view3d promotes them to 'all'. */
+/** Pure cap resolver (unit-tested): desktop tier caps stay as before; coarse-pointer
+ *  devices always get 0 fleet models (tracked model is outside this budget). */
 export function modelCapForTier(
   tier,
   { mobile = false, mode = 'proximity', cockpit = false } = {},
@@ -60,6 +60,20 @@ export function modelCapForTier(
   const deviceCap = mobile ? MOBILE_MODEL_MAX : Infinity;
   const base = cockpit ? Math.min(COCKPIT_MODEL_MAX, mapCap) : mapCap;
   return Math.min(base, gpuCap, deviceCap);
+}
+
+/** Whether the FLEET 3D regime may run at all. Pure + unit-tested so the
+ *  mobile exception stays explicit: desktop keeps toggle + altitude ceiling
+ *  semantics unchanged; coarse-pointer devices never run fleet 3D, while the
+ *  tracked contact's separate regime (`_trackedModelRegimeActive`) is untouched. */
+export function fleetModelRegimeAllowed({
+  mobile = false,
+  models3dEnabled = false,
+  cameraHeightM = Infinity,
+} = {}) {
+  if (mobile) return false;
+  if (!models3dEnabled) return false;
+  return Number.isFinite(cameraHeightM) && cameraHeightM < MODEL_ALT_CEIL_M;
 }
 
 /** Model-ready wait after `Model.fromGltfAsync` resolves. The old fixed 5s was too
