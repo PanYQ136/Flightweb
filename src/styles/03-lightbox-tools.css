@@ -417,6 +417,9 @@ body.panels-hidden #flight-detail {
     transform 120ms ease;
 }
 #command-dock .dock-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 16px;
   width: 16px;
   height: 16px;
@@ -425,15 +428,6 @@ body.panels-hidden #flight-detail {
   transform: scale(1);
   transform-origin: center;
   transition: transform var(--gev-panel-duration, 350ms) var(--dock-grow-ease);
-}
-/* 回放按钮在「▶」与「■」之间切换，不同字形宽度不同；固定图标槽避免
-   is-busy 原地转圈时按钮宽度跳动（Windows Segoe UI Symbol 下 ■ 更窄）。 */
-#command-dock #cd-btn-replay .dock-tab-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 15px;
-  width: 15px;
 }
 /* 与实时航班卡同一套开合方式：按钮外框从迷你态直接过渡到完整态，
    底边锚定在坞内基线上向上长高（像 macOS Dock 悬停图标），文字槽
@@ -559,22 +553,6 @@ body.panels-hidden #flight-detail {
     0 2px 8px rgba(24, 58, 96, 0.35),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
-/* 主操作（搜索/面板/回放）与工具（设置/天气）之间的轻分隔，层级靠位置而非第二套按钮。 */
-#command-dock #dx-settings {
-  position: relative;
-  margin-left: 8px;
-}
-#command-dock #dx-settings::before {
-  content: '';
-  position: absolute;
-  left: -5px;
-  top: 50%;
-  width: 1px;
-  height: 18px;
-  background: rgb(255 255 255 / 14%);
-  transform: translateY(-50%);
-}
-
 #command-dock .cd-search {
   position: absolute;
   bottom: calc(100% + 8px);

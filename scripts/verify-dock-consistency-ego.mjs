@@ -130,6 +130,46 @@ check(
   { tabs: s0.dockTabs, wrap: s0.dockWrap },
 );
 
+/* 底栏视觉居中与等距：5 个按钮等宽、间距统一、图标盒与按钮同心，整条坞和中键
+   都落在视口中线上（此前设置按钮额外的 8px margin 会让间距变成 4/4/12/4 且整体偏 4px）。 */
+const dockGeometry = await page.evaluate(() => {
+  const round = (n) => Math.round(n * 100) / 100;
+  const tabs = [...document.querySelectorAll('#dock-tabs .dock-tab')];
+  const rects = tabs.map((el) => el.getBoundingClientRect());
+  const dock = document.getElementById('command-dock').getBoundingClientRect();
+  const mid = rects[Math.floor(rects.length / 2)];
+  return {
+    gaps: rects.slice(1).map((r, i) => round(r.left - rects[i].right)),
+    widths: rects.map((r) => round(r.width)),
+    midOffset: round(mid.left + mid.width / 2 - window.innerWidth / 2),
+    dockOffset: round(dock.left + dock.width / 2 - window.innerWidth / 2),
+    icons: tabs.map((el) => {
+      const br = el.getBoundingClientRect();
+      const ir = el.querySelector('.dock-tab-icon')?.getBoundingClientRect();
+      if (!ir) return null;
+      return {
+        w: round(ir.width),
+        h: round(ir.height),
+        dx: round(ir.left + ir.width / 2 - (br.left + br.width / 2)),
+        dy: round(ir.top + ir.height / 2 - (br.top + br.height / 2)),
+      };
+    }),
+  };
+});
+const near = (a, b, eps = 0.5) => Math.abs(a - b) <= eps;
+check(
+  'dock-geometry',
+  dockGeometry.gaps.length === 4 &&
+    dockGeometry.gaps.every((g) => near(g, 4)) &&
+    dockGeometry.widths.every((w) => near(w, dockGeometry.widths[0])) &&
+    dockGeometry.icons.every(
+      (ic) => ic && near(ic.w, 16) && near(ic.h, 16) && near(ic.dx, 0) && near(ic.dy, 0),
+    ) &&
+    near(dockGeometry.midOffset, 0) &&
+    near(dockGeometry.dockOffset, 0),
+  dockGeometry,
+);
+
 /* ── 同 Tab 关闭 ─────────────────────────────────────────────── */
 await page.click('#cd-btn-search');
 await sleep(200);

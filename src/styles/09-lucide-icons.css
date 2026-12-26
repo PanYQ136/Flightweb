@@ -153,14 +153,12 @@
 /* ── 底部坞 ─────────────────────────────────────────────────── */
 #command-dock .dock-tab-icon,
 #dock-extras .dock-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 16px;
   width: 16px;
   height: 16px;
-}
-#command-dock #cd-btn-replay .dock-tab-icon {
-  flex: 0 0 15px;
-  width: 15px;
-  height: 15px;
 }
 #command-dock .dock-tab-icon::before,
 #dock-extras .dock-tab-icon::before {
