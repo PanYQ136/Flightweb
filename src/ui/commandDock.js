@@ -17,7 +17,6 @@
  * @param {function} o.getTrackedId  - () => icao24|null
  * @param {function} o.t             - i18n 翻译函数
  */
-import * as Cesium from 'cesium';
 import { notifyMapControlsToast } from './toast.js';
 import { createToolbarButton } from './button.js';
 import {
@@ -29,13 +28,23 @@ import { createWorkbench } from './workbench.js';
 import { createReplayPanel } from './replayPanel.js';
 import { createCommandDockSearchChrome } from './commandDockSearchChrome.js';
 import {
+  createSearchEmpty,
+  createSearchResultRow,
+  searchResultRowId,
+} from './commandDockSearchResults.js';
+import {
+  distanceToHitFromViewer,
+  passesSearchFilter,
+  resolveSavedFlight,
+  savedFlightFromHit,
+} from './commandDockSearchModel.js';
+import {
   RECENT_KEY,
   FAVORITES_KEY,
   MAX_SAVED,
   SAVED_FAVORITES,
   readSaved,
   writeSaved,
-  distanceKm,
 } from './commandDockStorage.js';
 
 /** 009：搜索在 Esc 归属表里的 id。 */
@@ -169,7 +178,6 @@ export function createCommandDock({
   let recentRows = readSaved(RECENT_KEY);
   let favoriteRows = readSaved(FAVORITES_KEY, SAVED_FAVORITES);
   const favoriteIds = new Set(favoriteRows.map((item) => item.icao24));
-  const rowId = (index) => `cd-opt-${index}`;
 
   const clearActive = () => {
     activeIndex = -1;
@@ -188,7 +196,7 @@ export function createCommandDock({
       row.classList.toggle('is-active', on);
       row.setAttribute('aria-selected', String(on));
     });
-    input.setAttribute('aria-activedescendant', rowId(next));
+    input.setAttribute('aria-activedescendant', searchResultRowId(next));
   };
 
   const dispatchOpen = (id) => {
@@ -219,27 +227,11 @@ export function createCommandDock({
       b.setAttribute('aria-pressed', String(key === filter));
   };
 
-  const passesFilter = (hit) => {
-    if (filter === 'air') return !hit.onGround;
-    if (filter === 'ground') return Boolean(hit.onGround);
-    if (filter === 'emergency') return Boolean(hit.emergency);
-    return true;
-  };
-
-  const toSaved = (hit) => ({
-    icao24: String(hit.icao24 || '').toLowerCase(),
-    callsign: hit.callsign || null,
-    registration: hit.registration || null,
-    airline: hit.airline || null,
-    routeOrigin: hit.routeOrigin || hit.origin || null,
-    routeDestination: hit.routeDestination || hit.destination || null,
-    altitudeM: Number.isFinite(hit.altitudeM) ? hit.altitudeM : null,
-    savedAt: Date.now(),
-  });
+  const passesFilter = (hit) => passesSearchFilter(hit, filter);
 
   const rememberRecent = (hit) => {
     if (!hit?.icao24) return;
-    const entry = toSaved(hit);
+    const entry = savedFlightFromHit(hit);
     recentRows = [
       entry,
       ...recentRows.filter((row) => row.icao24 !== entry.icao24),
@@ -256,7 +248,10 @@ export function createCommandDock({
       favoriteRows = favoriteRows.filter((row) => row.icao24 !== id);
     } else {
       favoriteIds.add(id);
-      favoriteRows = [toSaved(hit), ...favoriteRows].slice(0, SAVED_FAVORITES);
+      favoriteRows = [savedFlightFromHit(hit), ...favoriteRows].slice(
+        0,
+        SAVED_FAVORITES,
+      );
     }
     writeSaved(FAVORITES_KEY, favoriteRows, SAVED_FAVORITES);
     updateScopeCounts();
@@ -281,127 +276,29 @@ export function createCommandDock({
         : t('Clear flight history');
   };
 
-  const resolveSaved = (entry) => {
-    const hit =
-      flights.findCandidates?.(entry.icao24, { limit: 1 })?.[0] ??
-      flights.findByQuery?.(entry.icao24);
-    if (hit) {
-      return {
-        ...hit,
-        callsign: hit.callsign || entry.callsign,
-        registration: hit.registration || entry.registration,
-        airline: hit.airline || entry.airline,
-        routeOrigin: hit.routeOrigin || entry.routeOrigin,
-        routeDestination: hit.routeDestination || entry.routeDestination,
-        saved: true,
-      };
-    }
-    return {
-      ...entry,
-      icao24: entry.icao24,
-      altitudeM: entry.altitudeM,
-      onGround: false,
-      saved: true,
-      unavailable: true,
-    };
-  };
+  const resolveSaved = (entry) => resolveSavedFlight(entry, flights);
 
-  const cameraPoint = () => {
-    const carto = viewer?.camera?.positionCartographic;
-    if (!carto) return null;
-    const lat = Cesium.Math.toDegrees(carto.latitude);
-    const lon = Cesium.Math.toDegrees(carto.longitude);
-    return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
-  };
-
-  const distanceToHit = (hit) => {
-    const center = cameraPoint();
-    if (
-      !center ||
-      !Number.isFinite(hit.latitude) ||
-      !Number.isFinite(hit.longitude)
-    )
-      return null;
-    return distanceKm(center, { lat: hit.latitude, lon: hit.longitude });
-  };
+  const distanceToHit = (hit) => distanceToHitFromViewer(hit, viewer);
 
   const filterHits = (hits) => hits.filter(passesFilter);
 
   const appendEmpty = (message, hint = '') => {
-    const none = doc.createElement('div');
-    none.className = 'cd-noresult';
-    none.textContent = message;
-    if (hint) {
-      const hintEl = doc.createElement('span');
-      hintEl.className = 'cd-hint';
-      hintEl.textContent = hint;
-      none.appendChild(hintEl);
-    }
-    results.appendChild(none);
+    results.appendChild(createSearchEmpty(doc, message, hint));
   };
 
   const appendRow = (hit, index) => {
-    const row = doc.createElement('div');
-    row.className = 'cd-result';
-    row.id = rowId(index);
-    row.dataset.icao = hit.icao24 || '';
-    row.setAttribute('role', 'option');
-    row.setAttribute('aria-selected', 'false');
-
-    const main = doc.createElement('span');
-    main.className = 'cd-result-main';
-    const name = doc.createElement('span');
-    name.className = 'cd-result-name';
-    name.textContent = hit.callsign || hit.registration || hit.icao24;
-    const hex = doc.createElement('span');
-    hex.className = 'cd-result-hex';
-    hex.textContent = hit.icao24 ? ` · ${hit.icao24}` : '';
-    main.append(name, hex);
-
-    const meta = doc.createElement('span');
-    meta.className = 'cd-result-meta';
-    const bits = [];
-    if (hit.routeOrigin && hit.routeDestination)
-      bits.push(`${hit.routeOrigin}–${hit.routeDestination}`);
-    if (hit.airline) bits.push(hit.airline);
-    if (Number.isFinite(hit.altitudeM))
-      bits.push(
-        String(Math.round((hit.altitudeM * 3.28084) / 100))
-          .padStart(3, '0')
-          .replace(/^/, 'FL'),
-      );
-    if (Number.isFinite(hit.velocityMps))
-      bits.push(`${Math.round(hit.velocityMps * 3.6)} km/h`);
-    const dist = Number.isFinite(hit.distance)
-      ? hit.distance / 1000
-      : distanceToHit(hit);
-    if (Number.isFinite(dist)) bits.push(`${Math.round(dist)} km`);
-    if (hit.onGround) bits.push(t('Ground'));
-    if (hit.emergency) bits.push(t('Emergency'));
-    if (hit.unavailable) bits.push(t('Not in snapshot'));
-    meta.textContent = bits.join(' · ');
-
-    const star = doc.createElement('button');
-    star.type = 'button';
-    star.className = 'cd-fav';
-    const isFav = favoriteIds.has(String(hit.icao24 || '').toLowerCase());
-    star.textContent = isFav ? '★' : '☆';
-    star.setAttribute(
-      'aria-label',
-      isFav ? t('Remove favorite') : t('Add favorite'),
+    results.appendChild(
+      createSearchResultRow({
+        doc,
+        hit,
+        index,
+        t,
+        isFavorite: favoriteIds.has(String(hit.icao24 || '').toLowerCase()),
+        distanceToHit,
+        onToggleFavorite: toggleFavorite,
+        onFollow: followHit,
+      }),
     );
-    star.setAttribute('aria-pressed', String(isFav));
-    star.addEventListener('pointerdown', (event) => event.preventDefault());
-    star.addEventListener('click', (event) => {
-      event.stopPropagation();
-      toggleFavorite(hit);
-    });
-
-    row.append(main, meta, star);
-    // pointerdown 阻止默认聚焦，点击时输入框不丢焦点。
-    row.addEventListener('pointerdown', (event) => event.preventDefault());
-    row.addEventListener('click', () => followHit(hit));
-    results.appendChild(row);
   };
 
   const renderHits = (hits, { emptyMessage, emptyHint = '' } = {}) => {

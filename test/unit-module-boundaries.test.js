@@ -694,3 +694,81 @@ test('weather suite split keeps facade, model, briefing and ops one-way', () => 
   assert.equal(importsTarget(briefingRel, opsRel), false);
   assert.equal(importsTarget(opsRel, briefingRel), false);
 });
+
+test('airport detail split keeps data, html and gallery one-way', () => {
+  const facadeRel = 'src/ui/airportDetail.js';
+  const dataRel = 'src/ui/airportDetailData.js';
+  const htmlRel = 'src/ui/airportDetailHtml.js';
+  const galleryRel = 'src/ui/airportPhotoGallery.js';
+
+  assert.equal(extractExports(facadeRel).has('createAirportDetail'), true);
+  for (const name of [
+    'boardRowsFromPayload',
+    'withDeadline',
+    'notamViewFromPayload',
+    'normalizeAirportGround',
+    'buildAirportView',
+    'normalizeBoardMovement',
+    'formatUtcHhmm',
+    'normalizeHistoryMovement',
+  ]) {
+    assert.equal(extractExports(facadeRel).has(name), true, name);
+    assert.equal(extractExports(dataRel).has(name), true, name);
+  }
+  for (const name of [
+    'buildAirportGroundRowHtml',
+    'formatNotamTime',
+    'buildNotamSectionHtml',
+    'buildAirportBodyHtml',
+  ]) {
+    assert.equal(extractExports(facadeRel).has(name), true, name);
+    assert.equal(extractExports(htmlRel).has(name), true, name);
+  }
+  assert.equal(extractExports(galleryRel).has('bindAirportPhotoGallery'), true);
+
+  for (const subRel of [dataRel, htmlRel, galleryRel]) {
+    assert.equal(importsTarget(facadeRel, subRel), true, subRel);
+    assert.equal(importsTarget(subRel, facadeRel), false, subRel);
+  }
+  assert.equal(importsTarget(dataRel, htmlRel), false);
+  assert.equal(importsTarget(dataRel, galleryRel), false);
+  assert.equal(importsTarget(htmlRel, galleryRel), false);
+  assert.equal(importsTarget(galleryRel, dataRel), false);
+  assert.equal(importsTarget(galleryRel, htmlRel), false);
+  assert.deepEqual(findGlobalAccesses(dataRel, ['document', 'window']), []);
+  assert.deepEqual(findGlobalAccesses(htmlRel, ['document', 'window']), []);
+  assert.deepEqual(findGlobalAccesses(galleryRel, ['document', 'window']), []);
+});
+
+test('command dock search results and model stay outside the dock controller', () => {
+  const dockRel = 'src/ui/commandDock.js';
+  const resultsRel = 'src/ui/commandDockSearchResults.js';
+  const modelRel = 'src/ui/commandDockSearchModel.js';
+
+  for (const name of [
+    'createSearchEmpty',
+    'createSearchResultRow',
+    'searchResultRowId',
+  ]) {
+    assert.equal(extractExports(resultsRel).has(name), true, name);
+  }
+  for (const name of [
+    'savedFlightFromHit',
+    'resolveSavedFlight',
+    'passesSearchFilter',
+    'cameraPointForViewer',
+    'distanceToHitFromViewer',
+  ]) {
+    assert.equal(extractExports(modelRel).has(name), true, name);
+  }
+  for (const subRel of [resultsRel, modelRel]) {
+    assert.equal(importsTarget(dockRel, subRel), true, subRel);
+    assert.equal(importsTarget(subRel, dockRel), false, subRel);
+    assert.deepEqual(findGlobalAccesses(subRel, ['document', 'window']), []);
+  }
+  assert.equal(importsTarget(resultsRel, modelRel), false);
+  assert.equal(importsTarget(modelRel, resultsRel), false);
+  assert.doesNotMatch(read(dockRel), /cd-result-meta/);
+  assert.doesNotMatch(read(dockRel), /cd-opt-/);
+  assert.doesNotMatch(read(dockRel), /findCandidates\?\.\(entry\.icao24/);
+});
