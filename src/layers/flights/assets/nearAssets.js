@@ -1,4 +1,5 @@
 import FSLTL_TEXTURES from './fsltlTextures.json' with { type: 'json' };
+import FSLTL_LIVERY_TEXTURES from './fsltlLiveryTextures.json' with { type: 'json' };
 import FSLTL_BAKED from './fsltlBakedLiveries.json' with { type: 'json' };
 import OFFICIAL_BASE_TYPES from './fsltlOfficialBases.json' with { type: 'json' };
 import {
@@ -35,6 +36,84 @@ export function resolveFsltlTexture(stem) {
   const png = `${base}.png`;
   if (FSLTL_TEXTURE_SET.has(png)) return png;
   return null;
+}
+
+/**
+ * 航司级变体兜底：很多航司在 FSLTL 只落了一张带后缀的贴图（如
+ * a319_SAS_OC、a21n_RZO_TSF、a320_BAW_IAE），没有裸 `${family}_${airline}`。
+ * 按 family + 航司码预先聚合，避免每次查不到裸图都扫一遍 2800+ 清单；
+ * 排序把 _VTSM 特殊涂装放最后，其余按文件名稳定排序。
+ */
+const FSLTL_TEXTURE_VARIANTS = (() => {
+  const out = new Map();
+  for (const file of FSLTL_TEXTURES) {
+    const stem = String(file).replace(/\.(webp|png)$/i, '');
+    const parts = stem.split('_');
+    if (parts.length < 3) continue;
+    const key = `${parts[0].toLowerCase()}_${parts[1].toUpperCase()}`;
+    const list = out.get(key) || [];
+    if (!list.includes(stem)) list.push(stem);
+    out.set(key, list);
+  }
+  for (const list of out.values()) {
+    const rank = (stem) => {
+      if (/_VTSM$/i.test(stem)) return 100;
+      const tail = stem.split('_').pop().toUpperCase();
+      // 常见标准涂装后缀优先于 SPECIAL/ONE 等彩绘，避免 SWA 无注册号时
+      // 默认落到 Arizona One 这类彩绘；同档再按文件名稳定排序。
+      const idx = [
+        'NC',
+        'VA',
+        'OC',
+        'BW',
+        'SSW',
+        'IAE',
+        'CFM',
+        'WL',
+        'SL',
+        'W',
+        'N',
+      ].indexOf(tail);
+      return idx >= 0 ? idx : 50;
+    };
+    list.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  }
+  return out;
+})();
+
+function normalizeRegistration(value) {
+  return String(value || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '');
+}
+
+/**
+ * 注册号专属贴图：livery-table.json 的「有效注册号 → 本地贴图文件」关系
+ * 编译成静态索引（fsltlRegTextures.json）。FSLTL 大量特殊涂装文件名只带
+ * 注册号或内部编号（a20n_FFT_316、a21n_CFG_ISLAND、b737_SWA_ARIZONA_ONE），
+ * 不查这张表就会退回通用航司贴图甚至白模。
+ */
+function nearRegTextureStem(textureFamily, airline, registration) {
+  const reg = normalizeRegistration(registration);
+  if (!reg) return null;
+  const key = `${textureFamily.toUpperCase()}:${reg}`;
+  const hit = FSLTL_LIVERY_TEXTURES.byReg?.[key];
+  if (!hit) return null;
+  const stems = Array.isArray(hit) ? hit : [hit];
+  if (!stems.length) return null;
+  // 同注册号历史/现役两套涂装（如 LN-NIB：NAN 历史 vs NOZ 现役）时，
+  // 优先匹配当前航司码对应的贴图，再退非 _VTSM 的现役版本。
+  const base = String(airline || '')
+    .toUpperCase()
+    .split('_')[0];
+  if (base) {
+    const airlineHit = stems.find((stem) =>
+      stem.startsWith(`${textureFamily}_${base}_`),
+    );
+    if (airlineHit) return airlineHit;
+  }
+  return stems.find((stem) => !/_VTSM$/i.test(stem)) || stems[0];
 }
 
 /**
@@ -405,7 +484,14 @@ export function nearLiveryTexUrl(family, airline, registration) {
   if (!FSLTL_NEAR_ENABLED) return null;
   const type = NEAR_MODULE.types[family];
   if (!type) return null;
-  const textureFamily = type.textureFamily || family;
+  const textureFamily = String(type.textureFamily || family).toLowerCase();
+  const reg = normalizeRegistration(registration);
+  // 注册号专属贴图（含按注册号分发的特殊涂装）优先于航司通用贴图与
+  // reg-index 的通用 special 码，避免 a21n_CFG_ISLAND 被 a21n_CFG 顶掉。
+  const regFile = resolveFsltlTexture(
+    nearRegTextureStem(textureFamily, airline, reg),
+  );
+  if (regFile) return `${NEAR_ROOT}tex/${regFile}`;
   const special = specialLivery(registration);
   if (special && special.type === String(type.family || family).toUpperCase()) {
     const specialFile = resolveFsltlTexture(`${textureFamily}_${special.code}`);
@@ -415,12 +501,11 @@ export function nearLiveryTexUrl(family, airline, registration) {
   if (!code) return null;
   // 注册号级变体（如 a21n_AIZ_4X-AGH.webp）：同航司不同机尾号各有独立涂装时，
   // 先按 <family>_<航司>_<注册号> 精确命中，再走通用航司回退。
-  const reg = String(registration || '')
-    .trim()
-    .toUpperCase();
   if (/^[A-Z0-9]{3}$/.test(code) && reg) {
-    const regFile = resolveFsltlTexture(`${textureFamily}_${code}_${reg}`);
-    if (regFile) return `${NEAR_ROOT}tex/${regFile}`;
+    const regFileByRule = resolveFsltlTexture(
+      `${textureFamily}_${code}_${reg}`,
+    );
+    if (regFileByRule) return `${NEAR_ROOT}tex/${regFileByRule}`;
   }
   // 精确 → 去后缀，两级回退（与 liveryCandidates 同口径）。先让
   // AAN_VA/AIC_VTI 这类带变体后缀的航司命中真实贴图，再退回基名。
@@ -431,12 +516,29 @@ export function nearLiveryTexUrl(family, airline, registration) {
   // Cesium 的 1×1 默认贴图（表现为整机灰黑，而不是白模）。
   const file = resolveFsltlTexture(`${textureFamily}_${base}`);
   if (file) return `${NEAR_ROOT}tex/${file}`;
+  // 航司码与 FSLTL 贴图前缀不一致的别名（如 EDV→crj7_DAL、RKT→b738_TEJ2_VA、
+  // AFR→e170_HOP）：只收录涂装表里无歧义的一对一映射，避免白模。
+  const aliasStem =
+    FSLTL_LIVERY_TEXTURES.byAirline?.[`${textureFamily.toUpperCase()}:${base}`];
+  if (aliasStem) {
+    const aliasFile = resolveFsltlTexture(aliasStem);
+    if (aliasFile) return `${NEAR_ROOT}tex/${aliasFile}`;
+  }
   // FSLTL 对同一航司常用 _NC/_VA 等变体后缀落盘；基础码没有裸图时按
   // 固定顺序兜底，避免 ACA/B77L 这类只有 _NC 的航司被误判成“无涂装”
   // 而退回白模。_VTSM 属于特殊涂装，UV 可能对应不同机身，暂不兜底。
   for (const suffix of ['_NC', '_VA']) {
     const variant = resolveFsltlTexture(`${textureFamily}_${base}${suffix}`);
     if (variant) return `${NEAR_ROOT}tex/${variant}`;
+  }
+  // 其余航司只落了单张后缀贴图（如 a319_SAS_OC、a21n_RZO_TSF、
+  // a320_BAW_IAE）；取非 _VTSM 的首张，至少不再整机白模。
+  const variants = FSLTL_TEXTURE_VARIANTS.get(
+    `${textureFamily}_${base.toUpperCase()}`,
+  );
+  if (variants?.length) {
+    const variantFile = resolveFsltlTexture(variants[0]);
+    if (variantFile) return `${NEAR_ROOT}tex/${variantFile}`;
   }
   return null;
 }

@@ -117,6 +117,7 @@ export const E190_TYPE = Object.freeze({
 });
 
 let REG_INDEX = null;
+let SPECIAL_BY_REG = Object.create(null);
 let regPromise = null;
 
 const normalizeReg = (value) =>
@@ -125,9 +126,28 @@ const normalizeReg = (value) =>
     .toUpperCase()
     .replace(/\s+/g, '');
 
+function adoptRegistrationIndex(index) {
+  if (!index || !index.regs) {
+    REG_INDEX = null;
+    SPECIAL_BY_REG = Object.create(null);
+    return null;
+  }
+  REG_INDEX = index;
+  SPECIAL_BY_REG = Object.create(null);
+  for (const [rawKey, value] of Object.entries(index.special || {})) {
+    // reg-index.json 里同一涂装覆盖多架飞机时会写成「D-ANMW、D-ANMX」这种合并键，
+    // 运行时按单个注册号查询，必须把合并键展开成逐注册号的精确索引。
+    for (const part of String(rawKey).split(/[、,，;；\s]+/)) {
+      const reg = normalizeReg(part);
+      if (reg) SPECIAL_BY_REG[reg] = value;
+    }
+  }
+  return REG_INDEX;
+}
+
 /** 单测/离线构建注入注册号索引（与 /models/fsltl/reg-index.json 同构）。 */
 export function setRegistrationIndex(index) {
-  REG_INDEX = index && index.regs ? index : null;
+  adoptRegistrationIndex(index);
 }
 
 /** 注册号 → 航司/机型/特殊涂装；索引未加载时返回 null，调用方回退航司。 */
@@ -135,12 +155,20 @@ export function registrationLookup(registration) {
   const reg = normalizeReg(registration);
   if (!reg || !REG_INDEX) return null;
   const hit = REG_INDEX.regs?.[reg];
-  if (!Array.isArray(hit)) return null;
-  return {
-    airline: hit[0] || null,
-    type: hit[1] || null,
-    special: REG_INDEX.special?.[reg] || null,
-  };
+  const special = SPECIAL_BY_REG[reg] || null;
+  if (!Array.isArray(hit) && !special) return null;
+  let airline = Array.isArray(hit) ? hit[0] || null : null;
+  let type = Array.isArray(hit) ? hit[1] || null : null;
+  if (special) {
+    // 特殊涂装索引自身就带「机型:涂装码」，regs 缺该注册号时也能反推出
+    // 机型与基础航司码（如 A21N:CFG、A320:FHY_FHI → FHY）。
+    const [specialType, specialCode] = String(special).split(':');
+    if (!type && specialType) type = specialType;
+    if (!airline && specialCode && specialCode !== '—') {
+      airline = specialCode.split('_')[0] || null;
+    }
+  }
+  return { airline, type, special };
 }
 
 /**
@@ -165,7 +193,7 @@ export function loadRegistrationIndex() {
       return typeof r.json === 'function' ? r.json() : null;
     })
     .then((json) => {
-      if (json?.regs) REG_INDEX = json;
+      if (json?.regs) adoptRegistrationIndex(json);
       else regPromise = null;
       return REG_INDEX;
     });

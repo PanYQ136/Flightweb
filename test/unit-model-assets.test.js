@@ -24,7 +24,10 @@ import {
   nearPosesUrl,
 } from '../src/layers/flights/assets/nearAssets.js';
 import OFFICIAL_BASE_TYPES from '../src/layers/flights/assets/fsltlOfficialBases.json';
-import { setRegistrationIndex } from '../src/layers/flights/assets/fsltlNearExtra.js';
+import {
+  registrationLookup,
+  setRegistrationIndex,
+} from '../src/layers/flights/assets/fsltlNearExtra.js';
 import { nearModelSpec } from '../src/layers/flights/modelSpec.js';
 import { waitForCesiumRuntime } from '../src/adapter/cesium/runtime.js';
 
@@ -214,6 +217,68 @@ test('FSLTL near assets are enabled after acceptance', () => {
   assert.equal(nearPosesUrl('b789'), '/models/fsltl/b789/b789.poses.json');
 });
 
+test('near livery textures resolve registration and single-variant fallbacks', () => {
+  // 注册号专属贴图：前缀/内部编号不匹配时仍应命中真实涂装，而不是白模。
+  assert.equal(
+    nearLiveryTexUrl('a20n', 'FFT', 'N316FR'),
+    '/models/fsltl/tex/a20n_FFT_316.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('a21n', 'CFG', 'D-ANMW'),
+    '/models/fsltl/tex/a21n_CFG_ISLAND.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('a21n', 'CFG', 'D-ANLA'),
+    '/models/fsltl/tex/a21n_CFG_SUNSHINE.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('a320', 'FHY', 'TC-FHI'),
+    '/models/fsltl/tex/a320_FHY_FHI.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('b737', 'SWA', 'N955WN'),
+    '/models/fsltl/tex/b737_SWA_ARIZONA_ONE.webp',
+  );
+  // 同一注册号有历史/现役两套时，按当前航司码选择对应贴图。
+  assert.equal(
+    nearLiveryTexUrl('b738', 'NOZ', 'LN-NIB'),
+    '/models/fsltl/tex/b738_NOZ_HANSSEN.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('b738', 'NAN', 'LN-NIB'),
+    '/models/fsltl/tex/b738_NAN_HANSSEN_VTSM.webp',
+  );
+  // 只有带后缀的单张贴图时不再返回 null；SWA 无注册号默认标准涂装而非彩绘。
+  assert.equal(
+    nearLiveryTexUrl('a319', 'SAS'),
+    '/models/fsltl/tex/a319_SAS_OC.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('a21n', 'RZO'),
+    '/models/fsltl/tex/a21n_RZO_TSF.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('a320', 'BAW'),
+    '/models/fsltl/tex/a320_BAW_IAE.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('b737', 'SWA'),
+    '/models/fsltl/tex/b737_SWA_BW.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('crj7', 'EDV'),
+    '/models/fsltl/tex/crj7_DAL.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('e170', 'AFR'),
+    '/models/fsltl/tex/e170_HOP.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('e75l', 'QXE'),
+    '/models/fsltl/tex/e75l_ASA.webp',
+  );
+});
+
 test('all 63 official FSLTL base types are registered near families', () => {
   assert.equal(OFFICIAL_BASE_TYPES.length, 63);
   for (const code of OFFICIAL_BASE_TYPES) {
@@ -319,6 +384,20 @@ test(
     assert.equal(Object.keys(index.regs).length, 40832);
     assert.equal(index.special['B-306N'], 'A359:CSC_PANDA');
     assert.equal(index.special['B-5159'], 'B738F:CXA_AIR-ROAD');
+    // special 的合并键要能按单个注册号命中，并在 regs 缺失时反推出机型和航司。
+    assert.equal(registrationLookup('D-ANMW')?.special, 'A21N:CFG');
+    assert.equal(registrationLookup('D-ANMW')?.airline, 'CFG');
+    assert.equal(registrationLookup('D-ANMW')?.type, 'A21N');
+    setRegistrationIndex({
+      regs: {},
+      special: { 'D-TEST、D-TEST2': 'A21N:CFG' },
+    });
+    assert.deepEqual(registrationLookup('D-TEST2'), {
+      airline: 'CFG',
+      type: 'A21N',
+      special: 'A21N:CFG',
+    });
+    setRegistrationIndex(index);
     const a359 = nearModelSpec(
       { geometryKey: 'a359', modelKey: 'a359' },
       { registration: 'B-306N', typeCode: '', callsign: '' },
