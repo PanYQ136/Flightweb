@@ -32,10 +32,10 @@ export const EXTRA_ALIASES = Object.freeze({
 export const EXTRA_OFFICIAL_TYPES = Object.freeze({
   dhc6: Object.freeze({
     family: 'dhc6',
-    liveryMode: 'baked',
+    liveryMode: 'shader',
     base: `${OFFICIAL}DHC6.glb`,
     anchors: Object.freeze({ bellyM: 1.54, radiusM: 13.3 }),
-    liveryReady: false,
+    liveryReady: true,
     poses: `${ROOT}dhc6.poses.json`,
   }),
   p28a: Object.freeze({

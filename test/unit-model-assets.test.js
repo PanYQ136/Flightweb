@@ -318,7 +318,7 @@ test(
     setRegistrationIndex(index);
     assert.equal(Object.keys(index.regs).length, 40832);
     assert.equal(index.special['B-306N'], 'A359:CSC_PANDA');
-    assert.equal(index.special['B-5159'], 'B738F:CXA');
+    assert.equal(index.special['B-5159'], 'B738F:CXA_AIR-ROAD');
     const a359 = nearModelSpec(
       { geometryKey: 'a359', modelKey: 'a359' },
       { registration: 'B-306N', typeCode: '', callsign: '' },
@@ -342,7 +342,54 @@ test(
       { registration: 'B-5159', typeCode: '', callsign: '' },
     );
     assert.equal(b738f.nearFamily, 'b738f');
-    assert.equal(b738f.url, '/models/fsltl/baked/B738F_CXA.glb');
+    assert.equal(b738f.url, '/models/fsltl/official/B738F.glb');
+    assert.equal(b738f.liveryMode, 'shader');
+    assert.equal(
+      b738f.liveryTex,
+      '/models/fsltl/tex/b738f_CXA_AIR-ROAD.webp',
+    );
+    const a21nAgh = nearModelSpec(
+      { geometryKey: 'a21n', modelKey: 'a21n' },
+      {
+        registration: '4X-AGH',
+        typeCode: 'A21N',
+        airlineIcao: 'AIZ',
+        callsign: 'AIZ123',
+      },
+    );
+    assert.equal(a21nAgh.url, '/models/fsltl/official/A21N.glb');
+    assert.equal(a21nAgh.liveryTex, '/models/fsltl/tex/a21n_AIZ_4X-AGH.webp');
+    const a21nAgk = nearModelSpec(
+      { geometryKey: 'a21n', modelKey: 'a21n' },
+      {
+        registration: '4X-AGK',
+        typeCode: 'A21N',
+        airlineIcao: 'AIZ',
+        callsign: 'AIZ456',
+      },
+    );
+    assert.equal(a21nAgk.liveryTex, '/models/fsltl/tex/a21n_AIZ_4X-AGK.webp');
+    const b77lfKalitta = nearModelSpec(
+      { geometryKey: 'b77lf', modelKey: 'b77lf' },
+      {
+        registration: 'N795CK',
+        typeCode: 'B77LF',
+        airlineIcao: 'CKS',
+        callsign: 'CKS901',
+      },
+    );
+    assert.equal(b77lfKalitta.url, '/models/fsltl/official/B77LF.glb');
+    assert.equal(
+      b77lfKalitta.liveryTex,
+      '/models/fsltl/tex/b77lf_CKS_KALITTA-NC.webp',
+    );
+    const dhc6 = nearModelSpec(
+      { geometryKey: 'dhc6', modelKey: 'dhc6' },
+      { typeCode: 'DHC6', airlineIcao: 'AUR', callsign: 'AUR123' },
+    );
+    assert.equal(dhc6.url, '/models/fsltl/official/DHC6.glb');
+    assert.equal(dhc6.liveryMode, 'shader');
+    assert.equal(dhc6.liveryTex, '/models/fsltl/tex/dhc6_AUR.webp');
     // 显式 meta.typeCode 与 UI 标签同源：注册号索引冲突时必须优先 meta，
     // 否则会出现“标签 B77W、机体 B789”的错配。用注入索引构造真实冲突。
     const fullIndex = JSON.parse(

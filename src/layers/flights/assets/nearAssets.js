@@ -403,6 +403,15 @@ export function nearLiveryTexUrl(family, airline, registration) {
   }
   const code = String(airline || '').toUpperCase();
   if (!code) return null;
+  // 注册号级变体（如 a21n_AIZ_4X-AGH.webp）：同航司不同机尾号各有独立涂装时，
+  // 先按 <family>_<航司>_<注册号> 精确命中，再走通用航司回退。
+  const reg = String(registration || '')
+    .trim()
+    .toUpperCase();
+  if (/^[A-Z0-9]{3}$/.test(code) && reg) {
+    const regFile = resolveFsltlTexture(`${textureFamily}_${code}_${reg}`);
+    if (regFile) return `${NEAR_ROOT}tex/${regFile}`;
+  }
   // 精确 → 去后缀，两级回退（与 liveryCandidates 同口径）。先让
   // AAN_VA/AIC_VTI 这类带变体后缀的航司命中真实贴图，再退回基名。
   const exactFile = resolveFsltlTexture(`${textureFamily}_${code}`);
@@ -489,6 +498,18 @@ export function nearBakedLiveryUrl(family, airline, registration) {
   // 注册号级特殊涂装优先：只认同机型且 baked 清单里真实存在的包。
   const special = nearSpecialBakedLiveryUrl(family, registration);
   if (special) return special;
+  // 特殊涂装没有 baked 包、但已有专属 shader 贴图（如 B-5159 → CXA_AIR-ROAD）时，
+  // 不能退回同航司的通用 baked 整机，否则会盖掉专属涂装贴图。
+  const specialRaw = registrationLookup(registration)?.special;
+  if (specialRaw) {
+    const [specialType] = String(specialRaw).split(':');
+    if (
+      specialType === typeCode &&
+      nearLiveryTexUrl(family, airline, registration)
+    ) {
+      return null;
+    }
+  }
   const base = code.split('_')[0];
   const hit =
     list.find((item) => item === code) ||
