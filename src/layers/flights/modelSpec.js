@@ -448,11 +448,26 @@ const NEAR_FAMILY_BY_TYPE = Object.freeze({
   A319: 'a319',
 });
 
+/**
+ * 同航司精确机型缺少完整涂装时的官方邻近机型替代：
+ * - CRK（香港航空）A321 无 FSLTL-Liveries 完整涂装，硬把 A320 贴图套到 A321
+ *   机身会因两套 FAIB UV 图集不同而出现黑块/错位；改用同航司 A320 官方完整
+ *   涂装整机（A320_CRK.glb），几何、贴图、姿态表同源，视觉完整。
+ * 键为 `<航司ICAO>:<型号码>`。
+ */
+const NEAR_FAMILY_BY_AIRLINE_TYPE = Object.freeze({
+  'CRK:A321': 'a320',
+});
+
 /** 远景规格 → 近景家族；未覆盖的家族返回 null（保持远景）。 */
 export function nearFamilyFor(farSpec, meta) {
   if (!isNearTierEnabled()) return null;
   const key = farSpec?.geometryKey || farSpec?.modelKey || '';
   const type = typeCodeFor(meta);
+  const airlineType = `${paintAirlineIcao(meta)}:${type}`;
+  if (NEAR_FAMILY_BY_AIRLINE_TYPE[airlineType]) {
+    return NEAR_FAMILY_BY_AIRLINE_TYPE[airlineType];
+  }
   if (NEAR_FAMILY_BY_TYPE[type]) return NEAR_FAMILY_BY_TYPE[type];
   // 已转换 GLB 的机型：型号码小写即家族目录名，不再需要逐条维护映射表。
   const lower = type.toLowerCase();

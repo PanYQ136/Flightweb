@@ -39,11 +39,12 @@ test('R22 近景底模无该航司整机涂装时保留近景几何', () => {
     typeCode: 'B738',
     airlineIcao: 'AAL',
   });
-  // 近景没有 AAL 的 baked GLB，但底模 + FSLTL 贴图仍在近景渲染，
+  // 近景没有 AAL 的 baked GLB，但官方底模 + FSLTL 贴图仍在近景渲染，
   // 不能因为远景有整机涂装就退回远景（会丢失起落架/襟翼节点）。
+  // 近景底模必须用与 FSLTL 外部贴图 UV 同源的官方底模（wide 底模会整机发白）。
   assert.ok(near);
-  assert.equal(near.url, '/models/fsltl/b738/b738-wide.glb');
-  assert.equal(near.baseUrl, '/models/fsltl/b738/b738-wide.glb');
+  assert.equal(near.url, '/models/fsltl/official/B738.glb');
+  assert.equal(near.baseUrl, '/models/fsltl/official/B738.glb');
   assert.equal(near.liveryTex, '/models/fsltl/tex/b738_AAL.webp');
   assert.equal(near.livery, true);
 });
