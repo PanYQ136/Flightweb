@@ -11,6 +11,8 @@ import {
   nearPosesUrl,
   liveryPosesUrl,
   liftPoseGroupsFor,
+  nearGearHideNodes,
+  nearSpinnerPreferSlowKinds,
 } from './assets/nearAssets.js';
 import {
   createPoseDriver,
@@ -410,6 +412,12 @@ export function createTrackedModelDriver({
                       // rest/转轴门禁已能保证成品节点安全。
                       skipFlaps: hingeFlapFamily,
                       skipLiftDevices: false,
+                      // DHC6：无起落架动画通道 → 收轮态隐藏轮腿；螺桨真实几何
+                      // 在 PropSlow 通道，需优先保留 slow 轨道。
+                      gearHideNodes: nearGearHideNodes(trackedSpec.nearFamily),
+                      spinnerPreferSlowKinds: nearSpinnerPreferSlowKinds(
+                        trackedSpec.nearFamily,
+                      ),
                     },
                   );
                   m._gevPoseCount = flightState.tracking.poseDriver.nodeCount;

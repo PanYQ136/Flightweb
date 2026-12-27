@@ -37,6 +37,24 @@ export const EXTRA_OFFICIAL_TYPES = Object.freeze({
     anchors: Object.freeze({ bellyM: 1.54, radiusM: 13.3 }),
     liveryReady: true,
     poses: `${ROOT}dhc6.poses.json`,
+    /**
+     * DHC6 官方 GLB 没有起落架收放动画通道（dhc6.poses.json 只有轮转/转向/
+     * 螺旋桨/襟翼），轮腿始终按默认落地姿态悬在机腹下。巡航时按 gear 状态
+     * 隐藏整组起落架节点；接地/进近放轮时恢复，避免高空巡航挂轮穿帮。
+     */
+    gearHideNodes: Object.freeze([
+      'Struts.Main',
+      'Wheel.L',
+      'Wheel.R',
+      'Wheel.Front',
+      'Struts.Front',
+    ]),
+    /**
+     * DHC6 的 PropBlur_L/R 通道指向无网格的占位节点 PropSpin_*，真正带
+     * 螺旋桨几何的是 PropSlow_L/R → Propellers_L/R；旋转类去重时优先保留
+     * 慢车通道，否则真实桨叶会被丢弃、巡航时静止成黑块。
+     */
+    spinnerPreferSlowKinds: Object.freeze(['prop']),
   }),
   p28a: Object.freeze({
     family: 'p28a',

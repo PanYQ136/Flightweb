@@ -9,7 +9,10 @@ import { modelNodeName } from './cesiumModelNodes.js';
  * 构建持续旋转类列表。一个节点只交给一条轨道（blur 与 slow 变体常指向同一
  * 节点，叠加会双倍转速）；轮组按多数轴过滤，避免转向件被按滚动轨道甩出。
  */
-export function buildPoseSpinners(anims) {
+export function buildPoseSpinners(anims, options = {}) {
+  const preferSlowKinds = new Set(
+    (options.preferSlowKinds || []).map((k) => String(k).toLowerCase()),
+  );
   const spinners = [];
   const claimedNodes = new Set();
   const spinnerDropped = [];
@@ -63,12 +66,26 @@ export function buildPoseSpinners(anims) {
       });
     }
   }
-  // 同 kind 既有快转又有慢车变体时只留快转，避免两套轨道各转各的。
+  // 同 kind 既有快转又有慢车变体时默认只留快转，避免两套轨道各转各的。
+  // 少数机型（DHC6）的快转 blur 通道指向无网格占位节点，真实桨叶挂在 slow
+  // 通道上；此时按族配置优先保留 slow，否则桨叶会被静默丢弃。
   for (const kind of new Set(spinners.map((s) => s.kind))) {
-    if (spinners.some((s) => s.kind === kind && !s.slow)) {
-      for (let i = spinners.length - 1; i >= 0; i--) {
-        if (spinners[i].kind === kind && spinners[i].slow)
-          spinners.splice(i, 1);
+    const preferSlow = preferSlowKinds.has(kind);
+    const hasPreferred = spinners.some(
+      (s) => s.kind === kind && Boolean(s.slow) === preferSlow,
+    );
+    if (!hasPreferred) continue;
+    for (let i = spinners.length - 1; i >= 0; i--) {
+      if (
+        spinners[i].kind === kind &&
+        Boolean(spinners[i].slow) !== preferSlow
+      ) {
+        spinnerDropped.push({
+          kind,
+          name: spinners[i].name,
+          why: preferSlow ? 'prefer-slow' : 'prefer-fast',
+        });
+        spinners.splice(i, 1);
       }
     }
   }

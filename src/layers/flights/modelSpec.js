@@ -472,6 +472,9 @@ export function nearFamilyFor(farSpec, meta) {
   // 已转换 GLB 的机型：型号码小写即家族目录名，不再需要逐条维护映射表。
   const lower = type.toLowerCase();
   if (lower && hasNearAssets(lower)) return lower;
+  // 型号码未单独登记时（如 B38M/B39M 等 MAX 系列），用远景家族壳的
+  // geometryKey 对齐近景家族（B38M → b737），否则会绕过 FSLTL 近景整机涂装。
+  if (key && hasNearAssets(key)) return key;
   return NEAR_FAMILY_BY_MODEL[key] || null;
 }
 

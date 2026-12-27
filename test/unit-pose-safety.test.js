@@ -8,6 +8,11 @@ import {
   trackStartDeltaDeg,
   trackTranslationRangeM,
 } from '../src/layers/flights/poseSafety.js';
+import { buildPoseSpinners } from '../src/layers/flights/aircraftPoseSpinners.js';
+import {
+  nearGearHideNodes,
+  nearSpinnerPreferSlowKinds,
+} from '../src/layers/flights/assets/nearAssets.js';
 
 test('lift channel classifier distinguishes flaps, slats and non-lift channels', () => {
   assert.equal(
@@ -92,4 +97,45 @@ test('track translation range measures max displacement from the first key', () 
   assert.equal(trackTranslationRangeM(tracks), 0.5);
   assert.equal(trackTranslationRangeM({}), 0);
   assert.equal(trackTranslationRangeM(null), 0);
+});
+
+test('spinner dedup keeps the real DHC6 prop geometry channel when asked to prefer slow', () => {
+  const blurNode = { name: 'PropSpin_L' };
+  const slowNode = { name: 'Propellers_L' };
+  const anims = [
+    {
+      name: 'PropBlur_L',
+      tmax: 4,
+      nodes: [{ node: blurNode, tracks: {}, rest: {} }],
+    },
+    {
+      name: 'PropSlow_L',
+      tmax: 4,
+      nodes: [{ node: slowNode, tracks: {}, rest: {} }],
+    },
+  ];
+  const defaultOut = buildPoseSpinners(anims);
+  assert.deepEqual(
+    defaultOut.spinners.map((s) => s.name),
+    ['PropBlur_L'],
+  );
+  const dhc6Out = buildPoseSpinners(anims, { preferSlowKinds: ['prop'] });
+  assert.deepEqual(
+    dhc6Out.spinners.map((s) => s.name),
+    ['PropSlow_L'],
+  );
+  assert.equal(dhc6Out.spinners[0].slow, true);
+  assert.ok(
+    dhc6Out.spinnerDropped.some(
+      (d) => d.name === 'PropBlur_L' && d.why === 'prefer-slow',
+    ),
+  );
+  assert.deepEqual(nearGearHideNodes('dhc6'), [
+    'Struts.Main',
+    'Wheel.L',
+    'Wheel.R',
+    'Wheel.Front',
+    'Struts.Front',
+  ]);
+  assert.deepEqual(nearSpinnerPreferSlowKinds('dhc6'), ['prop']);
 });

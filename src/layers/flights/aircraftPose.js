@@ -65,6 +65,8 @@ export function createPoseDriver(model, poseMap, options = {}) {
     skipLiftDevices = false,
     family = '',
     liftGroups = null,
+    gearHideNodes = null,
+    spinnerPreferSlowKinds = null,
   } = options;
   // 官方 GLB 用通用名承载的升力面通道：name -> 'flaps' | 'slats'。
   // 这些通道里的节点已经是带四元数的铰链 pivot（部分为蒙皮骨），只是名字
@@ -432,6 +434,11 @@ export function createPoseDriver(model, poseMap, options = {}) {
     skipFlaps = false,
   } = {}) {
     applyGroup('gear', gear);
+    if (gearHide.length) {
+      // 收轮过程保持可见，接近全收（gear→0）后整组隐藏；放轮一开始即恢复。
+      const showGear = Number(gear) > 0.02;
+      for (const node of gearHide) node.show = showGear;
+    }
     if (!skipFlaps) applyGroup('flaps', flaps);
     applyGroup('slats', slats === null ? flaps : slats);
     applyGroup('doors', doors);
@@ -455,7 +462,16 @@ export function createPoseDriver(model, poseMap, options = {}) {
     for (const a of reverserAnims) applyAnim(a, reverser);
   }
 
-  const { spinners, spinnerDropped } = buildPoseSpinners(anims);
+  const spinnerOpts = spinnerPreferSlowKinds?.length
+    ? { preferSlowKinds: spinnerPreferSlowKinds }
+    : undefined;
+  const { spinners, spinnerDropped } = buildPoseSpinners(anims, spinnerOpts);
+  // 无起落架动画通道的机型（DHC6）：收轮态隐藏整组轮腿节点，放轮时恢复。
+  const gearHide = [];
+  for (const name of gearHideNodes || []) {
+    const node = model.getNode?.(name);
+    if (node) gearHide.push(node);
+  }
 
   function update(dt, state = {}) {
     updatePoseSpinners(spinners, byName, dt, state, applyNode);
@@ -464,6 +480,7 @@ export function createPoseDriver(model, poseMap, options = {}) {
   /** 恢复全部节点原始变换（官方：matrix 置 undefined 即还原） */
   function reset() {
     for (const a of anims) for (const nd of a.nodes) nd.node.matrix = undefined;
+    for (const node of gearHide) node.show = true;
   }
 
   const diagnostics = createPoseDiagnostics({
@@ -497,6 +514,9 @@ export function createPoseDriver(model, poseMap, options = {}) {
     },
     get nodeCount() {
       return diagnostics.nodeCount;
+    },
+    get gearHiddenCount() {
+      return gearHide.length;
     },
     get spinnerCount() {
       return diagnostics.spinnerCount;

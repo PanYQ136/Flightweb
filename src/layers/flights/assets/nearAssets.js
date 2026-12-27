@@ -384,6 +384,16 @@ export function nearLiveryMode(family) {
   return NEAR_MODULE.types[family]?.liveryMode || 'baked';
 }
 
+/** 起落架缺少动画通道、需在收轮态整组隐藏的节点名（DHC6）。 */
+export function nearGearHideNodes(family) {
+  return NEAR_MODULE.types[family]?.gearHideNodes || null;
+}
+
+/** 旋转通道去重时需要优先保留慢车轨道的类别（DHC6 的真实桨叶在 PropSlow）。 */
+export function nearSpinnerPreferSlowKinds(family) {
+  return NEAR_MODULE.types[family]?.spinnerPreferSlowKinds || null;
+}
+
 /**
  * 真涂装贴图地址：`/models/fsltl/tex/<family>_<CODE>.webp`（未转换的保留 `.png`）。
  *

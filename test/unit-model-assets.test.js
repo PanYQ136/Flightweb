@@ -344,10 +344,7 @@ test(
     assert.equal(b738f.nearFamily, 'b738f');
     assert.equal(b738f.url, '/models/fsltl/official/B738F.glb');
     assert.equal(b738f.liveryMode, 'shader');
-    assert.equal(
-      b738f.liveryTex,
-      '/models/fsltl/tex/b738f_CXA_AIR-ROAD.webp',
-    );
+    assert.equal(b738f.liveryTex, '/models/fsltl/tex/b738f_CXA_AIR-ROAD.webp');
     const a21nAgh = nearModelSpec(
       { geometryKey: 'a21n', modelKey: 'a21n' },
       {
@@ -390,6 +387,14 @@ test(
     assert.equal(dhc6.url, '/models/fsltl/official/DHC6.glb');
     assert.equal(dhc6.liveryMode, 'shader');
     assert.equal(dhc6.liveryTex, '/models/fsltl/tex/dhc6_AUR.webp');
+    // 737 MAX（B38M）没有 b38m 近景目录，必须按远景家族壳 b737 进入近景，
+    // 否则上海航空 CSH844 这类 MAX 8 航班会绕过 FSLTL 整机涂装。
+    const max8Csh = nearModelSpec(
+      { geometryKey: 'b737', modelKey: 'b737' },
+      { typeCode: 'B38M', callsign: 'CSH844', airlineIcao: 'CSH' },
+    );
+    assert.equal(max8Csh.nearFamily, 'b737');
+    assert.equal(max8Csh.url, '/models/fsltl/baked/B737_CSH.glb');
     // 显式 meta.typeCode 与 UI 标签同源：注册号索引冲突时必须优先 meta，
     // 否则会出现“标签 B77W、机体 B789”的错配。用注入索引构造真实冲突。
     const fullIndex = JSON.parse(
