@@ -430,12 +430,38 @@ function specialLivery(registration) {
   return type && code ? { type: type.toUpperCase(), code } : null;
 }
 
-/** 机型 + 航司涂装；注册号特殊涂装优先，该航司没做就返回 null。 */
+/** 注册号专属涂装命中已烘焙整机表：byReg 给出同机型贴图代号且清单里有该 GLB 时返回 URL。 */
+function nearRegBakedLivery(table, family, registration) {
+  const reg = normalizeRegistration(registration);
+  if (!reg || !table) return null;
+  const familyName = String(family || '').toLowerCase();
+  const hit =
+    FSLTL_LIVERY_TEXTURES.byReg?.[`${familyName.toUpperCase()}:${reg}`];
+  const stems = Array.isArray(hit) ? hit : [hit].filter(Boolean);
+  const prefix = `${familyName}_`;
+  for (const stem of stems) {
+    const s = String(stem || '');
+    if (!s.startsWith(prefix)) continue;
+    const code = s.slice(prefix.length);
+    if (table[code]) return table[code];
+  }
+  return null;
+}
+
+/** 机型 + 航司涂装；注册号专属整机/特殊涂装优先，该航司没做就返回 null。 */
 export function nearLiveryUrl(family, airline, registration) {
   if (!FSLTL_NEAR_ENABLED) return null;
   const type = NEAR_MODULE.types[family];
   if (!type) return null;
   const table = type.liveries || {};
+  // byReg 能区分同航司多套注册号专属涂装（如 B789 的 ANZ_BL / QFA_100 /
+  // LOT_INDEPENDENCE / RXI_INDIGO / QFA_2），优先于 reg-index 的通用航司码。
+  const regBaked = nearRegBakedLivery(
+    table,
+    type.family || family,
+    registration,
+  );
+  if (regBaked) return regBaked;
   const special = specialLivery(registration);
   if (
     special &&

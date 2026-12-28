@@ -206,6 +206,27 @@ test('FSLTL near assets are enabled after acceptance', () => {
     nearLiveryUrl('b789', 'CCA'),
     '/models/fsltl/b789/liveries/CCA.glb',
   );
+  // 注册号专属整机必须优先于航司通用 GLB（含 reg-index 只给通用码的情况）。
+  assert.equal(
+    nearLiveryUrl('b789', 'ANZ', 'ZK-ZNE'),
+    '/models/fsltl/b789/liveries/ANZ_BL.glb',
+  );
+  assert.equal(
+    nearLiveryUrl('b789', 'QFA', 'VH-ZND'),
+    '/models/fsltl/b789/liveries/QFA_2.glb',
+  );
+  assert.equal(
+    nearLiveryUrl('b789', 'QFA', 'VH-ZNJ'),
+    '/models/fsltl/b789/liveries/QFA_100.glb',
+  );
+  assert.equal(
+    nearLiveryUrl('b789', 'LOT', 'SP-LSC'),
+    '/models/fsltl/b789/liveries/LOT_INDEPENDENCE.glb',
+  );
+  assert.equal(
+    nearLiveryUrl('b789', 'RXI', 'HZ-RXAK'),
+    '/models/fsltl/b789/liveries/RXI_INDIGO.glb',
+  );
   assert.equal(
     nearLiveryTexUrl('b789', 'CCA'),
     '/models/fsltl/tex/b789_CCA.png',
