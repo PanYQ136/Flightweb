@@ -22,6 +22,7 @@ import {
   nearLiveryUrl,
   nearModelUrl,
   nearPosesUrl,
+  liveryPosesUrl,
 } from '../src/layers/flights/assets/nearAssets.js';
 import OFFICIAL_BASE_TYPES from '../src/layers/flights/assets/fsltlOfficialBases.json';
 import {
@@ -215,6 +216,20 @@ test('FSLTL near assets are enabled after acceptance', () => {
     '/models/fsltl/tex/a20n_AAN_VA.webp',
   );
   assert.equal(nearPosesUrl('b789'), '/models/fsltl/b789/b789.poses.json');
+  // 涂装 GLB 姿态表：B789 用 official 节点重映射表，A388 用同目录逐涂装表，
+  // SU95 无逐涂装表时返回 null 以回落族级 su95.poses.json（不能拼 404）。
+  assert.equal(
+    liveryPosesUrl('/models/fsltl/b789/liveries/CSH.glb', 'b789'),
+    '/models/fsltl/b789/b789-livery.poses.json',
+  );
+  assert.equal(
+    liveryPosesUrl('/models/fsltl/a388/liveries/SIA.glb', 'a388'),
+    '/models/fsltl/a388/liveries/SIA.poses.json',
+  );
+  assert.equal(
+    liveryPosesUrl('/models/fsltl/su95/liveries/SDM.glb', 'su95'),
+    null,
+  );
 });
 
 test('near livery textures resolve registration and single-variant fallbacks', () => {

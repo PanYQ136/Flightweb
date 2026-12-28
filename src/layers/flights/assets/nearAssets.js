@@ -673,16 +673,29 @@ export function nearPosesUrl(family) {
 }
 
 /**
- * 真涂装 GLB 自带的姿态表：与 GLB 同目录同名，仅扩展名换成 .poses.json。
+ * 涂装 GLB 专用姿态表。
  * A388 的 32 套 baked 涂装节点名是 libxplanemp/controls/*，与底模
- * custom_anim_* 命名不同，必须按涂装自己的动画通道生成姿态表；否则
- * 起落架/襟翼永远不动。
+ * custom_anim_* 命名不同，必须按涂装自己的动画通道生成同名姿态表。
+ *
+ * B789 涂装 GLB 由 official/B789.glb（369 节点）重烘，节点编号/动画后缀与
+ * b789-wide.glb（b789-anim.glb，352 节点）不同，不能复用族级 b789.poses.json；
+ * 使用按世界坐标与语义通道重映射到 official 节点名的 b789-livery.poses.json。
+ *
+ * 其余家族（如 SU95）没有逐涂装姿态表，返回 null，由调用方回落族级姿态表。
  */
-export function liveryPosesUrl(liveryUrl) {
+const LIVERY_POSES_OVERRIDE = Object.freeze({
+  b789: `${NEAR_ROOT}b789/b789-livery.poses.json`,
+});
+const PER_LIVERY_POSES_FAMILIES = new Set(['a388']);
+
+export function liveryPosesUrl(liveryUrl, family) {
   if (!FSLTL_NEAR_ENABLED || !liveryUrl) return null;
-  return /\.glb$/i.test(liveryUrl)
-    ? liveryUrl.replace(/\.glb$/i, '.poses.json')
-    : null;
+  if (!/\.glb$/i.test(liveryUrl)) return null;
+  const code = String(family || '').toLowerCase();
+  const override = LIVERY_POSES_OVERRIDE[code];
+  if (override) return override;
+  if (!PER_LIVERY_POSES_FAMILIES.has(code)) return null;
+  return liveryUrl.replace(/\.glb$/i, '.poses.json');
 }
 
 /** 近景机型锚点（腹部/半径），供渲染层按真实尺寸摆位。 */

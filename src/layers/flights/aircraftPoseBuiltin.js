@@ -18,7 +18,7 @@ export function createBuiltinAnimDriver(model, options = {}) {
     freezeLiftPercent = false,
   } = options;
   const state = {
-    gear: 1,
+    gear: family === 'a388' ? 0 : 1,
     flaps: 0,
     slats: 0,
     spoiler: 0,
@@ -45,9 +45,12 @@ export function createBuiltinAnimDriver(model, options = {}) {
     if (/speed_brake|spoiler/i.test(name)) return state.spoiler;
     if (/reverser/i.test(name)) return state.reverser;
     if (/door/i.test(name)) return state.doors;
-    // 涂装的 gear_ratio：0=放下、1=收起（与运行时 gear 语义相反）。
+    // 涂装的 gear_ratio：0=收起、1=放下（与运行时 gear 语义一致）。
+    // A388 涂装 GLB（libxplanemp）实测 t=1 把起落架沿 -Y 下移 2.43 m，
+    // 是放下而非收起；旧注释写反导致巡航放轮、地面收轮。
+    // 其余走内置动画的家族沿用旧约定（0=放下、1=收起）。
     if (/gear_ratio|gear_deflection|tire_vertical/i.test(name))
-      return 1 - state.gear;
+      return family === 'a388' ? state.gear : 1 - state.gear;
     if (/tire_rotation|nws|yoke|engine_rotation/i.test(name)) return 0;
     return 0;
   };
@@ -67,7 +70,7 @@ export function createBuiltinAnimDriver(model, options = {}) {
     }
   }
   function setState({
-    gear = 1,
+    gear = family === 'a388' ? 0 : 1,
     flaps = 0,
     slats = null,
     doors = 0,
@@ -83,7 +86,8 @@ export function createBuiltinAnimDriver(model, options = {}) {
     for (const name of targets.keys()) targets.set(name, targetFor(name));
   }
   function reset() {
-    state.gear = 1;
+    // 全部动画通道回到时间 0；A388 的 0 表示起落架收起，其余族沿用 0=放下。
+    state.gear = family === 'a388' ? 0 : 1;
     state.flaps = 0;
     state.slats = 0;
     state.spoiler = 0;

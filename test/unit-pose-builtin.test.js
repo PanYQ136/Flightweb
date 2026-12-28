@@ -71,10 +71,13 @@ test('reset clears closure state so subsequent setLiftPercent does not restore o
     doors: 0.4,
   });
 
-  assert.equal(model.timeOf('libxplanemp/controls/gear_ratio'), 1);
+  // A388 涂装 gear_ratio：0=收起、1=放下，与运行时 gear 同向。
+  assert.equal(model.timeOf('libxplanemp/controls/gear_ratio'), 0);
   assert.equal(model.timeOf('libxplanemp/controls/speed_brake'), 0.7);
   assert.equal(model.timeOf('libxplanemp/controls/reverser'), 0.6);
   assert.equal(model.timeOf('libxplanemp/controls/door'), 0.4);
+  driver.setState({ gear: 1 });
+  assert.equal(model.timeOf('libxplanemp/controls/gear_ratio'), 1);
 
   driver.reset();
   driver.setLiftPercent(0.5);
@@ -85,6 +88,29 @@ test('reset clears closure state so subsequent setLiftPercent does not restore o
   assert.equal(model.timeOf('libxplanemp/controls/speed_brake'), 0);
   assert.equal(model.timeOf('libxplanemp/controls/reverser'), 0);
   assert.equal(model.timeOf('libxplanemp/controls/door'), 0);
+});
+
+test('A388 gear ratio uses 0=up / 1=down while legacy builtin families stay inverted', () => {
+  const names = ['libxplanemp/controls/gear_ratio'];
+  const a388Model = createMockModel(names);
+  const a388Driver = createBuiltinAnimDriver(a388Model, { family: 'a388' });
+  a388Driver.setState({ flaps: 0.5 });
+  assert.equal(
+    a388Model.timeOf('libxplanemp/controls/gear_ratio'),
+    0,
+    'A388 omitted gear defaults to retracted',
+  );
+  a388Driver.setState({ gear: 1 });
+  assert.equal(a388Model.timeOf('libxplanemp/controls/gear_ratio'), 1);
+
+  const legacyModel = createMockModel(names);
+  const legacyDriver = createBuiltinAnimDriver(legacyModel, {
+    family: 'b738',
+  });
+  legacyDriver.setState({ gear: 0 });
+  assert.equal(legacyModel.timeOf('libxplanemp/controls/gear_ratio'), 1);
+  legacyDriver.setState({ gear: 1 });
+  assert.equal(legacyModel.timeOf('libxplanemp/controls/gear_ratio'), 0);
 });
 
 test('builtin driver getters work without relying on this binding', () => {

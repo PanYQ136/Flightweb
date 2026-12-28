@@ -312,15 +312,16 @@ export function createTrackedModelDriver({
           // 建驱动器后按航班状态写节点矩阵。不播 glTF 内置动画（转换时已剥离）。
           // 无 poses 表 = 该机型静置，不影响渲染，不熔断。
           if (trackedSpec.tier === 'near' && trackedSpec.nearFamily) {
-            // 涂装 GLB（/liveries/ 下的 baked 涂装）节点命名与底模不同，用涂装
-            // 自己的同名姿态表（GLB→.poses.json）；底模（*-wide.glb 等）必须回落
-            // 族级 poses 表（R25 修复：此前对 A388 底模也拼 a388-wide.poses.json，
-            // 404 导致底模 poseNodes=0、起落架/襟翼全静止）。
+            // 涂装 GLB（/liveries/ 下的 baked 涂装）优先用涂装专用姿态表：
+            // A388 为逐涂装同名 .poses.json，B789 为面向 official 节点名重映射的
+            // b789-livery.poses.json；无专用表（如 SU95）再回落族级 poses 表，
+            // 不能盲目拼一个不存在的 .poses.json 命中 404 后静置。
+            // 底模（*-wide.glb 等）仍走族级 poses 表。
             const isLiveryGlb = /\/liveries\//i.test(trackedSpec.url || '');
-            const poseUrl = isLiveryGlb
-              ? liveryPosesUrl(trackedSpec.url) ||
-                nearPosesUrl(trackedSpec.nearFamily)
-              : nearPosesUrl(trackedSpec.nearFamily);
+            const poseUrl =
+              (isLiveryGlb
+                ? liveryPosesUrl(trackedSpec.url, trackedSpec.nearFamily)
+                : null) || nearPosesUrl(trackedSpec.nearFamily);
             m._gevPoseUrl = poseUrl || null;
             const initPose = (driver) => {
               flightState.tracking.poseLastMs = 0;

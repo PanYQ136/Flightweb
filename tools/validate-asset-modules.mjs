@@ -249,7 +249,7 @@ async function scanNear() {
     for (const v of Object.values(type.variants || {})) urls.push(v);
     for (const livery of Object.values(type.liveries || {})) {
       urls.push(livery);
-      const poses = liveryPosesUrl(livery);
+      const poses = liveryPosesUrl(livery, type.family);
       if (poses) auxFiles.push(poses);
     }
   }
