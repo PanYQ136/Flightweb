@@ -31,7 +31,6 @@ import {
   nearLiveryUrl,
   nearModelUrl,
   nearSpecialBakedLiveryUrl,
-  isSf34Family,
 } from './assets/nearAssets.js';
 import { registrationLookup } from './assets/fsltlNearExtra.js';
 
@@ -512,29 +511,9 @@ export function nearModelSpec(farSpec, meta) {
     nearFamily: family,
   };
 
-  // SF34 家族：官方 SF34 已重烘（机翼/风挡/尾翼几何正常），且 sf34.poses.json
-  // 能命中 105/105 个节点，0/100% 有 2 块襟翼矩阵变化。原生动画优先；
-  // 2026-12-22 起不再保留 CSL 备用整机副本，官方底模缺失时按通用 near 路径降级。
-  if (isSf34Family(family)) {
-    const officialSf34 = nearOfficialBaseUrl(family);
-    if (officialSf34) {
-      return {
-        ...common,
-        url: officialSf34,
-        baseUrl: officialSf34,
-        liveryMode: 'baked',
-        livery: true,
-        selectedBase: false,
-        blendAmount: 0,
-        nativeRadiusM: 11.2,
-        bellyM: 7.4,
-        trailAnchorNative:
-          trailAnchorForModel(officialSf34) || common.trailAnchorNative,
-        visualCenterNative:
-          visualCenterForModel(officialSf34) || visualCenterForModel(baseUrl),
-      };
-    }
-  }
+  // SF34 家族不再提前返回整机 baked：官方 SF34.glb 内嵌的是 Cayman 默认
+  // 贴图，提前返回会让所有航司都显示同一套 Cayman 涂装并跳过 FSLTL 贴图。
+  // 这里继续走下面的 shader + 官方底模路线，按航司加载 sf34_*/sf34f_* 贴图。
 
   // 已烘整机涂装优先：UV 与贴图同源，避免「底模 UV 猜图集」这一层。
   // 只对清单里真实存在的 <TYPE>_<CODE>.glb 发 URL，未命中的航司继续走

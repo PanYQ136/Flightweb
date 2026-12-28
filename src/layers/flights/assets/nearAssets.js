@@ -499,6 +499,12 @@ export function nearSpinnerPreferSlowKinds(family) {
   return NEAR_MODULE.types[family]?.spinnerPreferSlowKinds || null;
 }
 
+/** B77L（客机）与 B77LF（777F 货机）共用 ICAO B77L，贴图前缀分两套。 */
+const FSLTL_TEXTURE_FAMILY_FALLBACKS = Object.freeze({
+  b77l: Object.freeze(['b77lf']),
+  b77lf: Object.freeze(['b77l']),
+});
+
 /**
  * 真涂装贴图地址：`/models/fsltl/tex/<family>_<CODE>.webp`（未转换的保留 `.png`）。
  *
@@ -511,6 +517,29 @@ export function nearLiveryTexUrl(family, airline, registration) {
   const type = NEAR_MODULE.types[family];
   if (!type) return null;
   const textureFamily = String(type.textureFamily || family).toLowerCase();
+  const families = FSLTL_TEXTURE_FAMILY_FALLBACKS[textureFamily]
+    ? [textureFamily, ...FSLTL_TEXTURE_FAMILY_FALLBACKS[textureFamily]]
+    : [textureFamily];
+  for (const tf of families) {
+    const hit = nearLiveryTexUrlForFamily(
+      tf,
+      type,
+      family,
+      airline,
+      registration,
+    );
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function nearLiveryTexUrlForFamily(
+  textureFamily,
+  type,
+  family,
+  airline,
+  registration,
+) {
   const reg = normalizeRegistration(registration);
   // 注册号专属贴图（含按注册号分发的特殊涂装）优先于航司通用贴图与
   // reg-index 的通用 special 码，避免 a21n_CFG_ISLAND 被 a21n_CFG 顶掉。

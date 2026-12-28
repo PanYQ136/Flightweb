@@ -313,6 +313,26 @@ test('near livery textures resolve registration and single-variant fallbacks', (
     nearLiveryTexUrl('e75l', 'QXE'),
     '/models/fsltl/tex/e75l_ASA.webp',
   );
+  // 777F 在航班数据里也标 B77L，B77L 家族需回退查找 b77lf_* 货机贴图。
+  assert.equal(
+    nearLiveryTexUrl('b77l', 'MQC_VA'),
+    '/models/fsltl/tex/b77lf_MQC_VA.webp',
+  );
+  assert.equal(
+    nearLiveryTexUrl('b77l', 'SVA'),
+    '/models/fsltl/tex/b77lf_SVA.webp',
+  );
+});
+
+test('SF34 uses shader livery path with official base and airline texture', () => {
+  const spec = nearModelSpec(
+    { geometryKey: 'a320', modelKey: 'a320', livery: true },
+    { typeCode: 'SF34', airlineIcao: 'CAY', callsign: 'CAY123' },
+  );
+  assert.equal(spec.nearFamily, 'sf34');
+  assert.equal(spec.liveryMode, 'shader');
+  assert.equal(spec.url, '/models/fsltl/official/SF34.glb');
+  assert.equal(spec.liveryTex, '/models/fsltl/tex/sf34_CAY.webp');
 });
 
 test('all 63 official FSLTL base types are registered near families', () => {
