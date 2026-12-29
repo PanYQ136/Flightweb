@@ -54,7 +54,7 @@
 ## 验收
 
 ```powershell
-node --test-concurrency=1 --import ./test/helpers/register-json-hooks.mjs --test test/unit.test.js
+node --test-concurrency=1 --import ./test/helpers/register-json-hooks.mjs --test test/unit-attitude-fleet.test.js
 npm run typecheck
 node scripts/run-ego.mjs scripts/verify-attitude-maneuvers-ego.mjs
 ```

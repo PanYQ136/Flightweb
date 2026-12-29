@@ -772,3 +772,88 @@ test('command dock search results and model stay outside the dock controller', (
   assert.doesNotMatch(read(dockRel), /cd-opt-/);
   assert.doesNotMatch(read(dockRel), /findCandidates\?\.\(entry\.icao24/);
 });
+
+test('view-perf parity references stay in one-way test helper modules', () => {
+  const perfRel = 'test/unit-view-perf.test.js';
+  const arbiterRel = 'test/helpers/view-perf-reference-label-arbiter.mjs';
+  const helpersRel = 'test/helpers/view-perf-reference-label-helpers.mjs';
+  const focusRel = 'test/helpers/view-perf-reference-focus.mjs';
+
+  assert.equal(extractExports(arbiterRel).has('ReferenceLabelArbiter'), true);
+  for (const name of [
+    'allocateLayerQuotas',
+    'normalizeAllocationStrategy',
+    'referenceAllocateLayerQuotas',
+    'referenceNormalizeAllocationStrategy',
+  ]) {
+    assert.equal(extractExports(helpersRel).has(name), true, name);
+  }
+  assert.equal(extractExports(focusRel).has('refFocus'), true);
+
+  assert.equal(importsTarget(perfRel, arbiterRel), true);
+  assert.equal(importsTarget(perfRel, helpersRel), true);
+  assert.equal(importsTarget(perfRel, focusRel), true);
+  assert.equal(importsTarget(arbiterRel, helpersRel), true);
+  assert.equal(importsTarget(arbiterRel, perfRel), false);
+  assert.equal(importsTarget(arbiterRel, focusRel), false);
+  assert.equal(importsTarget(helpersRel, arbiterRel), false);
+  assert.equal(importsTarget(helpersRel, perfRel), false);
+  assert.equal(importsTarget(helpersRel, focusRel), false);
+  assert.equal(importsTarget(focusRel, arbiterRel), false);
+  assert.equal(importsTarget(focusRel, helpersRel), false);
+  assert.equal(importsTarget(focusRel, perfRel), false);
+
+  // The frozen pre-refactor copies live only in the helper modules.
+  assert.doesNotMatch(read(perfRel), /pre-refactor labelArbiter \(verbatim/);
+  assert.doesNotMatch(read(perfRel), /class ReferenceLabelArbiter/);
+  assert.match(read(arbiterRel), /class LabelArbiter \{/);
+  assert.match(read(helpersRel), /function allocateLayerQuotasInto\(/);
+});
+
+test('unit.test.js attitude/fleet split stays separate from the core suite', () => {
+  const baseRel = 'test/unit.test.js';
+  const fleetRel = 'test/unit-attitude-fleet.test.js';
+  const testUnit = JSON.parse(read('package.json')).scripts['test:unit'];
+  for (const rel of [baseRel, fleetRel]) {
+    assert.equal(testUnit.includes(rel), true, rel);
+  }
+  assert.equal(importsTarget(fleetRel, 'src/domain/attitude.js'), true);
+  assert.equal(importsTarget(fleetRel, 'src/domain/modelInterpolation.js'), true);
+  assert.equal(importsTarget(baseRel, 'src/domain/attitude.js'), false);
+  assert.equal(importsTarget(baseRel, 'src/domain/modelInterpolation.js'), false);
+  assert.equal(hasFunctionDecl(baseRel, 'makeNode'), true);
+  assert.equal(hasFunctionDecl(fleetRel, 'makeNode'), false);
+});
+
+test('unit-ui-state dock motion split keeps dock tests in their own file', () => {
+  const baseRel = 'test/unit-ui-state.test.js';
+  const dockRel = 'test/unit-dock-tab-motion.test.js';
+  const testUnit = JSON.parse(read('package.json')).scripts['test:unit'];
+  for (const rel of [baseRel, dockRel]) {
+    assert.equal(testUnit.includes(rel), true, rel);
+  }
+  assert.equal(importsTarget(dockRel, 'src/ui/dockTabMotion.js'), true);
+  assert.equal(importsTarget(baseRel, 'src/ui/dockTabMotion.js'), false);
+  assert.doesNotMatch(read(baseRel), /dockTabMotion/);
+  assert.match(read(dockRel), /measureDockTabLabel/);
+});
+
+test('asset-opt common re-exports GLB diff helpers from a one-way module', () => {
+  const commonRel = 'tools/asset-opt/_common.mjs';
+  const diffRel = 'tools/asset-opt/_glb-diff.mjs';
+  for (const name of [
+    'stableJson',
+    'snapshotGlbJson',
+    'diffGlbSnapshots',
+    'diffGlbSemanticJson',
+  ]) {
+    assert.equal(extractExports(commonRel).has(name), true, name);
+    assert.equal(extractExports(diffRel).has(name), true, name);
+  }
+  assert.equal(importsTarget(commonRel, diffRel), true);
+  assert.equal(importsTarget(diffRel, commonRel), false);
+  assert.equal(hasFunctionDecl(commonRel, 'snapshotGlbJson'), false);
+  assert.equal(hasFunctionDecl(commonRel, 'diffGlbSemanticJson'), false);
+  assert.equal(hasFunctionDecl(diffRel, 'snapshotGlbJson'), true);
+  assert.equal(hasFunctionDecl(diffRel, 'diffGlbSemanticJson'), true);
+});

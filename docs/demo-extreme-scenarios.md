@@ -39,7 +39,7 @@
 - `src/sources/demo/fleet.js`：waypoint 路由度量、普通机队排除 waypoint、XTR1–XTR6 固定探针、`demoRow` 采样。
 - `src/ui/demoScenarioPanel.js` / `.css`：动态模拟面板、计划航线/已飞轨迹/事件节点、模型姿态、相机跟随。
 - `src/main.js`：仅 `?demo=...` 时动态挂载面板，暴露 `__variflightDemoScenario`。
-- `test/unit.test.js`：场景/探针/采样单测。
+- `test/unit-attitude-fleet.test.js`：场景/探针/采样单测（2026-12-29 自 `test/unit.test.js` 按职责拆出）。
 - `scripts/verify-extreme-scenarios-ego.mjs`：6 场景运行态验收与截图。
 
 普通 demo 机队只分配非 waypoint 航路（12 常规 + 4 姿态），避免 1000 架普通飞机去飞极端航路；极端航路只由固定探针和动态模拟器使用。

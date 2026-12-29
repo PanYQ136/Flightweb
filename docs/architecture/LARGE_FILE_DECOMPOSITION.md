@@ -136,3 +136,19 @@
 - `test/unit-module-boundaries.test.js` 新增两组边界断言：机场详情门面与数据/HTML/画廊单向、三子模块无 `document/window` 全局且互不反向依赖；底栏搜索的结果渲染与模型模块单向、无 DOM 全局，控制器不再内联结果行 DOM 或模型细节。
 - 卫生清理：`_logs` 764 个松散旧日志/探针（22.08 MB）、`_audit` 85 个旧审计探针/截图/日志（1.97 MB）、`05-临时/server.out.log`、`.gev-cache` 已直接删除，未进回收站；保留 `01-运行核心/flight-web/_logs` 启动器文件与 `D:\FlightWeb\_logs\a388-relift` 报告目录（`verify:a388` 读取）。
 - 拆分后仍高于 1,000 行的只剩自动生成查表（`osirisCctv.mjs` 12,335、`liveryPalette.js` 5,939、`liveryManifest.js` 4,364、`aircraftLightAnchors.js` 3,680、`fsltlTextures.json` 2,819、`weatherAirports.js` 1,807）和 3 个测试文件（`unit-view-perf.test.js` 2,866、`unit.test.js` 1,576、`unit-ui-state.test.js` 1,008）；按治理约定不手拆生成文件。
+
+## 2026-12-29 测试与工具千行收口
+
+`src/`、`server/` 手写模块已全部 <1,000 行后，本轮把剩余 4 个手写 ≥1,000 行文件（3 个测试文件 + asset-opt 工具）全部拆到千行以下，用例数、导出面与行为不变：
+
+| 原文件 | 新模块 | 行数变化 |
+| --- | --- | --- |
+| `test/unit-view-perf.test.js` | `test/helpers/view-perf-reference-label-helpers.mjs`（800 行，legacy labelArbiter 分配/放置辅助）/ `test/helpers/view-perf-reference-label-arbiter.mjs`（562 行，legacy `LabelArbiter` 类）/ `test/helpers/view-perf-reference-focus.mjs`（633 行，legacy focusDeemphasis） | 2,866 → 测试 931 行（13/13 用例不变）；两段参考实现原样迁出（仅去块缩进），`ReferenceLabelArbiter` / `referenceAllocateLayerQuotas` / `referenceNormalizeAllocationStrategy` / `refFocus` 由 helper 导出 |
+| `test/unit.test.js` | `test/unit-attitude-fleet.test.js`（705 行：demo 航迹历史、姿态平滑/限幅、演示机动与极端场景、机队模型逐帧插值、航迹末段切向、灯光族/轴向） | 1,576 → 核心 877 行 + 姿态/机队 705 行（34 + 22 = 56 用例不变） |
+| `test/unit-ui-state.test.js` | `test/unit-dock-tab-motion.test.js`（329 行：底栏 mini↔展开状态机、`measureDockTabLabel`、command dock CSS 契约） | 1,008 → 693 行 + 329 行（24 + 6 = 30 用例不变） |
+| `tools/asset-opt/_common.mjs` | `tools/asset-opt/_glb-diff.mjs`（582 行：`stableJson` / `snapshotGlbJson` / `diffGlbSnapshots` / `diffGlbSemanticJson` 与内部辅助） | 1,300 → 732 行；`_common.mjs` 原样 `export { … } from './_glb-diff.mjs'` 再导出，35 个导出名不变，7 个 `tools/asset-opt/0*.mjs` 调用方零改动 |
+
+- `package.json` 的 `test:unit` 枚举加入 `test/unit-attitude-fleet.test.js`、`test/unit-dock-tab-motion.test.js`；`test:unit:perf` 仍只跑 `test/unit-view-perf.test.js`。
+- `test/unit-module-boundaries.test.js` 新增 4 组边界断言：view-perf helper 单向且参考实现只在 helper；unit.test / unit-ui-state 拆分互不反向依赖并已进 `test:unit` 清单；asset-opt `_common` 对 `_glb-diff` 单向 re-export 且导出面完整。
+- 本轮后 ≥1,000 行的只剩自动生成查表/数据：`osirisCctv.mjs` 12,335、`liveryPalette.js` 5,939、`liveryManifest.js` 4,364、`aircraftLightAnchors.js` 3,680、`weatherAirports.js` 1,807、`fsltlTextures.json` 2,822；按治理约定不手拆。手写源码/测试/工具已无 ≥1,000 行文件；运行时手写最大仍是 `src/styles/03-lightbox-tools.css` 997 行、`src/ui/commandDock.js` 964 行。
+- 2026-12-29 复验：`npm run ci` 全绿（`CI_EXIT=0`，16:03:33–16:13:04；`verify:static`：eslint `--max-warnings 0` + tsc + i18n 838 keys；`verify:boundaries` 1037 tracked / 受限 0；`format:check` PASS；`test:unit` 739/739；`test:unit:perf` 13/13；`check:model-assets:files`、`build:api`、`build`（precompress 245 files）、`budget:bundle` PASS：单 chunk `flightsLayer--P1aUqBP.js` 530.2 raw / 137.3 gzip KiB，总 JS 82 文件 6708.6 raw / 1634.4 gzip KiB）；日志 `D:\FlightWeb\_logs\ci-code-split-20261229.log`。本轮只改测试/工具/文档与 `package.json`，无 `src/`、`server/` 运行时代码改动，未重跑 Ego 截图。
