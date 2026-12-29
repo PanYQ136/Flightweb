@@ -21,7 +21,7 @@ export function normalizeIdSwitches(value, reservedIds = []) {
 }
 
 /** Encode by stable IDs rather than registration order or generated tokens. */
-export function encodeIdSwitches(switches) {
+function encodeIdSwitches(switches) {
   const value = [...switches]
     .map(([id, on]) => `${id}-${on === true ? '1' : '0'}`)
     .join('*');
@@ -35,7 +35,7 @@ export function encodeIdSwitches(switches) {
 }
 
 /** A Map keeps switch IDs separate from object prototype properties. */
-export function decodeIdSwitches(value) {
+function decodeIdSwitches(value) {
   const normalized = normalizeIdSwitches(value);
   return new Map(
     normalized

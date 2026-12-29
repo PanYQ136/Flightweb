@@ -452,29 +452,10 @@ export const CLASS_SCALE_2D = {
   uav: 0.75,
 };
 
-/** 3D model scale multipliers for the shared-airplane.glb FALLBACK path only.
- *  All ten current classes have measured real assets in CLASS_MODEL_REAL and
- *  render at scale 1, so these values no longer scale them; the table remains
- *  so a future/unknown class still gets a plausible silhouette instead of
- *  failing to load. */
-export const CLASS_SCALE_3D = {
-  light: 0.75,
-  glider: 0.75,
-  turboprop: 0.85,
-  airliner: 1.0,
-  widebody: 1.3,
-  quadjet: 1.45,
-  helicopter: 0.8,
-  fastjet: 0.8,
-  bizjet: 0.8,
-  uav: 0.8,
-};
-
 /** Real per-class GLBs (owner Hangar fleet, extended 2026-11-16). Every asset
  *  is vertex-baked to the airplane.glb convention: Y-up, X = length, Z = span,
  *  nose −X (so MODEL_HEADING_OFFSET_DEG = 180 applies unchanged), origin at
- *  bbox centre, REAL-WORLD METERS (render at scale 1 — no MODEL_SCALE, no
- *  CLASS_SCALE_3D).
+ *  bbox centre, REAL-WORLD METERS (render at scale 1 — no MODEL_SCALE).
  *
  *  Coverage is now one real asset per civil class:
  *    airliner → A320, widebody → B787-9, quadjet → A380,

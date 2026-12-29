@@ -16,11 +16,10 @@ import { SPACE_WEATHER_TIMEOUT_MS } from '../common/timeouts.js';
 const SOURCE = 'noaa-swpc';
 const CAPABILITY = 'space-weather';
 const SCOPE = 'global';
-export const SWPC_KP_URL =
+const SWPC_KP_URL =
   'https://services.swpc.noaa.gov/json/planetary_k_index_1m.json';
-export const SWPC_ALERTS_URL =
-  'https://services.swpc.noaa.gov/products/alerts.json';
-export const SWPC_FLARES_URL =
+const SWPC_ALERTS_URL = 'https://services.swpc.noaa.gov/products/alerts.json';
+const SWPC_FLARES_URL =
   'https://services.swpc.noaa.gov/json/goes/primary/xray-flares-latest.json';
 const UA =
   'FlightWeb/0.1 (space weather; https://github.com/PanYQ136/Flightweb)';
@@ -138,7 +137,7 @@ function unavailable() {
   };
 }
 
-export function createSpaceWeather({
+function createSpaceWeather({
   fetchImpl = globalThis.fetch,
   now = Date.now,
 } = {}) {

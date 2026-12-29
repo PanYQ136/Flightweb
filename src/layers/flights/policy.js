@@ -21,7 +21,7 @@ export const EMERGENCY_TINT =
 
 export const PLANE_MODEL_URL = '/models/airplane.glb';
 
-export const MODEL_ALT_CEIL_M = 800000;
+const MODEL_ALT_CEIL_M = 800000;
 // m: below this camera altitude, draw 3D models (raised so it's easy to trigger)
 
 export const MODEL_MIN_PX = 24;
@@ -36,10 +36,10 @@ export const TRACKED_MODEL_MAX_PX = 200;
 // airplane.glb is transform-applied and baked to real-world meters
 // Per-mode caps. Each model is its own draw call (no instancing yet), so these bound the frame cost.
 
-export const MODEL_MAX = 150;
+const MODEL_MAX = 150;
 // 'proximity' cap (the planes immediately around you)
 
-export const MODEL_MAX_ALL = 350;
+const MODEL_MAX_ALL = 350;
 // 'all' cap (everything out to ~the horizon)
 
 /** Mobile fleet budget = 0: phone/tablet renders NO fleet 3D models at all.
@@ -109,7 +109,7 @@ export const MODEL_PROX_ADD_M = 150000;
 export const MODEL_PROX_KEEP_M = 185000;
 // proximity: KEEP modeled planes out to 185 km
 
-export const COCKPIT_MODEL_MAX = 60;
+const COCKPIT_MODEL_MAX = 60;
 // max concurrent GLBs in cockpit (never raises the map cap)
 
 export const MODEL_ALL_ADD_M = 400000;
@@ -119,8 +119,8 @@ export const MODEL_ALL_KEEP_M = 450000;
 // all: KEEP modeled planes out to 450 km
 
 export const MODEL_HEADING_OFFSET_DEG = 180;
-export const FSLTL_NEAR_HEADING_OFFSET_DEG = 0;
-export const FSLTL_OFFICIAL_HEADING_OFFSET_DEG = 270;
+const FSLTL_NEAR_HEADING_OFFSET_DEG = 0;
+const FSLTL_OFFICIAL_HEADING_OFFSET_DEG = 270;
 // Far/CSL models keep 180°: their nose is opposite Cesium heading-0 after the
 // glTF axis conversion. FSLTL near assets are NOT one frame, however:
 //   - <family>-wide.glb / <family>-line.glb / <family>/liveries/*.glb

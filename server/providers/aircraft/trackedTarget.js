@@ -30,7 +30,7 @@ import {
 import { adsbFiHexUrl } from './adsbfi.js';
 
 /** 单机补数缓存（ms）：与区域点缓存同档，30 s 轮询下每 30 s 只打一次上游。 */
-export const TRACKED_TARGET_CACHE_MS = 12_000;
+const TRACKED_TARGET_CACHE_MS = 12_000;
 /** 缓存条目上限，防止跟踪过多目标时 Map 无界增长。 */
 const TRACKED_TARGET_CACHE_MAX = 64;
 /** 单机响应预算：adsb.lol /v2/icao 实测 ~0.5 KB，2 MB 足够兜住异常页。 */
@@ -124,7 +124,7 @@ async function fetchRegionalState(icao) {
  * @param {string} icao
  * @returns {Promise<{state:Array|null, source:string|null, at:number}>}
  */
-export async function liveTrackedState(icao) {
+async function liveTrackedState(icao) {
   const cached = _trackedCache.get(icao);
   if (cached && Date.now() - cached.at < TRACKED_TARGET_CACHE_MS) {
     return cached;

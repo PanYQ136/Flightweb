@@ -4,13 +4,13 @@
 import { readResponseJsonCapped } from '../sources/httpBody.js';
 
 /** Decimal precision used by the terrain client when serializing lon/lat. */
-export const TERRAIN_POINT_PRECISION = 5;
+const TERRAIN_POINT_PRECISION = 5;
 
 /** Maximum time retries may add after the first upstream attempt settles. */
-export const TERRAIN_RETRY_BUDGET_MS = 10_000;
+const TERRAIN_RETRY_BUDGET_MS = 10_000;
 
 /** One initial attempt plus three bounded retries. */
-export const TERRAIN_MAX_ATTEMPTS = 4;
+const TERRAIN_MAX_ATTEMPTS = 4;
 
 /**
  * Hard byte cap for one upstream heights response. Requests carry at most 64
@@ -19,7 +19,7 @@ export const TERRAIN_MAX_ATTEMPTS = 4;
  * and stops an unresponsive or hijacked upstream from streaming an unbounded
  * body into JSON.parse.
  */
-export const TERRAIN_MAX_RESPONSE_BYTES = 64 * 1024;
+const TERRAIN_MAX_RESPONSE_BYTES = 64 * 1024;
 
 /**
  * Upper bound on `results` entries per response. The chunk size is the contract
@@ -27,7 +27,7 @@ export const TERRAIN_MAX_RESPONSE_BYTES = 64 * 1024;
  * array means the upstream ignored the request, so refuse it instead of
  * silently reading past the point list.
  */
-export const TERRAIN_MAX_RESULTS = 256;
+const TERRAIN_MAX_RESULTS = 256;
 
 /** @param {number} ms */
 function defaultSleep(ms) {
@@ -95,7 +95,7 @@ export function validTerrainResult(result) {
  * genuine upstream fault.
  * @param {unknown} result
  */
-export function absentTerrainDatum(result) {
+function absentTerrainDatum(result) {
   return (
     typeof result === 'object' &&
     result !== null &&

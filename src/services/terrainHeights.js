@@ -1,7 +1,7 @@
 import { ensureGeoidReady, geoidHeight } from '../geo/geoid.js';
 
 /** Default live-entry ceiling for the in-memory cache (see CACHE_MAX_ENTRIES). */
-export const DEFAULT_MAX_CACHE_ENTRIES = 20_000;
+const DEFAULT_MAX_CACHE_ENTRIES = 20_000;
 
 /**
  * Construct an instance-owned terrainHeights service with explicit dependencies.

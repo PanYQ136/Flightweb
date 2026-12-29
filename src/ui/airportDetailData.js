@@ -16,8 +16,8 @@ export function boardRowsFromPayload(payload) {
 
 export const NEARBY_RADIUS_M = 100_000;
 export const NEARBY_LIMIT = 20;
-export const BOARD_LIMIT = 24;
-export const NOTAM_LIMIT = 80;
+const BOARD_LIMIT = 24;
+const NOTAM_LIMIT = 80;
 
 /**
  * Combine a caller lifetime signal with a timeout. `AbortSignal.any` is
@@ -206,7 +206,8 @@ export function normalizeBoardMovement(row, kind) {
   };
 }
 
-function pad2(value) {
+/** 两位十进制补零（UTC 时间与 NOTAM 格式化共用）。 */
+export function pad2(value) {
   return String(value).padStart(2, '0');
 }
 

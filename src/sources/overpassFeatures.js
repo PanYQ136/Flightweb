@@ -25,7 +25,7 @@ function validPoint(lat, lon) {
  * @param {number} halfSizeM - Half the box side in metres.
  * @returns {string} `(south,west,north,east)` in degrees, 5 decimals.
  */
-export function geometryOutputBox(lat, lon, halfSizeM) {
+function geometryOutputBox(lat, lon, halfSizeM) {
   const dLat = halfSizeM / 111320;
   const dLon =
     halfSizeM / (111320 * Math.max(0.01, Math.cos((lat * Math.PI) / 180)));

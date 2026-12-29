@@ -27,7 +27,7 @@ export function radarTileUrl(path) {
 }
 
 /** 解析 manifest 的 past 帧表；无有效帧返回空数组。纯函数，便于单测。 */
-export function parseRadarFrames(raw) {
+function parseRadarFrames(raw) {
   const frames = raw?.radar?.past;
   if (!Array.isArray(frames)) return [];
   return frames

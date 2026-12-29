@@ -9,8 +9,8 @@
 import * as Cesium from 'cesium';
 
 export const GFS_WIND_URL = '/api/gfs-wind';
-export const CLOUD_TILE_URL = '/api/clouds/tile?band=ir&z={z}&x={x}&y={y}';
-export const WEATHER_LAYER_KEYS = Object.freeze(['cloud', 'gfs']);
+const CLOUD_TILE_URL = '/api/clouds/tile?band=ir&z={z}&x={x}&y={y}';
+const WEATHER_LAYER_KEYS = Object.freeze(['cloud', 'gfs']);
 
 const FETCH_TIMEOUT_MS = 20_000;
 const MAX_ARROWS = 320;

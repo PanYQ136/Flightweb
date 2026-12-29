@@ -44,7 +44,7 @@ function isPhotoDisplaySrc(value) {
  * Airport-Data 由服务端返回已核验的 registration；Planespotters 没有该字段，
  * 继续用详情链接 slug 前缀校验。注册号缺失时一律不显示。
  */
-export function photoMatchesRegistration(entry, registration) {
+function photoMatchesRegistration(entry, registration) {
   const reg = normalizeRegistration(registration).toLowerCase();
   if (!reg) return false;
   const declared = normalizeRegistration(entry?.registration).toLowerCase();

@@ -7,6 +7,7 @@
  * 这是一个演示视觉解算，不参与实时航班的 ADS-B 姿态链路。
  */
 import { scenarioSample, scenarioTrackAt } from './extremeScenarios.js';
+import { clamp, norm180 } from '../../geo/math.js';
 
 const RAD_TO_DEG = 180 / Math.PI;
 const DEG_TO_RAD = Math.PI / 180;
@@ -15,22 +16,12 @@ const KTS_TO_MPS = 0.514444;
 const FPM_TO_MPS = 0.00508;
 
 /** 前后各取一半，合计 16 s 的航迹窗。 */
-export const SCENARIO_TURN_WINDOW_SEC = 16;
-export const SCENARIO_MAX_PITCH_DEG = 18;
-export const SCENARIO_MAX_ROLL_DEG = 35;
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
-function normalizeDeg(value) {
-  return ((value % 360) + 360) % 360;
-}
+const SCENARIO_TURN_WINDOW_SEC = 16;
+const SCENARIO_MAX_PITCH_DEG = 18;
+const SCENARIO_MAX_ROLL_DEG = 35;
 
 function angleDiffDeg(a, b) {
-  let diff = normalizeDeg(a - b);
-  if (diff > 180) diff -= 360;
-  return diff;
+  return norm180(a - b);
 }
 
 /**

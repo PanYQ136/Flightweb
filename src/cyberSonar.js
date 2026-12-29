@@ -1,15 +1,16 @@
-/**
- * Scanner design inspired by kk376's tactical naval sonar visual style.
+/** Scanner design inspired by kk376's tactical naval sonar visual style.
  *
  * This is a separate HUD/contact treatment, not a port of that author's shader.
  */
-export const CYBER_SONAR_PERIOD_MS = 5_200;
+import { clamp, clamp01 } from './geo/math.js';
+
+const CYBER_SONAR_PERIOD_MS = 5_200;
 // Parked-scene wake-ups and shared overlays use the fleet cadence. Native
 // contacts still compose after layer updates on each actual draw so owner
 // color writes cannot flash through during camera/fleet animation.
 export const CYBER_SONAR_RENDER_INTERVAL_MS = 80;
-export const CYBER_SONAR_FEATHER_DEG = 10;
-export const CYBER_SONAR_DEFAULTS = Object.freeze({
+const CYBER_SONAR_FEATHER_DEG = 10;
+const CYBER_SONAR_DEFAULTS = Object.freeze({
   rings: 8,
   range: 100,
   intensity: 70,
@@ -17,8 +18,6 @@ export const CYBER_SONAR_DEFAULTS = Object.freeze({
   sector: 24,
 });
 
-const clamp01 = (value) => Math.min(1, Math.max(0, value));
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const primitiveColors = new WeakMap();
 
 /** Read owner opacity before a hue-only restyle, never our composited opacity.
@@ -94,9 +93,7 @@ const datasetNumber = (root, key, fallback) => {
   return Number.isFinite(value) ? value : fallback;
 };
 
-export function readCyberSonarSettings(
-  root = globalThis.document?.documentElement,
-) {
+function readCyberSonarSettings(root = globalThis.document?.documentElement) {
   return {
     rings: Math.round(
       clamp(
@@ -149,13 +146,11 @@ const normalizedPhaseMs = (nowMs) => {
 };
 
 /** Clockwise sweep heading, where 0 degrees is the top of the keyhole. */
-export function cyberSonarAngleDeg(nowMs) {
+function cyberSonarAngleDeg(nowMs) {
   return (normalizedPhaseMs(nowMs) / CYBER_SONAR_PERIOD_MS) * 360;
 }
 
-export function isCyberSonarEnabled(
-  root = globalThis.document?.documentElement,
-) {
+function isCyberSonarEnabled(root = globalThis.document?.documentElement) {
   return root?.dataset?.cyberSonar !== 'off';
 }
 
@@ -164,7 +159,7 @@ export function isCyberSonarEnabled(
  * is the HUD's visibility from its owner, which a caller acting on it in the
  * same turn passes; otherwise the rendered `#intel-hud` class answers.
  */
-export function isCyberSonarActive({
+function isCyberSonarActive({
   root = globalThis.document?.documentElement,
   body = globalThis.document?.body,
   hud,
@@ -188,7 +183,7 @@ export function isCyberSonarActive({
   );
 }
 
-export function isCyberMapThemeActive({
+function isCyberMapThemeActive({
   root = globalThis.document?.documentElement,
   body = globalThis.document?.body,
   hud,
@@ -205,7 +200,7 @@ export function isCyberMapThemeActive({
 
 // Unsupported engines retain their native contact rendering, without a dimmer
 // fallback. Decorative rings remain independent from the contact adapter.
-export function isCyberContactThemeActive(options = {}) {
+function isCyberContactThemeActive(options = {}) {
   const root = options.root ?? globalThis.document?.documentElement;
   return (
     isCyberMapThemeActive(options) &&

@@ -29,7 +29,7 @@ function clean(value) {
 }
 
 /** Minimal, honest projection of AWC's TAF response. */
-export function projectTaf(raw) {
+function projectTaf(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const icao = clean(raw.icaoId)?.toUpperCase() || null;
   const text = clean(raw.rawTAF);

@@ -14,6 +14,7 @@ import { admitReadMethod } from '../common/method.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { reportSourceResult } from '../common/source-chain.js';
 import { AWC_SIGMET_TIMEOUT_MS } from '../common/timeouts.js';
+import { numOrNull } from '../common/parse.js';
 
 const SOURCE = 'awc-sigmet';
 const CAPABILITY = 'aviation-hazards';
@@ -59,14 +60,6 @@ function clean(value, max = 160) {
   const collapsed = String(value ?? '').replace(/\s+/g, ' ');
   const text = collapsed.trim();
   return text ? text.slice(0, max) : null;
-}
-
-function numOrNull(value) {
-  if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
 }
 
 function isoFromSeconds(value) {

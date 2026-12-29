@@ -10,7 +10,7 @@
  * local height to keep it on the apron instead of half-buried.
  */
 
-export const AIRPORT_SCENE_ASSETS = Object.freeze({
+const AIRPORT_SCENE_ASSETS = Object.freeze({
   airport_truck: Object.freeze({
     url: '/models/scene/airport_truck.glb',
     dimsM: Object.freeze([2.2737, 1.9873, 3.3408]),

@@ -12,6 +12,7 @@ import { admitReadMethod } from '../common/method.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import { reportSourceResult } from '../common/source-chain.js';
 import { USGS_QUAKES_TIMEOUT_MS } from '../common/timeouts.js';
+import { numOrNull } from '../common/parse.js';
 
 const SOURCE = 'usgs-earthquakes';
 const CAPABILITY = 'earthquakes';
@@ -35,14 +36,6 @@ function clean(value, max = 240) {
   const collapsed = String(value ?? '').replace(/\s+/g, ' ');
   const text = collapsed.trim();
   return text ? text.slice(0, max) : null;
-}
-
-function numOrNull(value) {
-  if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
 }
 
 function isoOrNull(value) {

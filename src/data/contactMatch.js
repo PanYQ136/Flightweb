@@ -41,7 +41,7 @@ export const CONTACT_MATCH_TIER = Object.freeze({
  * @param {*} value Raw identity text.
  * @returns {string} Canonical form, or '' when there is nothing to compare.
  */
-export function canonicalizeContactId(value) {
+function canonicalizeContactId(value) {
   return String(value ?? '')
     .replace(/[^a-z0-9]/gi, '')
     .toUpperCase();

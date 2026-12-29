@@ -74,7 +74,7 @@ function errorWithCode(message, code) {
  * changing proxy behaviour for OpenSky/adsb/weather. It returns a standard
  * Response so the shared capped JSON reader still applies.
  */
-export function directNmsFetch(input, options = {}) {
+function directNmsFetch(input, options = {}) {
   const url = new URL(String(input));
   const transport = url.protocol === 'https:' ? httpsRequest : httpRequest;
   const headers = {};
@@ -121,7 +121,7 @@ export function directNmsFetch(input, options = {}) {
 }
 
 /** Validate an ICAO/IATA code the same way the NMS location filter accepts it. */
-export function normalizeNotamLocation(value) {
+function normalizeNotamLocation(value) {
   const code = String(value ?? '')
     .trim()
     .toUpperCase();
@@ -129,7 +129,7 @@ export function normalizeNotamLocation(value) {
 }
 
 /** Validate the optional classification filter; unknown values are ignored. */
-export function normalizeNotamClassification(value) {
+function normalizeNotamClassification(value) {
   const classification = String(value ?? '')
     .trim()
     .toUpperCase();
@@ -154,7 +154,7 @@ function preferredTranslations(core) {
  * Project one NMS GeoJSON feature to a small, escaped-by-the-client row.
  * A feature without id/number and text is not a usable NOTAM and is dropped.
  */
-export function normalizeNotamFeature(feature) {
+function normalizeNotamFeature(feature) {
   const core = feature?.properties?.coreNOTAMData;
   const notam = core?.notam;
   if (!notam || typeof notam !== 'object') return null;

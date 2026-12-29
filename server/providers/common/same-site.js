@@ -140,20 +140,6 @@ export function admitCostBearing(req, res) {
 }
 
 /**
- * Wrap a middleware handler so cross-site requests are refused with 403
- * before the handler runs. Loopback tools and same-origin browser requests
- * pass straight through.
- * @param {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next?: Function) => unknown} handler
- * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next?: Function) => unknown}
- */
-export function sameSiteGated(handler) {
-  return (req, res, next) => {
-    if (admitSameSite(req, res)) return undefined;
-    return handler(req, res, next);
-  };
-}
-
-/**
  * Hostname of a single `host[:port]` authority, or null when it is malformed
  * (whitespace, comma chain, userinfo, path, query, hash, bad port).
  * @param {string|undefined} authority

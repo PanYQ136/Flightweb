@@ -1,11 +1,5 @@
 import { Cartesian3, Matrix3, Matrix4, Quaternion } from 'cesium';
 
-export async function loadFlapHinges(url) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-  if (!res.ok) throw new Error(`flap hinges 加载失败 ${res.status}: ${url}`);
-  return res.json();
-}
-
 /**
  * 铰链表安全门禁。
  *
@@ -17,8 +11,8 @@ export async function loadFlapHinges(url) {
  *   - 无效 node/角度 → 丢弃。
  * `frozen` 会暴露给验收诊断，后续重烘铰链表后再解除。
  */
-export const HINGE_MAX_SAFE_DEG = 60;
-export const HINGE_MAX_SAFE_TRANSLATE_M = 0.8;
+const HINGE_MAX_SAFE_DEG = 60;
+const HINGE_MAX_SAFE_TRANSLATE_M = 0.8;
 export const HINGE_CLAMP_DEG = 45;
 export const HINGE_CLAMP_TRANSLATE_M = 0.65;
 

@@ -56,7 +56,7 @@ export function normalizeTfrRow(row) {
   };
 }
 
-export function normalizeTfrList(payload) {
+function normalizeTfrList(payload) {
   const rows = Array.isArray(payload)
     ? payload
     : Array.isArray(payload?.tfrs)
@@ -65,7 +65,7 @@ export function normalizeTfrList(payload) {
   return rows.map(normalizeTfrRow).filter(Boolean);
 }
 
-export function createTfr({ fetchImpl = globalThis.fetch } = {}) {
+function createTfr({ fetchImpl = globalThis.fetch } = {}) {
   const cache = createResponseCache({ maxEntries: 8 });
 
   async function resolve() {

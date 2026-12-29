@@ -13,10 +13,9 @@ import { haversineKm } from './hazardLayers.js';
 import { createEntityHorizonCuller } from '../view/horizonCulling.js';
 
 export const CCTV_URL = '/api/cctv';
-export const CAMERA_KEYS = Object.freeze(['cameras']);
-export const DEFAULT_RADIUS_DEG = 3;
-export const MAX_CAMERA_MARKERS = 80;
-export const MAX_CAMERA_SUMMARY = 6;
+const DEFAULT_RADIUS_DEG = 3;
+const MAX_CAMERA_MARKERS = 80;
+const MAX_CAMERA_SUMMARY = 6;
 const FETCH_TIMEOUT_MS = 20_000;
 const LABEL_MAX_RANGE_M = 800_000;
 
@@ -103,7 +102,7 @@ export function rankCameras(items, center, maxKm) {
 }
 
 /** 摘要里的摄像头条目（去掉不需要在列表/弹窗里暴露的字段）。 */
-export function pickCameraSummary(cam) {
+function pickCameraSummary(cam) {
   return {
     id: cam.id,
     lat: cam.lat,

@@ -6,6 +6,7 @@
  * pavement rings. Fitting a sphere around those rings keeps the whole airport
  * in frame instead of parking the camera 220 m over the reference point.
  */
+import { clamp } from '../geo/math.js';
 
 const METERS_PER_DEG_LAT = 111_320;
 const MIN_RADIUS_M = 350;
@@ -13,12 +14,8 @@ const MAX_RADIUS_M = 9_000;
 const BOUNDS_PADDING_M = 240;
 
 export const AIRPORT_CAMERA_PITCH_DEG = -55;
-export const AIRPORT_CAMERA_MIN_RANGE_M = 1_200;
-export const AIRPORT_CAMERA_MAX_RANGE_M = 24_000;
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
+const AIRPORT_CAMERA_MIN_RANGE_M = 1_200;
+const AIRPORT_CAMERA_MAX_RANGE_M = 24_000;
 
 function validPoint(point) {
   if (!Array.isArray(point) || point.length < 2) return null;

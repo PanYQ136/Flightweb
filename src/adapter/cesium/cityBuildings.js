@@ -35,7 +35,7 @@ export function computeNightFactor(elevationDeg) {
  * 黑成纯剪影；白昼直接 return，不改 scene.light / globe.enableLighting，
  * 不碰地形与底图。冷灰蓝与 Cesium 的 PBR 线性空间一致。
  */
-export function createBuildingsNightShader() {
+function createBuildingsNightShader() {
   return new Cesium.CustomShader({
     uniforms: {
       u_nightFactor: { type: Cesium.UniformType.FLOAT, value: 0 },

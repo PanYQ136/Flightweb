@@ -16,6 +16,7 @@
  * 动画只动独立 `scale` 长属性，不覆盖面板已有的 `transform` 定位；
  * transform-origin 取触发点，让 mini 卡从指针/按钮位置长出来。
  */
+import { clamp } from '../geo/math.js';
 
 const MIN_MS = 350;
 const MAX_MS = 550;
@@ -190,12 +191,8 @@ const PANEL_RULES = [
 
 const ALL_SELECTOR = PANEL_RULES.map((rule) => rule.selector).join(',');
 
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
 /** 面板宽高几何平均 200→600px，线性映射 350→550ms。 */
-export function panelJellyDuration(width, height) {
+function panelJellyDuration(width, height) {
   const size = Math.sqrt(Math.max(0, width) * Math.max(0, height));
   const progress = clamp((size - SMALL_PX) / (LARGE_PX - SMALL_PX), 0, 1);
   return Math.round((MIN_MS + progress * (MAX_MS - MIN_MS)) / 5) * 5;

@@ -459,7 +459,7 @@ const NEAR_FAMILY_BY_AIRLINE_TYPE = Object.freeze({
 });
 
 /** 远景规格 → 近景家族；未覆盖的家族返回 null（保持远景）。 */
-export function nearFamilyFor(farSpec, meta) {
+function nearFamilyFor(farSpec, meta) {
   if (!isNearTierEnabled()) return null;
   const key = farSpec?.geometryKey || farSpec?.modelKey || '';
   const type = typeCodeFor(meta);

@@ -28,10 +28,10 @@ const DEG = Math.PI / 180;
  *  fixes cover ~50 h; the cap exists only to bound pathological inputs. */
 export const TRAIL_BODY_MAX_POINTS = 6000;
 /** Maximum samples in the dynamic head curve. */
-export const TRAIL_HEAD_MAX_POINTS = 128;
+const TRAIL_HEAD_MAX_POINTS = 128;
 /** No time clipping: a tracked flight's visible body runs from its first known
  *  fix (takeoff/origin) through the delayed display clock. */
-export const TRAIL_WINDOW_SEC = Number.POSITIVE_INFINITY;
+const TRAIL_WINDOW_SEC = Number.POSITIVE_INFINITY;
 
 const MIN_FIX_DISTANCE_M = 0.05;
 const MIN_SEGMENT_DISTANCE_M = 0.5;

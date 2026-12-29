@@ -5,7 +5,7 @@
 import { clientNetworkKey, makeCostRateLimiter } from '../common/rate-limit.js';
 
 /** TTL for the OpenSky response cache (ms). */
-export const OPENSKY_CACHE_MS = 9000;
+const OPENSKY_CACHE_MS = 9000;
 /**
  * Per-client cap on upstream-bound requests (cache misses only — a cache hit
  * costs nothing and must not be throttled). The normal client polls every

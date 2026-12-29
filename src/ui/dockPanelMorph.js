@@ -17,6 +17,7 @@
 
 import { measureDockTabLabel } from './dockTabMotion.js';
 import { createOverlapHider } from './overlapHider.js';
+import { clamp } from '../geo/math.js';
 
 const PANEL_OPEN_ATTR = 'data-dock-panel-open';
 const CONTENT_HIDDEN_ATTR = 'data-dock-panel-content';
@@ -84,10 +85,6 @@ const SPECS = [
 const DEFAULT_ACTIVE_BG = 'rgba(44, 102, 168, 0.92)';
 const DEFAULT_ACTIVE_BORDER = 'rgba(88, 166, 255, 0.58)';
 
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
 function lerp(from, to, t) {
   return from + (to - from) * t;
 }
@@ -112,7 +109,7 @@ function easeRetract(t) {
 }
 
 /** 形状越大展开时间略长，但始终短于左侧实时航班卡的 550ms。 */
-export function dockPanelMorphDuration(width, height) {
+function dockPanelMorphDuration(width, height) {
   const size = Math.sqrt(Math.max(0, width) * Math.max(0, height));
   return Math.round(clamp(320 + size * 0.24, 340, 430) / 10) * 10;
 }

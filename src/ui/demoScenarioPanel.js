@@ -10,6 +10,7 @@
  * - 不接网络、不读实时源；验收可通过 `globalThis.__variflightDemoScenario` 控制。
  */
 import * as Cesium from 'cesium';
+import { clamp } from '../geo/math.js';
 import './demoScenarioPanel.css';
 import {
   EXTREME_ROUTES,
@@ -55,10 +56,6 @@ function cartesianAt(sample, lowAltProjection = false) {
       ? LOW_ALT_PROJECTION_M
       : Math.max(0, sample.altFt) * 0.3048,
   );
-}
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 function speedToSlider(speed) {

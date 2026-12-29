@@ -23,7 +23,7 @@
 const _converted = new Set();
 
 /** The class/type label a converted contact reports in place of its real type. */
-export const TR3B_TYPE_LABEL = 'TR-3B';
+const TR3B_TYPE_LABEL = 'TR-3B';
 
 /**
  * The `aircraftClass` a converted contact reports to the analyst engine.
@@ -35,7 +35,7 @@ export const TR3B_TYPE_LABEL = 'TR-3B';
  * STYLE-INDEPENDENT id, not the `tr3bHot` sprite variant: a query must return
  * the same answer in FLIR as in Normal.
  */
-export const TR3B_CLASS = 'tr3b';
+const TR3B_CLASS = 'tr3b';
 
 /** @param {*} id Raw contact id. @returns {string} Normalized registry key. */
 function key(id) {
@@ -60,7 +60,7 @@ export function isTr3b(id) {
  * @param {boolean} on True to convert, false to restore.
  * @returns {boolean} The resulting state (false for an unusable id).
  */
-export function setTr3b(id, on) {
+function setTr3b(id, on) {
   const k = key(id);
   if (!k) return false;
   if (on === true) _converted.add(k);
@@ -80,16 +80,6 @@ export function toggleTr3b(id) {
 /** @returns {string[]} Every currently converted id (lower-case hex). */
 export function tr3bConvertedIds() {
   return [..._converted];
-}
-
-/** @returns {number} How many contacts are converted right now. */
-export function tr3bCount() {
-  return _converted.size;
-}
-
-/** Drop every conversion. Test/reset seam — production has no caller. */
-export function clearTr3bRegistry() {
-  _converted.clear();
 }
 
 /**

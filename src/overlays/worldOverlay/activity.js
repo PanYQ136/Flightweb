@@ -9,7 +9,7 @@ import { sourceActive } from './cohorts.js';
 import { nowMs } from '../worldOverlayPrimitives.js';
 import { LABEL_ARBITER_TIMING } from '../../view/labelArbiter.js';
 
-export function activeEntryCount() {
+function activeEntryCount() {
   let count = 0;
   for (let i = 0; i < state._sourceList.length; i++) {
     const source = state._sourceList[i];

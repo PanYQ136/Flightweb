@@ -4,9 +4,3 @@ export function requiredFiniteQueryNumber(params, key) {
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
-
-export function clampInt(value, min, max, fallback) {
-  const number = Number.parseInt(value, 10);
-  if (!Number.isFinite(number)) return fallback;
-  return Math.max(min, Math.min(max, number));
-}

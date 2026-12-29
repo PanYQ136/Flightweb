@@ -13,7 +13,7 @@ import { FIRMS_TIMEOUT_MS } from '../common/timeouts.js';
 const SOURCE = 'nasa-firms';
 const CAPABILITY = 'fires';
 const SCOPE = 'global MODIS 24h';
-export const FIRMS_URL =
+const FIRMS_URL =
   'https://firms.modaps.eosdis.nasa.gov/data/active_fire/modis-c6.1/csv/MODIS_C6_1_Global_24h.csv';
 const UA = 'FlightWeb/0.1 (FIRMS fires; https://github.com/PanYQ136/Flightweb)';
 
@@ -137,10 +137,7 @@ function unavailable(nowMs) {
   };
 }
 
-export function createFires({
-  fetchImpl = globalThis.fetch,
-  now = Date.now,
-} = {}) {
+function createFires({ fetchImpl = globalThis.fetch, now = Date.now } = {}) {
   async function load(_key, at) {
     const signal = AbortSignal.timeout(FIRMS_TIMEOUT_MS);
     const res = await fetchImpl(FIRMS_URL, {

@@ -41,7 +41,7 @@ export function flightPhase(m) {
 }
 
 /** 球面距离（km）；坐标非法返回 null。 */
-export function distanceKm(lat1, lon1, lat2, lon2) {
+function distanceKm(lat1, lon1, lat2, lon2) {
   const a = [lat1, lon1, lat2, lon2].map((v) => num(v));
   if (a.some((v) => v == null)) return null;
   const [la1, lo1, la2, lo2] = a;

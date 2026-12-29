@@ -23,7 +23,7 @@ function normalizeMode(mode) {
 }
 
 /** Screen-centre ground point, falling back to the camera's own position. */
-export function cameraFocusCartographic(viewer) {
+function cameraFocusCartographic(viewer) {
   const scene = viewer?.scene;
   const camera = viewer?.camera;
   if (!scene || !camera) return null;

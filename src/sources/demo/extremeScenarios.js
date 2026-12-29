@@ -15,6 +15,7 @@
  * - OurAirports 机场坐标：https://ourairports.com/data/
  */
 import { EXTREME_AIRPORTS } from './extremeAirports.js';
+import { clamp } from '../../geo/math.js';
 
 const RAD = Math.PI / 180;
 const DEG = 180 / Math.PI;
@@ -97,7 +98,7 @@ function waypoint(latitude, longitude, altFt, speedKts, phase, event) {
 }
 
 /** 场景表；`durationSec` 是演示压缩后的播放时长，不是真实飞行时间。 */
-export const EXTREME_SCENARIOS = Object.freeze([
+const EXTREME_SCENARIOS = Object.freeze([
   {
     id: 'qf32-engine-failure',
     code: 'QF32',
@@ -297,7 +298,6 @@ export const EXTREME_ROUTES = Object.freeze(
   }),
 );
 
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const _routeTableCache = new WeakMap();
 
 function buildRouteTable(route) {

@@ -27,7 +27,7 @@ export function unitLabel(unit) {
  * What goes between a number and its unit label: a no-break space.
  * 2026-11-27：只剩中英两种语言，日语紧贴数字的分支已随语言包移除。
  */
-export function quantitySeparator() {
+function quantitySeparator() {
   return '\u00a0';
 }
 

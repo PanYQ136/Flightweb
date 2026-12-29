@@ -16,8 +16,7 @@ import { IODA_TIMEOUT_MS } from '../common/timeouts.js';
 const SOURCE = 'ioda';
 const CAPABILITY = 'internet-outages';
 const SCOPE = 'country events / 24h';
-export const IODA_API =
-  'https://api.ioda.inetintel.cc.gatech.edu/v2/outages/events';
+const IODA_API = 'https://api.ioda.inetintel.cc.gatech.edu/v2/outages/events';
 const UA =
   'FlightWeb/0.1 (IODA outages; https://github.com/PanYQ136/Flightweb)';
 
@@ -31,7 +30,7 @@ const DAY_MS = 86_400_000;
  * Approximate country centroids [lon, lat] keyed by ISO-3166 alpha-2.
  * Mirrors the reference implementation's IODA placement table.
  */
-export const COUNTRY_CENTROIDS = Object.freeze({
+const COUNTRY_CENTROIDS = Object.freeze({
   AF: [65, 33],
   AL: [20, 41],
   DZ: [3, 28],
@@ -208,10 +207,7 @@ function unavailable(nowMs) {
   };
 }
 
-export function createIoda({
-  fetchImpl = globalThis.fetch,
-  now = Date.now,
-} = {}) {
+function createIoda({ fetchImpl = globalThis.fetch, now = Date.now } = {}) {
   async function load(_key, at) {
     const signal = AbortSignal.timeout(IODA_TIMEOUT_MS);
     const res = await fetchImpl(iodaUrl(at), {

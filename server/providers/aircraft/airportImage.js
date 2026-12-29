@@ -129,7 +129,7 @@ function firstImagePage(pages) {
   return null;
 }
 
-export async function wikipediaLookup(fetchImpl, { name }, signal) {
+async function wikipediaLookup(fetchImpl, { name }, signal) {
   if (!name) return null;
   const params = new URLSearchParams({
     action: 'query',
@@ -250,7 +250,7 @@ async function commonsCredit(fetchImpl, pageImage, signal) {
   }
 }
 
-export async function wikidataLookup(fetchImpl, icao, signal) {
+async function wikidataLookup(fetchImpl, icao, signal) {
   const query = `
 SELECT ?image ?category WHERE {
   ?item wdt:P239 "${icao}".

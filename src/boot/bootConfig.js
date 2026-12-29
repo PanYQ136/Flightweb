@@ -4,7 +4,7 @@
  * 重要约束：画质档位只来自启动探测与显式 `?gpu=` 覆盖；不读取历史
  * `gev:gpu-tier` 自动降档结果，也不在运行时按 FPS 自动降档。
  */
-export const BOOT_GPU_TIERS = ['low', 'medium', 'high'];
+const BOOT_GPU_TIERS = ['low', 'medium', 'high'];
 
 export function resolveBootGpuTier({ search = '', profile = {} } = {}) {
   const params = new URLSearchParams(search || '');

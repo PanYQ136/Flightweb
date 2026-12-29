@@ -3,12 +3,6 @@
  * 不碰 DOM，便于单测；所有缺失/非法数值都落为 null / '—'，不编造读数。
  */
 export const GPU_HISTORY_LIMIT = 60;
-export const GPU_METRIC_KEYS = Object.freeze([
-  'vram',
-  'temperature',
-  'power',
-  'utilization',
-]);
 
 export const SPARK_GEOMETRY = Object.freeze({
   width: 168,
@@ -105,7 +99,7 @@ export function createGpuHistory(limit = GPU_HISTORY_LIMIT) {
   };
 }
 
-export function metricRawValue(metric, sample) {
+function metricRawValue(metric, sample) {
   if (!sample) return null;
   switch (metric) {
     case 'vram':

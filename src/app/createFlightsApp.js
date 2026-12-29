@@ -17,14 +17,14 @@ import { installAppPageLifecycle } from './createFlightsApp/lifecycle.js';
 export { isFatalStatus };
 
 /** Upstream snapshot cadence. This is a contract, not a tuning knob. */
-export const REFRESH_MS = 30_000;
+const REFRESH_MS = 30_000;
 
 /**
  * Consecutive live failures before showing the fallback banner. Deterministic
  * failures (proxy missing/CORS/offline) are fatal on the first attempt; only
  * HTTP-status edge errors get the second chance.
  */
-export const FALLBACK_STREAK = 2;
+const FALLBACK_STREAK = 2;
 
 const DEFAULT_CLASSIFICATION = configureSourceClassification;
 

@@ -32,9 +32,9 @@ const MAX_FILES = 120;
 const KEEP_MS = 9 * 24 * HOUR;
 const MAX_DOWNLOADS = 2;
 const MAX_GRIB_BYTES = 4 * 1024 * 1024;
-export const WIND_STEP_H = 3;
-export const WIND_PAST_H = 72;
-export const WIND_AHEAD_H = 120;
+const WIND_STEP_H = 3;
+const WIND_PAST_H = 72;
+const WIND_AHEAD_H = 120;
 
 /** GRIB2 stores signed integers as sign and magnitude, not two's complement. */
 function signMag(value, bits) {
@@ -284,10 +284,7 @@ function parseTime(value) {
  * @param {typeof fetch} [options.fetchImpl]
  * @param {() => number} [options.now]
  */
-export function createGfsWind({
-  fetchImpl = globalThis.fetch,
-  now = Date.now,
-} = {}) {
+function createGfsWind({ fetchImpl = globalThis.fetch, now = Date.now } = {}) {
   let newest = null;
   let probing = null;
   const files = new Map();

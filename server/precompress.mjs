@@ -23,7 +23,7 @@ import { promisify } from 'node:util';
 const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 
-export const PRECOMPRESS_EXTENSIONS = new Set([
+const PRECOMPRESS_EXTENSIONS = new Set([
   '.html',
   '.js',
   '.mjs',

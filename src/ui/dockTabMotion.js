@@ -17,8 +17,8 @@
  */
 
 export const DOCK_TAB_OPEN_ATTR = 'data-dock-open';
-export const DOCK_TAB_MEASURE_ATTR = 'data-dock-measure';
-export const DOCK_TAB_HOVER_CLOSE_MS = 260;
+const DOCK_TAB_MEASURE_ATTR = 'data-dock-measure';
+const DOCK_TAB_HOVER_CLOSE_MS = 260;
 
 /** 取按钮文字自然宽度并写入 --dock-label-w；同时实测完整态宽度写入 --dock-full-w。 */
 export function measureDockTabLabel(btn, host = null) {

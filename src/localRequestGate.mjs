@@ -28,7 +28,7 @@
  * the list for every local gate (the credential panel and /mcp import
  * `hasProxySignals`), and has no imports so it can sit in any package boundary.
  */
-export const PROXY_SIGNALS = Object.freeze([
+const PROXY_SIGNALS = Object.freeze([
   'forwarded',
   'via',
   'x-forwarded-for',
@@ -44,7 +44,7 @@ export const PROXY_SIGNALS = Object.freeze([
  * Whether a request carries reverse-proxy or CDN forwarding headers. `headers`
  * is keyed by lower-case header name.
  */
-export function hasProxySignals(headers = {}) {
+function hasProxySignals(headers = {}) {
   return PROXY_SIGNALS.some(
     (name) => String(headers[name] || '').trim() !== '',
   );

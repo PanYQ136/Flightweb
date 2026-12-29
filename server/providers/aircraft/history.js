@@ -52,7 +52,7 @@ async function probePython(command) {
   return { command, prefix };
 }
 
-export async function resolvePythonCommand() {
+async function resolvePythonCommand() {
   if (!pythonCommandPromise) {
     pythonCommandPromise = (async () => {
       for (const command of PYTHON_CANDIDATES) {
@@ -78,33 +78,10 @@ function pythonInvocation(python, args) {
   return [python.command, [...python.prefix, ...args]];
 }
 
-/** 判断本地历史库是否可用（有库文件 + python3 可读）。P2-2：尊重 options.dbPath。 */
-export async function historyStatus(options = {}) {
-  const dbPath = options.dbPath || DB_PATH;
-  if (!existsSync(dbPath)) return { available: false, reason: 'no-db' };
-  try {
-    const python = options.execImpl
-      ? { command: 'python3', prefix: [] }
-      : await resolvePythonCommand();
-    const exec = options.execImpl || execFileAsync;
-    const [command, args] = pythonInvocation(python, [
-      QUERY_PY,
-      dbPath,
-      'count',
-    ]);
-    const { stdout } = await exec(command, args, {
-      timeout: HISTORY_QUERY_TIMEOUT_MS,
-    });
-    return { available: true, db: dbPath, ...JSON.parse(stdout.trim()) };
-  } catch (err) {
-    return { available: false, reason: String(err?.message || err) };
-  }
-}
-
 /** Local SQLite query point cap. A long flight sampled every 5 s can exceed
  *  5,000 fixes, and taking the latest N rows would silently drop its origin;
  *  the client preserves both endpoints when it caps the render geometry. */
-export const LOCAL_TRACK_MAX_POINTS = 12000;
+const LOCAL_TRACK_MAX_POINTS = 12000;
 
 /**
  * Query one aircraft's locally archived track without going through HTTP.

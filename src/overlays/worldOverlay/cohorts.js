@@ -475,7 +475,7 @@ export function getOrCreateDomain(domainId) {
   return domain;
 }
 
-export function rebuildSourceCohorts(source) {
+function rebuildSourceCohorts(source) {
   const groups = new Map();
   source.demandByDomain.clear();
   for (const entry of source.entries.values()) {
@@ -520,7 +520,7 @@ export function rebuildDirtySourceCohorts() {
   }
 }
 
-export function getOrCreateSource(sourceId, options = {}) {
+function getOrCreateSource(sourceId, options = {}) {
   const id = assertSourceId(sourceId);
   let source = state._sources.get(id);
   if (!source) {

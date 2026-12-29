@@ -21,10 +21,10 @@ import { HAZARD_ALERTS_TIMEOUT_MS } from '../common/timeouts.js';
 
 const SOURCE = 'hazard-alerts';
 const CAPABILITY = 'hazard-alerts';
-export const EONET_URL =
+const EONET_URL =
   'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=200';
-export const GDACS_URL = 'https://www.gdacs.org/xml/rss.xml';
-export const NWS_URL = 'https://api.weather.gov/alerts/active?status=actual';
+const GDACS_URL = 'https://www.gdacs.org/xml/rss.xml';
+const NWS_URL = 'https://api.weather.gov/alerts/active?status=actual';
 const UA =
   'FlightWeb/0.1 (hazard alerts; https://github.com/PanYQ136/Flightweb)';
 
@@ -221,7 +221,7 @@ function averageRing(ring) {
 }
 
 /** Representative lon/lat of an NWS alert geometry, or null. */
-export function nwsRepresentativePoint(geometry) {
+function nwsRepresentativePoint(geometry) {
   if (!geometry || typeof geometry !== 'object') return null;
   if (geometry.type === 'Point' && Array.isArray(geometry.coordinates)) {
     return averageRing([geometry.coordinates]);
@@ -321,7 +321,7 @@ function unavailableResult() {
   };
 }
 
-export function createHazardAlerts({
+function createHazardAlerts({
   fetchImpl = globalThis.fetch,
   now = Date.now,
 } = {}) {

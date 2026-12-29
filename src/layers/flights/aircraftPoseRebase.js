@@ -126,7 +126,7 @@ export function rebaseToTarget(node, src, targetRest) {
  * 绑错节点的纠正：把绝对四元数换成「目标 rest × (源 rest⁻¹ × 该帧)」的增量，
  * 保证初始姿态不动，只接管增量旋转。
  */
-export function rebaseOnto(src, target, conjugate = false) {
+function rebaseOnto(src, target, conjugate = false) {
   const rot = src.tracks && src.tracks.rotation;
   if (!rot || !rot.keys || rot.keys.length < 2) return null;
   if (!src?.rest?.r) return null;

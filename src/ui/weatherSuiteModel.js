@@ -273,7 +273,7 @@ export function formatObserved(value) {
   return `${pick('month')}-${pick('day')} ${pick('hour')}:${pick('minute')}`;
 }
 
-export function formatAltitudeFt(value) {
+function formatAltitudeFt(value) {
   if (value == null || !Number.isFinite(value)) return '—';
   if (value <= 0) return 'SFC';
   return `FL${String(Math.round(value / 100)).padStart(3, '0')}`;

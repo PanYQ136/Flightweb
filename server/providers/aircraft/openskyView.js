@@ -231,7 +231,7 @@ export function openSkySourceEpochMs(body) {
   }
 }
 
-export const OPENSKY_SOURCE_STALE_MS = 120_000;
+const OPENSKY_SOURCE_STALE_MS = 120_000;
 
 export function openSkySourceIsStale(sourceEpochMs, now = Date.now()) {
   return (

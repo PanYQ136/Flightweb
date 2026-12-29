@@ -7,14 +7,11 @@
  * skylight (https://github.com/cpaczek/skylight, MIT) shared/src/aim.ts.
  */
 import * as Cesium from 'cesium';
+import { norm180, norm360 } from '../geo/math.js';
 
 const DEG = Math.PI / 180;
 const _mmCarto = new Cesium.Cartographic();
 const _mmCandidateCarto = new Cesium.Cartographic();
-
-export function norm360(deg) {
-  return ((deg % 360) + 360) % 360;
-}
 
 /**
  * Lift a repeated grounded fix to a newly resolved render floor without
@@ -47,12 +44,6 @@ export function liftRepeatedGroundFix(newest, candidatePosition, onGround) {
     newest.position,
   );
   return true;
-}
-
-/** Normalize to (−180, 180]. */
-export function norm180(deg) {
-  const n = norm360(deg);
-  return n > 180 ? n - 360 : n;
 }
 
 /**
@@ -94,23 +85,23 @@ export function courseBetweenCartesians(from, to, minChordM = 25) {
 
 /** At/below this displayed ground speed the course source is the reported
  *  track only (chord weight 0). ≈30 kt. */
-export const COURSE_TRACK_ONLY_MPS = 15.4;
+const COURSE_TRACK_ONLY_MPS = 15.4;
 /** At/above this displayed ground speed the course source is the chord only
  *  (weight 1) — the regime the owner field-approved; behavior unchanged there.
  *  ≈50 kt. */
-export const COURSE_CHORD_ONLY_MPS = 25.7;
+const COURSE_CHORD_ONLY_MPS = 25.7;
 /** Below this displayed speed neither chord nor reported track means anything
  *  (hover / GPS drift — a hovering heli's track is velocity-vector noise):
  *  callers HOLD their previous display course. ≈3 kt. */
 export const COURSE_HOLD_SPEED_MPS = 1.5;
 /** Course slew cap at/below the track-only gate. Slow aircraft turn a few °/s;
  *  whipping their nose at the fleet's 60°/s cap reads as a snap. */
-export const COURSE_MIN_DPS = 12;
+const COURSE_MIN_DPS = 12;
 /** Below this fix ground speed, fix-track deltas are GPS-vector noise, not a
  *  turn — the turn-rate estimator ignores those intervals (a hovering heli's
  *  jitter used to manufacture a fake ±°/s rate that the extrapolation arc then
  *  integrated into a slow pirouette). ≈10 kt. */
-export const TURN_MIN_SPEED_MPS = 5;
+const TURN_MIN_SPEED_MPS = 5;
 
 /** 0 at/below COURSE_TRACK_ONLY_MPS, 1 at/above COURSE_CHORD_ONLY_MPS, linear
  *  between. Non-finite speed (unknown) → 1, the legacy chord behavior. */
@@ -122,12 +113,6 @@ export function speedRamp(speedMps) {
     (speedMps - COURSE_TRACK_ONLY_MPS) /
     (COURSE_CHORD_ONLY_MPS - COURSE_TRACK_ONLY_MPS)
   );
-}
-
-/** Shortest-arc angle lerp: from → to by t (t=0 → from, t=1 → to). Also the
- *  course blender (blend chord over track by the speed ramp). */
-export function lerpAngleDeg(fromDeg, toDeg, t) {
-  return norm360(fromDeg + norm180(toDeg - fromDeg) * t);
 }
 
 /** Speed-scaled slew cap for limitCourseStep: COURSE_MIN_DPS at low speed
@@ -221,7 +206,7 @@ export function limitCourseStep(prevDeg, targetDeg, maxDegPerSec, dtSec) {
  * is GPS-vector noise, not a turn (samples without a speed keep the legacy
  * behavior: no way to tell, so they still count).
  */
-export function estimateTurnRateDps(
+function estimateTurnRateDps(
   samples,
   noiseFloorDps = 0.4,
   maxDps = 4,
@@ -282,13 +267,13 @@ const METRES_PER_DEG = 111320;
  *  from the arc is centimetres even on a tight taxi turn. A FIXED sample count
  *  cannot promise that — its spacing grows with speed, so a fast contact's
  *  chords cut corners off its own path. */
-export const CORRIDOR_SAMPLE_SPACING_M = 55;
+const CORRIDOR_SAMPLE_SPACING_M = 55;
 /** @constant {number} Longest arc a single corridor projects (m). The cell
  *  budget truncates at ~12 cells ≈ 1.3 km anyway, so projecting further just
  *  builds samples the walk will discard. Ground past this is picked up on a
  *  later poll as the display advances into it — the same honest truncation the
  *  straight walk makes. */
-export const CORRIDOR_MAX_LENGTH_M = 1300;
+const CORRIDOR_MAX_LENGTH_M = 1300;
 /** Scratch for the shared arc integrator (see arcOffsetEnu). */
 const _scratchProjectArc = { east: 0, north: 0, endCourseDeg: 0 };
 
@@ -311,7 +296,7 @@ const _scratchProjectArc = { east: 0, north: 0, endCourseDeg: 0 };
  * @param {number} dtSec - Seconds ahead; 0 or negative returns the start.
  * @returns {{lat: number, lon: number}} Projected coordinate, degrees.
  */
-export function projectGroundArcLatLon(
+function projectGroundArcLatLon(
   lat,
   lon,
   courseDeg,

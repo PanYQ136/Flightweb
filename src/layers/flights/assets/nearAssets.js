@@ -12,14 +12,14 @@ import {
 } from './fsltlNearExtra.js';
 import { HINGE_FLAP_FAMILIES } from './nearFlapHinges.js';
 
-export const NEAR_ROOT = '/models/fsltl/';
+const NEAR_ROOT = '/models/fsltl/';
 /** 已烘好的整机涂装 GLB：UV 与贴图来自同一份 FSLTL 源，直接使用不会错位。 */
-export const BAKED_ROOT = '/models/fsltl/baked/';
+const BAKED_ROOT = '/models/fsltl/baked/';
 /**
  * 官方 FSLTL 底模（out/fsltl-baked/FSLTL_<TYPE>.glb）：UV 未被二次转换破坏，
  * 且动画驱动节点名与近景姿态表一致；shader 路线统一改用它，外部贴图按 V 翻转采样。
  */
-export const OFFICIAL_BASE_ROOT = '/models/fsltl/official/';
+const OFFICIAL_BASE_ROOT = '/models/fsltl/official/';
 
 /**
  * 构建期贴图清单（`public/models/fsltl/tex/*.png|*.webp` 的实际文件名）。
@@ -28,7 +28,7 @@ export const OFFICIAL_BASE_ROOT = '/models/fsltl/official/';
 const FSLTL_TEXTURE_SET = new Set(FSLTL_TEXTURES);
 
 /** 按 stem 解析清单里的真实贴图文件名；同 stem 时 WebP 优先，兼容保留的 PNG。 */
-export function resolveFsltlTexture(stem) {
+function resolveFsltlTexture(stem) {
   const base = String(stem || '').replace(/\.(png|webp)$/i, '');
   if (!base) return null;
   const webp = `${base}.webp`;
@@ -290,7 +290,7 @@ const ALIAS_POSES = Object.freeze({
  * 通道里的节点本身就是带 quaternion 的铰链 pivot（部分为蒙皮骨），
  * 只需把语义接回 flaps/slats，不能再用 onGround 整组驱动。
  */
-export const LIFT_POSE_GROUPS = Object.freeze({
+const LIFT_POSE_GROUPS = Object.freeze({
   // 2026-12-21 A20N：不在 HINGE_FLAP_FAMILIES（铰链表只覆盖 3 块面板，45%
   // 时露锯齿黑缝），此前两个升力通道都没映射 → 襟翼永远收上。a20n.poses.json
   // 里 ON_GROUND_05 是 10 节点 38°/0.41m 的 Fowler 襟翼（与 A21N 同源），
@@ -381,24 +381,6 @@ export const NEAR_MODULE = Object.freeze({
     ...ALIAS_TYPES,
   }),
 });
-
-/**
- * 型别码 → 可驱动的近景家族。
- *
- * 货运/子型（A306F、A21N、B77W 等）在 NEAR_MODULE 里各有官方底模条目，
- * 但官方 GLB 的节点编号不含 B2 铰链 pivot；把它们统一折到 `type.family`
- * 指向的宽体/基础家族，才能共用同一套 hinge/pose 通道。只做一层折叠，
- * 且要求目标家族确实有近景资产。
- */
-export function nearCanonicalFamily(family) {
-  const key = String(family || '').toLowerCase();
-  const type = NEAR_MODULE.types[key];
-  const canonical = String(type?.aliasOf || type?.family || key).toLowerCase();
-  if (!canonical || canonical === key) return key;
-  return NEAR_MODULE.types[canonical] && hasNearAssets(canonical)
-    ? canonical
-    : key;
-}
 
 /** 机型底模；`variant: 'anim'` 取可驱动姿态版本，'wide'/'line' 取着色器版式。 */
 export function nearModelUrl(family, variant = 'base') {
@@ -703,12 +685,6 @@ export function nearSpecialBakedLiveryUrl(family, registration) {
   return `${BAKED_ROOT}${typeCode}_${specialCode}.glb`;
 }
 
-/** SF34/SF34F 使用官方重烘底模；早期 CSL 备用整机副本已清理。 */
-export function isSf34Family(family) {
-  const code = String(family || '').toLowerCase();
-  return code === 'sf34' || code === 'sf34f';
-}
-
 /** 该机型是否已具备近景资产（决定跟随态能否升级）。 */
 export function hasNearAssets(family) {
   return Boolean(NEAR_MODULE.types[family]);
@@ -767,12 +743,6 @@ export function nearLiveryReady(family, airline, registration) {
   return Boolean(nearLiveryUrl(family, airline, registration));
 }
 
-/** 已接入的涂装数量（验收/自检用）。 */
-export function nearLiveryCount(family) {
-  const type = NEAR_MODULE.types[family];
-  return type ? Object.keys(type.liveries || {}).length : 0;
-}
-
 /**
  * 跟随态近景总开关。`FSLTL_NEAR_ENABLED=false` 时恒关；总闸打开后仍支持
  * `?fsltl=0` 或 localStorage `fsltl.near=0` 临时回退，实机演示出问题时
@@ -805,9 +775,4 @@ export function blockNearTier(family) {
 
 export function isNearTierBlocked(family) {
   return blockedFamilies.has(family);
-}
-
-/** 会话内熔断状态（调试/演示前自检用）。 */
-export function nearTierState() {
-  return { enabled: isNearTierEnabled(), blocked: [...blockedFamilies] };
 }

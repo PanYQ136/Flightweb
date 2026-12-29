@@ -11,13 +11,14 @@
  */
 import * as Cesium from 'cesium';
 import { createEntityHorizonCuller } from '../view/horizonCulling.js';
+import { toFiniteNumber, validLonLat, truncateText } from './hazardLayers.js';
 
 export const FIRES_URL = '/api/fires';
 export const ALERTS_URL = '/api/hazard-alerts';
 export const IODA_URL = '/api/ioda';
 export const SPACE_URL = '/api/space-weather';
 export const SENTINEL_URL = '/api/sentinel';
-export const EXTRA_HAZARD_KEYS = Object.freeze([
+const EXTRA_HAZARD_KEYS = Object.freeze([
   'fires',
   'alerts',
   'ioda',
@@ -72,29 +73,6 @@ const ALERT_SEVERITY_RANK = Object.freeze({
 
 export const IODA_COLOR = '#a78bfa';
 export const SENTINEL_COLOR = '#22d3ee';
-
-function toFiniteNumber(value) {
-  if (value == null || value === '') return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
-
-function validLonLat(lon, lat) {
-  return (
-    lon != null &&
-    lat != null &&
-    lon >= -180 &&
-    lon <= 180 &&
-    lat >= -90 &&
-    lat <= 90
-  );
-}
-
-function truncateText(value, max) {
-  const s = String(value || '').trim();
-  if (s.length <= max) return s;
-  return `${s.slice(0, Math.max(1, max - 1))}…`;
-}
 
 /* -------------------------------- fires -------------------------------- */
 
@@ -204,7 +182,7 @@ export function validAlertItems(payload) {
   return out;
 }
 
-export function selectAlertMarkers(items, max = MAX_ALERT_MARKERS) {
+function selectAlertMarkers(items, max = MAX_ALERT_MARKERS) {
   const seen = new Set();
   return [...(Array.isArray(items) ? items : [])]
     .sort((a, b) => {

@@ -231,19 +231,3 @@ export function createFeedProxy({
     configurePreviewServer: install,
   };
 }
-
-/** Coerce to a finite number or null (rejects booleans / blank strings). */
-export function numOrNull(value) {
-  if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
-
-/** Collapse whitespace and clamp length; empty -> null. */
-export function cleanText(value, max = 240) {
-  const collapsed = String(value ?? '').replace(/\s+/g, ' ');
-  const text = collapsed.trim();
-  return text ? text.slice(0, max) : null;
-}

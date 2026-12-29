@@ -6,12 +6,12 @@
 import * as Cesium from 'cesium';
 import {
   COURSE_HOLD_SPEED_MPS,
-  lerpAngleDeg,
   speedRamp,
   courseBetweenCartesians,
   staleCoastLimitSeconds,
   arcOffsetEnu,
 } from '../../data/motionModel.js';
+import { lerpAngleDeg } from '../../geo/math.js';
 import { FOCUS_EVIDENCE_DEV, RENDER_DELAY_SEC } from './policy.js';
 
 // Fixes leave the cache with their history; corrected positions invalidate

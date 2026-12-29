@@ -11,7 +11,7 @@ export { QUALITY_SECTIONS } from './qualitySections.js';
 export const QUALITY_STORAGE_KEY = 'gev:quality-settings-v1';
 export const QUALITY_SETTINGS_VERSION = 1;
 
-export const QUALITY_ROW_BY_ID = new Map();
+const QUALITY_ROW_BY_ID = new Map();
 export const QUALITY_ROW_BY_KEY = new Map();
 for (const section of QUALITY_SECTIONS) {
   for (const row of section.rows) {
@@ -26,7 +26,7 @@ export const QUALITY_SETTING_ROWS = [...QUALITY_ROW_BY_ID.values()].filter(
   (row) => row.type !== 'info',
 );
 
-export function resolveDefault(row, profile = {}) {
+function resolveDefault(row, profile = {}) {
   return typeof row.default === 'function' ? row.default(profile) : row.default;
 }
 

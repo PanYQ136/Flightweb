@@ -38,7 +38,7 @@ export function getLoadedCatalog(locale) {
  * @param {string} locale
  * @returns {Promise<object|null>}
  */
-export function loadCatalog(locale) {
+function loadCatalog(locale) {
   const code = normalizeLocale(locale) || DEFAULT_LOCALE;
   const loader = LOADERS[code];
   if (!loader) return Promise.resolve(null);

@@ -36,7 +36,7 @@ const UA =
   'FlightWeb/0.1 (airport ground lookup; https://github.com/PanYQ136/Flightweb)';
 
 /** Strict 4-character ICAO boundary. */
-export function validIcao(value) {
+function validIcao(value) {
   return /^[A-Z0-9]{4}$/i.test(
     String(value || '')
       .trim()

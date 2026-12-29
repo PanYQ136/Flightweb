@@ -20,7 +20,7 @@ import { SSN_TIMEOUT_MS } from '../common/timeouts.js';
 const SOURCE = 'ssn-mexico';
 const CAPABILITY = 'earthquakes';
 const SCOPE = 'Mexico M2.5+ / 24h';
-export const SSN_PAGE = 'http://www.ssn.unam.mx/sismicidad/ultimos-utc/';
+const SSN_PAGE = 'http://www.ssn.unam.mx/sismicidad/ultimos-utc/';
 const UA =
   'FlightWeb/0.1 (Mexico SSN earthquakes; https://github.com/PanYQ136/Flightweb)';
 
@@ -126,7 +126,7 @@ export function readSsnPage(html, nowMs = Date.now()) {
 }
 
 /** Minimal GET with redirects, byte cap and hard timeout, via node:http(s). */
-export function httpGetText(
+function httpGetText(
   url,
   { maxBytes = MAX_BYTES, timeoutMs = SSN_TIMEOUT_MS, maxRedirects = 3 } = {},
 ) {
@@ -215,10 +215,7 @@ function unavailable(nowMs) {
   };
 }
 
-export function createSsnQuakes({
-  fetchPage = httpGetText,
-  now = Date.now,
-} = {}) {
+function createSsnQuakes({ fetchPage = httpGetText, now = Date.now } = {}) {
   async function load(_key, at) {
     const html = await fetchPage(SSN_PAGE, {
       maxBytes: MAX_BYTES,

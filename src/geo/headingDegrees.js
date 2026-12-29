@@ -1,6 +1,6 @@
 // @ts-check
 /** Normalize a heading into the [0, 360) range; 0 when it is not finite. */
-export function normalizeHeading(value) {
+function normalizeHeading(value) {
   if (!Number.isFinite(value)) return 0;
   // Only a negative remainder takes the extra turn, so a positive bearing
   // keeps its precision (0.49999999999999 must not become 360.5).

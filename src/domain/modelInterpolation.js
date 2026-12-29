@@ -10,22 +10,7 @@
  * display refresh rate without re-running dead-reckoning or terrain queries.
  */
 
-function clamp01(t) {
-  return t <= 0 ? 0 : t >= 1 ? 1 : t;
-}
-
-function norm360(deg) {
-  return ((deg % 360) + 360) % 360;
-}
-
-function norm180(deg) {
-  const n = norm360(deg);
-  return n > 180 ? n - 360 : n;
-}
-
-export function lerpAngleDeg(fromDeg, toDeg, t) {
-  return norm360(fromDeg + norm180(toDeg - fromDeg) * t);
-}
+import { clamp01, lerpAngleDeg } from '../geo/math.js';
 
 /**
  * Evaluate the interpolated pose at `nowMs` for a cached 12.5 Hz sample.

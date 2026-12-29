@@ -12,7 +12,7 @@
 const WGS84_EQUATORIAL_RADIUS_M = 6378137;
 
 /** 目标斜视角：低空的标准值（相对水平面 −45°，即离天底 45°）。 */
-export const OBLIQUE_PITCH_RAD = -Math.PI / 4;
+const OBLIQUE_PITCH_RAD = -Math.PI / 4;
 
 /**
  * 取地平线弧的一部分（60%）：视线中心稳定落在地球内（不擦着地平线），

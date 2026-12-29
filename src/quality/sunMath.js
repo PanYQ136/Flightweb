@@ -14,14 +14,16 @@
  * truth for the actual light direction.
  */
 
+import { clamp } from '../geo/math.js';
+
 const RADIANS = Math.PI / 180;
 const DAY_MS = 86_400_000;
 
 /** Sun elevation at/below which shadows are suspended (civil twilight). */
-export const NIGHT_SHADOW_ELEVATION_DEG = -2;
+const NIGHT_SHADOW_ELEVATION_DEG = -2;
 
 /** Above this camera altitude a per-pixel shadow map is not useful. */
-export const MAX_SHADOW_ALTITUDE_METERS = 100_000;
+const MAX_SHADOW_ALTITUDE_METERS = 100_000;
 
 function utcDayOfYear(date) {
   const year = date.getUTCFullYear();
@@ -36,10 +38,6 @@ function utcHours(date) {
     date.getUTCSeconds() / 3600 +
     date.getUTCMilliseconds() / 3_600_000
   );
-}
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 /**

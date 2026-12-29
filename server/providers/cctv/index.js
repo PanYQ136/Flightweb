@@ -218,6 +218,3 @@ export function cctvProxy({ root, env = process.env } = {}) {
     bundle,
   };
 }
-
-/** Exported for unit tests that exercise the routing table without a server. */
-export const CCTV_ROUTES = [...ROUTES.keys()];

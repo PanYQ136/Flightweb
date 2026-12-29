@@ -3,13 +3,13 @@
 // first frame is deterministic; only shipped locales are ever selected.
 
 /** Durable preference key. Matches the repo convention gev:<name>:v1. */
-export const LOCALE_STORAGE_KEY = 'gev:locale:v1';
+const LOCALE_STORAGE_KEY = 'gev:locale:v1';
 
 /** Source language and t() fallback for missing keys. */
 export const DEFAULT_LOCALE = 'en';
 
 /** R2：新访客首屏默认简体中文；?lang= 与 localStorage 优先级更高。 */
-export const BOOT_LOCALE = 'zh-CN';
+const BOOT_LOCALE = 'zh-CN';
 
 /** Shipped locales; order does not matter. 2026-11-27：只保留中文与英文。 */
 export const LOCALES = Object.freeze(['en', 'zh-CN']);

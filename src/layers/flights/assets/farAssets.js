@@ -23,16 +23,3 @@ export const FAR_MODULE = Object.freeze({
   models: MODEL_ASSETS,
   liveries: LIVERY_MANIFEST,
 });
-
-/** 家族底模 URL；家族不存在返回 null（上层走 2D 图标兜底）。 */
-export function farModelUrl(family) {
-  const asset = FAR_MODULE.models[family];
-  return asset ? asset.url : null;
-}
-
-/** 家族 + 航司涂装 URL；该家族没这份涂装返回 null。 */
-export function farLiveryUrl(family, airline) {
-  const list = FAR_MODULE.liveries[family];
-  if (!Array.isArray(list) || !airline || !list.includes(airline)) return null;
-  return `/models/liveries/${family}/${airline}.glb`;
-}

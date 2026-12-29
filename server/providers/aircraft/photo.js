@@ -38,7 +38,7 @@ const UA_IMG =
 // B-10：不再内嵌个人邮箱，改为项目名 + 项目联系 URL（仍满足上游 contact 要求）。
 const UA_API = 'flight-web/1.0 (contact: https://github.com/local/flight-web)';
 
-export const PLACEHOLDER_GIF = Buffer.from(
+const PLACEHOLDER_GIF = Buffer.from(
   'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
   'base64',
 );
@@ -77,7 +77,7 @@ const PHOTO_DISK_PRUNE_INTERVAL_MS = 30_000;
 /**
  * @param {{ root: string, maxFiles?: number, maxBytes?: number }} options 工程根目录（photos 落在 <root>/data/photos）
  */
-export function createPhoto({
+function createPhoto({
   root,
   maxFiles = PHOTO_DISK_MAX_FILES,
   maxBytes = PHOTO_DISK_MAX_BYTES,

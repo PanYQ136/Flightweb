@@ -94,7 +94,7 @@ export function projectWithin(point, screenPoints, maxDistancePx = Infinity) {
 }
 
 /** Linear interpolation between two numbers, clamped at both ends. */
-export function lerpNumber(a, b, t) {
+function lerpNumber(a, b, t) {
   const from = Number(a);
   const to = Number(b);
   const u = Math.min(1, Math.max(0, Number(t) || 0));

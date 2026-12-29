@@ -119,7 +119,7 @@ export function setLiveryAssetsAbsent(absent) {
 }
 
 /** One livery URL the manifest promises exists — the probe target. Null if empty. */
-export function liveryProbeUrl() {
+function liveryProbeUrl() {
   for (const family of Object.keys(LIVERY_MANIFEST)) {
     const list = manifestFor(family);
     if (list && list.length)

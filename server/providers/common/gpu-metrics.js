@@ -13,7 +13,7 @@ import { sendJson } from './http.js';
 
 const execFileAsync = promisify(execFile);
 
-export const GPU_SMI_TIMEOUT_MS = 2500;
+const GPU_SMI_TIMEOUT_MS = 2500;
 export const GPU_SMI_CACHE_MS = 900;
 export const GPU_SMI_UNAVAILABLE_CACHE_MS = 5000;
 

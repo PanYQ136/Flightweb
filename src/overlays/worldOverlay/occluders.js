@@ -169,7 +169,7 @@ export function refreshUiOccluders(timestamp, force = false) {
   return true;
 }
 
-export function markLayoutDirty() {
+function markLayoutDirty() {
   state._resizeDirty = true;
   state._occludersDirty = true;
   state._occludersForceRefresh = true;
@@ -177,7 +177,7 @@ export function markLayoutDirty() {
   invalidateHost({ solve: true, layout: true });
 }
 
-export function markOccludersDirty() {
+function markOccludersDirty() {
   state._occludersDirty = true;
   state._occludersForceRefresh = true;
   if (!overlayHasPaintWork()) return;

@@ -9,16 +9,18 @@
  * across the delayed `[a, b]` fix bracket using local fix-to-fix turn rates.
  */
 
+import { clamp, norm180 } from '../geo/math.js';
+
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
 const GRAVITY_MPS2 = 9.81;
 /** Reject the transponder's 1-degree track quantisation as a turn. */
-export const ATTITUDE_TURN_DEADBAND_DPS = 0.25;
+const ATTITUDE_TURN_DEADBAND_DPS = 0.25;
 /** First-order smoothing time constant, seconds (legacy smoothAttitude default). */
-export const ATTITUDE_SMOOTH_TAU_S = 0.7;
+const ATTITUDE_SMOOTH_TAU_S = 0.7;
 /** Rate limits (deg/s) for a pure linear 2.5–3.5 s attitude ramp. */
-export const ATTITUDE_MAX_PITCH_RATE_DPS = 3;
-export const ATTITUDE_MAX_ROLL_RATE_DPS = 6;
+const ATTITUDE_MAX_PITCH_RATE_DPS = 3;
+const ATTITUDE_MAX_ROLL_RATE_DPS = 6;
 /** Blend window (s) when coasting past the newest fix so fallback never jumps. */
 const COAST_BLEND_SEC = 10;
 
@@ -44,15 +46,6 @@ const LIMITS = Object.freeze({
 });
 const DEFAULT_LIMITS = Object.freeze({ pitchDeg: 12, rollDeg: 30 });
 const ZERO_ATTITUDE = Object.freeze({ pitchDeg: 0, rollDeg: 0 });
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
-function norm180(deg) {
-  const n = ((deg % 360) + 360) % 360;
-  return n > 180 ? n - 360 : n;
-}
 
 function lerpNum(a, b, t, fallback) {
   const va = Number.isFinite(a) ? a : fallback;

@@ -21,7 +21,7 @@ export { isLoopbackPeer };
  * @param {number} defaultPerMin - Cap to apply when the value is absent or unreadable.
  * @returns {number} Requests/min/IP; `0` means unlimited.
  */
-export function resolvePerMinuteCap(envValue, defaultPerMin) {
+function resolvePerMinuteCap(envValue, defaultPerMin) {
   const raw = typeof envValue === 'string' ? envValue.trim() : envValue;
   if (raw === undefined || raw === null || raw === '') return defaultPerMin;
   const parsed = Number(raw);
@@ -62,7 +62,7 @@ export function makeCostRateLimiter(envValue, defaultPerMin) {
  * @param {import('node:http').IncomingMessage} req
  * @returns {string}
  */
-export function clientKey(req) {
+function clientKey(req) {
   return resolveProxyTrust(req).clientIp;
 }
 

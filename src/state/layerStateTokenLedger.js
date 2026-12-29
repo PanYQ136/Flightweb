@@ -1,7 +1,6 @@
 import reservationRows from '../data/layerStateTokenReservations.json' with { type: 'json' };
 
-export const LAYER_STATE_TOKEN_ALPHABET =
-  '0123456789abcdefghijklmnopqrstuvwxyz';
+const LAYER_STATE_TOKEN_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
 export const LAYER_STATE_TOKEN_PATTERN = /^[a-z0-9]{1,2}$/;
 export const NEW_SINGLE_CHARACTER_TOKEN_PATTERN = /^[0-9]$/;
 

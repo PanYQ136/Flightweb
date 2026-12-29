@@ -63,7 +63,7 @@ export function ensureOverlayDom() {
   });
 }
 
-export function sizeCanvasSurface(canvas, ctx, width, height, dpr) {
+function sizeCanvasSurface(canvas, ctx, width, height, dpr) {
   if (!canvas) return false;
   const backingWidth = Math.round(width * dpr);
   const backingHeight = Math.round(height * dpr);
@@ -118,7 +118,7 @@ export function ensureCanvasSize() {
   return true;
 }
 
-export function clearCanvasSurface(canvas, ctx) {
+function clearCanvasSurface(canvas, ctx) {
   if (!ctx || !canvas || !(canvas.width > 0) || !(canvas.height > 0)) return;
   ctx.setTransform?.(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);

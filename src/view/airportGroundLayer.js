@@ -33,7 +33,7 @@ function positionsFromRing(ring) {
  * Pure entity-description builder. Kept separate from viewer wiring so the
  * geometry contract can be tested without a WebGL context.
  */
-export function buildGroundPlan(ground, elevM = 0) {
+function buildGroundPlan(ground, elevM = 0) {
   const plan = [];
   if (!ground?.ok) return plan;
   const baseHeight = Number.isFinite(Number(elevM)) ? Number(elevM) : 0;

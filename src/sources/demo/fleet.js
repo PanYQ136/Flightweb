@@ -48,11 +48,11 @@ export const DEMO_CONTRACT = Object.freeze({
   jitterDeg: 0.01,
 });
 
-export const DEMO_FRAME_SEC = DEMO_CONTRACT.frameSec;
+const DEMO_FRAME_SEC = DEMO_CONTRACT.frameSec;
 
 /** 演示轨迹回填：整趟当前航段，15 s 一点。跟踪层默认显示从起点到当前，
  *  3 s 一点的旧 10 分钟采样既看不出全程，又会在长航段撑爆渲染预算。 */
-export const DEMO_TRACK_STEP_SEC = 15;
+const DEMO_TRACK_STEP_SEC = 15;
 /** 跟踪层按 now−30 s 渲染；回填端点再退 1 s，避免线头跑到机头前面。 */
 const DEMO_TRACK_DISPLAY_LAG_SEC = 31;
 
@@ -267,7 +267,7 @@ function militaryRegistration(rand, serial) {
  * 落地调度有唯一实现：第 `frame` 帧落地的是民航池里第 `frame*2`、
  * `frame*2+1` 两架。
  */
-export function landingIndices(frameIndex, civilCount) {
+function landingIndices(frameIndex, civilCount) {
   if (!Number.isFinite(civilCount) || civilCount <= 0) return [];
   const base = Math.trunc(frameIndex) * DEMO_CONTRACT.landingsPerFrame;
   const out = [];

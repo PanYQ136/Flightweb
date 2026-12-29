@@ -20,12 +20,9 @@
 ## 用法
 
 ```js
-import { farModelUrl, farLiveryUrl } from './assets/farAssets.js';
 import { nearModelUrl, nearLiveryUrl } from './assets/nearAssets.js';
 
-farModelUrl('b789');                    // /models/b789.glb
 nearModelUrl('b789', 'base');           // /models/fsltl/b789/b789-wide.glb
-farLiveryUrl('b789', 'CSN');            // /models/liveries/b789/CSN.glb
 nearLiveryUrl('b789', 'CSN');           // /models/fsltl/b789/liveries/CSN.glb
 ```
 

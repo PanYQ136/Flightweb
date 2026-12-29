@@ -3,7 +3,7 @@
  * 不访问 DOM、不发请求；入口 `airportDetail.js` 保留原导出以兼容单测。
  */
 import { esc } from './escape.js';
-import { NEARBY_RADIUS_M } from './airportDetailData.js';
+import { NEARBY_RADIUS_M, pad2 } from './airportDetailData.js';
 
 /** 机场信息折叠区里的 X-Plane 地面摘要行。 */
 export function buildAirportGroundRowHtml(ground, t) {
@@ -106,10 +106,6 @@ function airportPhotoHtml(v, t) {
         <span class="ad-photo-count" aria-live="polite">1 / ${photos.length}</span>
         <figcaption class="ad-photo-credit-line">${esc(airportPhotoCredit(photos[0], t))}</figcaption>
       </figure>`;
-}
-
-function pad2(value) {
-  return String(value).padStart(2, '0');
 }
 
 /**

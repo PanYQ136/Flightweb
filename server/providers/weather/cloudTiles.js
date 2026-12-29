@@ -25,13 +25,13 @@ const CAPABILITY = 'cloud-imagery';
 const UA =
   'FlightWeb/0.1 (GMGSI cloud tiles; https://github.com/PanYQ136/Flightweb)';
 
-export const WMS_URL = 'https://nowcoast.noaa.gov/geoserver/satellite/wms';
-export const BANDS = Object.freeze({
+const WMS_URL = 'https://nowcoast.noaa.gov/geoserver/satellite/wms';
+const BANDS = Object.freeze({
   ir: 'global_longwave_imagery_mosaic',
   vis: 'global_visible_imagery_mosaic',
 });
-export const TILE = 256;
-export const CLOUDS_MAX_ZOOM = 6;
+const TILE = 256;
+const CLOUDS_MAX_ZOOM = 6;
 const HALF = 20037508.342789244;
 const PUBLISH_DELAY_MS = 20 * 60_000;
 const TIME_RE = /^\d{4}-\d\d-\d\dT\d\d:00:00Z$/;

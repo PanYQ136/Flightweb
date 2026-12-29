@@ -34,7 +34,7 @@ const MAX_LAYER_OPTIONS_CHARS = 512;
  * Canonical serialization registry. Its order, not runtime registration order,
  * owns stable URL ordering.
  */
-export const LAYER_STATE_REGISTRY = Object.freeze([
+const LAYER_STATE_REGISTRY = Object.freeze([
   Object.freeze({
     id: 'air-quality',
     token: '4',
@@ -246,7 +246,7 @@ export function isExplicitLayerStateOrigin(origin) {
 }
 
 /** Validate the static registry itself before it is used to seal a manager. */
-export function validateLayerStateRegistry(
+function validateLayerStateRegistry(
   registry = LAYER_STATE_REGISTRY,
   reservations = LAYER_STATE_TOKEN_RESERVATIONS,
 ) {

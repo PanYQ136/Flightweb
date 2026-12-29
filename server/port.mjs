@@ -11,7 +11,7 @@
  */
 export const FLIGHTWEB_PORT = 4325;
 
-export const FLIGHTWEB_TEST_PORT_ENV = 'FLIGHTWEB_TEST_PORT';
+const FLIGHTWEB_TEST_PORT_ENV = 'FLIGHTWEB_TEST_PORT';
 
 /**
  * 解析当前进程应监听的端口。

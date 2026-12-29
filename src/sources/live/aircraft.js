@@ -13,7 +13,7 @@ const openSkyId = (row) =>
   Array.isArray(row) ? cleanText(row[0]).toLowerCase() : '';
 
 /** Normalize the OpenSky state-vector route, including its regional fallback. */
-export function normalizeOpenSkyAircraft(row) {
+function normalizeOpenSkyAircraft(row) {
   const id = openSkyId(row);
   if (!id || !coordinates(row[6], row[5])) return null;
   return {
@@ -44,7 +44,7 @@ export function normalizeOpenSkyAircraft(row) {
 const readsbId = (row) => cleanText(row?.hex).toLowerCase();
 
 /** Normalize readsb observations. The caller supplies the source snapshot epoch. */
-export function normalizeReadsbAircraft(row, snapshotTimeMs) {
+function normalizeReadsbAircraft(row, snapshotTimeMs) {
   const id = readsbId(row);
   const latitude = finite(row?.lat),
     longitude = finite(row?.lon);

@@ -21,23 +21,10 @@ import {
 } from './locale.js';
 import { getLoadedCatalog, preloadLocale } from './catalogs.js';
 
-// The page's locale. The UI binds it to its vue-i18n instance's
-// (src/ui/i18n.js), so a Vue render that translates re-renders when it
-// changes; until then, and in portable code, it is plain state.
-let pageLocale = { value: DEFAULT_LOCALE };
+// The page's active locale (normalized). Plain module state; setLocale
+// updates it and notifies onLocaleChange listeners.
+let activeLocale = DEFAULT_LOCALE;
 
-/**
- * Keep the active locale in `locale`, a ref such as a vue-i18n composer's
- * `locale`. It takes the current locale; switch with setLocale afterwards.
- * @param {{value: string}} locale
- */
-export function bindLocale(locale) {
-  locale.value = pageLocale.value;
-  pageLocale = locale;
-  bound = true;
-}
-
-let bound = false;
 const localeListeners = new Set();
 
 /**
@@ -54,10 +41,9 @@ export function onLocaleChange(listener) {
 }
 
 /**
- * Tell the listeners the locale changed. setLocale does this for an unbound
- * locale; the owner of a bound ref calls it when the ref changes.
+ * Tell the listeners the locale changed (called by setLocale).
  */
-export function notifyLocaleChange() {
+function notifyLocaleChange() {
   for (const listener of [...localeListeners]) {
     try {
       listener();
@@ -87,16 +73,8 @@ export async function prepareLocale(locale) {
   return catalog ? normalized : null;
 }
 
-let boundValue = DEFAULT_LOCALE;
-let activeLocale = DEFAULT_LOCALE;
-
-/** Active locale, normalized: a bound ref may be set to any language tag. */
+/** Active locale, normalized. */
 export function getLocale() {
-  const value = pageLocale.value;
-  if (value !== boundValue) {
-    boundValue = value;
-    activeLocale = normalizeLocale(value) || DEFAULT_LOCALE;
-  }
   return activeLocale;
 }
 
@@ -109,20 +87,6 @@ export function isolate(text) {
   return isRtlLocale(getLocale()) ? `\u2068${text}\u2069` : String(text);
 }
 
-const CODE_BEFORE_VALUE =
-  /(?<![\p{L}\p{N}])([A-Z][A-Z0-9/]+) (\u2068[^\u2068\u2069]*\u2069)/gu;
-
-/**
- * A Latin code and the isolated value after it ("HDG 68\u00b0") as one unit in
- * right-to-left text. Two codes in a row (HDG 68\u00b0 \u00b7 FOV 44\u00b0) otherwise form a
- * single left-to-right run and the second code ends up beside the first
- * value. Applies to t() output; a no-op outside RTL locales.
- */
-export function keepCodesWithValues(text) {
-  if (!isRtlLocale(getLocale())) return text;
-  return String(text).replace(CODE_BEFORE_VALUE, '\u2068$1 $2\u2069');
-}
-
 /**
  * Switch the active locale. Views re-render and onLocaleChange listeners
  * word their text again; the application keeps <html lang>/<html dir> and
@@ -131,10 +95,10 @@ export function keepCodesWithValues(text) {
  */
 export function setLocale(locale) {
   const normalized = normalizeLocale(locale) || DEFAULT_LOCALE;
-  if (normalized !== pageLocale.value) {
-    pageLocale.value = normalized;
+  if (normalized !== activeLocale) {
+    activeLocale = normalized;
     formatterCache.clear();
-    if (!bound) notifyLocaleChange();
+    notifyLocaleChange();
   }
   return normalized;
 }
@@ -221,18 +185,6 @@ export function tn(count, one, other, values) {
   return interpolate(pattern, { count, ...values });
 }
 
-/**
- * Translate text that may be ours or may come from a provider: a catalog
- * entry is used when there is one, anything else shows as given, without a
- * missing-translation warning.
- */
-export function translateKnown(text) {
-  const catalog = getLoadedCatalog(getLocale());
-  if (!catalog || typeof text !== 'string') return text;
-  const entry = Object.hasOwn(catalog, text) ? catalog[text] : undefined;
-  return filled(entry) ? entry : text;
-}
-
 /** Mark English text that is stored in data and translated later by t(). */
 export function msg(text) {
   return text;
@@ -274,44 +226,6 @@ export function formatNumber(value, options) {
 /** Locale-aware date/time formatting (Intl.DateTimeFormat). */
 export function formatDate(value, options) {
   return cachedFormatter('date', Intl.DateTimeFormat, options).format(value);
-}
-
-const UTC_DAY_MONTH = Object.freeze({
-  day: '2-digit',
-  month: '2-digit',
-  timeZone: 'UTC',
-});
-
-/**
- * The UTC day and month of a time, for "MM-DD HH:MM UTC" readouts: "10-13" in
- * English, "13.10" in Russian, "13/10" in Spanish, never read as a
- * range. Takes an ISO string (its date part is used as written) or a time.
- * @param {string|number|Date} value
- * @returns {string} '' when the value is not a time.
- */
-export function formatUtcDayMonth(value) {
-  const written =
-    typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
-  const time = written
-    ? Date.UTC(Number(written[1]), Number(written[2]) - 1, Number(written[3]))
-    : new Date(value).getTime();
-  if (!Number.isFinite(time)) return '';
-  if (getLocale() === 'en') return new Date(time).toISOString().slice(5, 10);
-  return cachedFormatter('date', Intl.DateTimeFormat, UTC_DAY_MONTH).format(
-    time,
-  );
-}
-
-/**
- * Locale-aware relative time (Intl.RelativeTimeFormat), e.g.
- * formatRelativeTime(-5, 'minute') → '5 minutes ago' / '5 минут назад' /
- * '5分前'.
- */
-export function formatRelativeTime(value, unit = 'second', options) {
-  return cachedFormatter('relative', Intl.RelativeTimeFormat, {
-    numeric: 'auto',
-    ...options,
-  }).format(value, unit);
 }
 
 /** Collapse markup whitespace so a message reads the same in HTML and JS. */

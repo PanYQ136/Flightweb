@@ -9,7 +9,7 @@ function createStore() {
   };
 }
 
-export function getContextStore() {
+function getContextStore() {
   if (!window[STORE_KEY]) {
     window[STORE_KEY] = createStore();
   }
@@ -29,7 +29,7 @@ function hasContextHost() {
   return typeof window !== 'undefined' && Boolean(window);
 }
 
-export function registerEntityContext(entity, metadata) {
+function registerEntityContext(entity, metadata) {
   if (!entity || !metadata?.id) return null;
   const store = getContextStore();
   const record = {
@@ -39,19 +39,6 @@ export function registerEntityContext(entity, metadata) {
   };
   entity.__gevContextId = metadata.id;
   store.entities.set(metadata.id, record);
-  return record;
-}
-
-export function selectEntityContext(entity) {
-  const store = getContextStore();
-  const contextId = entity?.__gevContextId;
-  if (!contextId || !store.entities.has(contextId)) return null;
-  store.selectedEntityId = contextId;
-  store.selectedAt = Date.now();
-  const record = store.entities.get(contextId);
-  window.dispatchEvent(
-    new CustomEvent('gev:entity-selected', { detail: record }),
-  );
   return record;
 }
 
@@ -128,76 +115,4 @@ export function clearTrackedSubjectContext(layerId) {
     store.selectedEntityId = null;
     store.selectedAt = null;
   }
-}
-
-export function getSelectedEntityContext({ dataManager = null } = {}) {
-  const store = getContextStore();
-  if (!store.selectedEntityId) return null;
-  const record = store.entities.get(store.selectedEntityId);
-  if (!record || !isContextRecordActive(record, dataManager)) {
-    store.selectedEntityId = null;
-    store.selectedAt = null;
-    return null;
-  }
-  return record;
-}
-
-/**
- * Drop the selected context record owned by a layer.
- * @param {string} layerId Owning layer.
- * @param {object} [options] Clear origin.
- * @param {boolean} [options.evicted=false] The record aged out of its feed
- *   rather than being deselected. Readouts that stay on screen hold their
- *   last-known values for an eviction and only tear down on a deliberate clear.
- */
-export function clearSelectedEntityContextForLayer(
-  layerId,
-  { evicted = false } = {},
-) {
-  const store = getContextStore();
-  if (!store.selectedEntityId) return;
-  const record = store.entities.get(store.selectedEntityId);
-  if (record?.layerId === layerId) {
-    store.selectedEntityId = null;
-    store.selectedAt = null;
-    window.dispatchEvent(
-      new CustomEvent('gev:entity-selection-cleared', {
-        detail: { layerId, reason: evicted ? 'evicted' : 'deliberate' },
-      }),
-    );
-  }
-}
-
-/**
- * Remove obsolete context records when a viewport-scoped layer refreshes.
- * Optional retainIds keeps surviving records and their current selection intact.
- * @param {string} layerId
- * @param {{retainIds?: Set<string>}} [options]
- */
-export function removeEntityContextsForLayer(layerId, { retainIds } = {}) {
-  const store = getContextStore();
-  for (const [id, record] of store.entities) {
-    if (record?.layerId === layerId && !retainIds?.has(id))
-      store.entities.delete(id);
-  }
-  if (store.selectedEntityId && !store.entities.has(store.selectedEntityId)) {
-    store.selectedEntityId = null;
-    store.selectedAt = null;
-    // A viewport refresh dropped the record out from under the selection —
-    // the user did not deselect anything.
-    window.dispatchEvent(
-      new CustomEvent('gev:entity-selection-cleared', {
-        detail: { layerId, reason: 'evicted' },
-      }),
-    );
-  }
-}
-
-export function isContextRecordActive(record, dataManager = null) {
-  if (!record) return false;
-  if (record.entity?.show === false) return false;
-  if (record.dataSource && record.dataSource.show === false) return false;
-  if (dataManager && record.layerId && !dataManager.isEnabled(record.layerId))
-    return false;
-  return true;
 }

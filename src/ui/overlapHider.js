@@ -10,7 +10,7 @@
 export const OVERLAP_HIDDEN_ATTR = 'data-overlap-hidden';
 
 /** 会被瞬态展开浮层临时避让的 HUD 功能组件（不含纯展示署名与全屏灯箱）。 */
-export const HUD_OVERLAP_SELECTOR = [
+const HUD_OVERLAP_SELECTOR = [
   '#flight-status',
   '#map-controls',
   '#map-tools',

@@ -40,7 +40,7 @@ function emitterCategory(value) {
  * @param {number} nowSeconds Feed response time in epoch seconds.
  * @returns {Array|null} OpenSky-compatible state vector, or null when invalid.
  */
-export function normalizeAdsbLolAircraftState(aircraft, nowSeconds) {
+function normalizeAdsbLolAircraftState(aircraft, nowSeconds) {
   const hex = String(aircraft?.hex || '')
     .trim()
     .toLowerCase();

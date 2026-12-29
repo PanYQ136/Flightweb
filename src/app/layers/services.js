@@ -215,7 +215,7 @@ const REQUIRED = Object.freeze({
 });
 
 /** Fail at composition time, not on the first click or the first rendered frame. */
-export function assertSceneServices(services) {
+function assertSceneServices(services) {
   assertNode(services, REQUIRED, 'SceneServices');
   return services;
 }

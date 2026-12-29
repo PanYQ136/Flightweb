@@ -8,11 +8,11 @@
  * 只保留真正的升力面；宁可不摆，也不留破面。
  */
 
-export const LIFT_TRAVEL_LIMITS = {
+const LIFT_TRAVEL_LIMITS = {
   flaps: 90,
   slats: 90,
 };
-export const LIFT_REST_DELTA_LIMITS = {
+const LIFT_REST_DELTA_LIMITS = {
   flaps: 10,
   slats: 15,
 };
@@ -62,8 +62,8 @@ export function trackTranslationRangeM(tracks) {
 /** 扰流板/减速板的物理上限。真实全展约 55–70°；90° 已经接近竖直，
  *  超过就不是扰流板；平移 0.55 m 足够覆盖作动筒行程，再大说明绑到了舱门/
  *  翼梁等别的构件。 */
-export const SPOILER_MAX_SAFE_DEG = 90;
-export const SPOILER_MAX_SAFE_TRANSLATE_M = 0.55;
+const SPOILER_MAX_SAFE_DEG = 90;
+const SPOILER_MAX_SAFE_TRANSLATE_M = 0.55;
 
 /** 轨道第一帧与 rest 朝向的夹角。FSLTL 部分通道的 t=0 不是静止姿态：
  *  e170/e190 的 spoilers 起点高 45–57°，直接驱动 0 会让减速板常驻翘起。 */

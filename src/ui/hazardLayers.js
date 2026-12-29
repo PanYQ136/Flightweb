@@ -19,16 +19,15 @@ import { createEntityHorizonCuller } from '../view/horizonCulling.js';
 export const EARTHQUAKE_URL = '/api/earthquakes';
 export const SSN_QUAKES_URL = '/api/ssn-quakes';
 export const SIGMET_URL = '/api/sigmet';
-export const HAZARD_KEYS = Object.freeze(['earthquakes', 'sigmet']);
-export const QUAKE_DEDUPE_WINDOW_MS = 15_000;
-export const QUAKE_DEDUPE_DISTANCE_KM = 75;
+const QUAKE_DEDUPE_WINDOW_MS = 15_000;
+const QUAKE_DEDUPE_DISTANCE_KM = 75;
 
 const FETCH_TIMEOUT_MS = 12_000;
 const QUAKE_LABEL_MAX_RANGE_M = 12_000_000;
 const SIGMET_LABEL_MAX_RANGE_M = 4_500_000;
 const MAX_SUMMARY_ITEMS = 4;
 
-export const EARTHQUAKE_PALETTE = Object.freeze({
+const EARTHQUAKE_PALETTE = Object.freeze({
   tsunami: '#ff453a',
   red: '#ff453a',
   orange: '#ff9f0a',
@@ -38,7 +37,7 @@ export const EARTHQUAKE_PALETTE = Object.freeze({
   minor: '#ffe58a',
 });
 
-export const SIGMET_PALETTE = Object.freeze({
+const SIGMET_PALETTE = Object.freeze({
   TS: '#ff5a5f',
   VA: '#c084fc',
   TURB: '#ffb020',
@@ -47,7 +46,7 @@ export const SIGMET_PALETTE = Object.freeze({
   OTHER: '#9aa7b2',
 });
 
-export const SIGMET_HAZARD_ORDER = Object.freeze([
+const SIGMET_HAZARD_ORDER = Object.freeze([
   'TS',
   'VA',
   'TURB',
@@ -58,13 +57,15 @@ export const SIGMET_HAZARD_ORDER = Object.freeze([
 
 const ALERT_RANK = { yellow: 1, orange: 2, red: 3 };
 
-function toFiniteNumber(value) {
+/** 数值字段归一：空串/缺失/非数一律 null（0 保留）。 */
+export function toFiniteNumber(value) {
   if (value == null || value === '') return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 
-function validLonLat(lon, lat) {
+/** 经纬度有效性（与 osirisLayers 共用的边界校验）。 */
+export function validLonLat(lon, lat) {
   return (
     lon != null &&
     lat != null &&
@@ -75,7 +76,8 @@ function validLonLat(lon, lat) {
   );
 }
 
-function truncateText(value, max) {
+/** 截断过长文本并在末尾加省略号。 */
+export function truncateText(value, max) {
   const s = String(value || '').trim();
   if (s.length <= max) return s;
   return `${s.slice(0, Math.max(1, max - 1))}…`;
