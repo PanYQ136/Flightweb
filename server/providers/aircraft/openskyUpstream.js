@@ -95,7 +95,7 @@ export async function fetchOpenSkyRelay(url, options = {}) {
             if (encoding === 'gzip') payload = gunzipSync(payload);
             else if (encoding === 'br') payload = brotliDecompressSync(payload);
             else if (encoding === 'deflate') payload = inflateSync(payload);
-            const responseHeaders = new Headers();
+            const responseHeaders = new globalThis.Headers();
             for (const [name, value] of Object.entries(res.headers)) {
               if (name === 'content-encoding' || name === 'content-length')
                 continue;
@@ -108,7 +108,7 @@ export async function fetchOpenSkyRelay(url, options = {}) {
             responseHeaders.set('content-length', String(payload.length));
             done(
               resolve,
-              new Response(payload, {
+              new globalThis.Response(payload, {
                 status: res.statusCode || 502,
                 headers: responseHeaders,
               }),
