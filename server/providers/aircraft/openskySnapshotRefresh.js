@@ -15,6 +15,7 @@ import {
   OPENSKY_PROXY_HEADER_VALUE,
   fetchOpenSkyRelay,
   isOpenSkyRelayUrl,
+  openSkySnapshotUrl,
   openSkyStatesFetchUrl,
 } from './openskyUpstream.js';
 import { openskyAdaptiveTtlMs, openSkyPolicyState } from './openskyPolicy.js';
@@ -157,46 +158,79 @@ export function startOpenSkySnapshotRefresh(cacheKey, view, requestedMode) {
       const headers = { Accept: 'application/json' };
       let usedMode = 'anon';
       let reason = 'forced_anonymous';
+      const snapshotUrl = openSkySnapshotUrl();
+      let upstream;
+      let body;
 
-      if (requestedMode === 'basic') {
-        // OpenSky no longer accepts a Basic header, so sending
-        // OPENSKY_USERNAME / OPENSKY_PASSWORD would only fail; ask
-        // anonymously and say once what to configure instead.
-        warnOpenSkyBasicRetiredOnce();
-        reason = 'basic_retired';
-      } else if (requestedMode === 'oauth') {
-        const token = await getOpenSkyToken();
-        if (token) {
-          headers.Authorization = `Bearer ${token}`;
-          usedMode = 'oauth';
-          reason = 'oauth_token';
-        } else {
-          reason = 'oauth_invalid_or_missing';
+      if (snapshotUrl) {
+        // Vercel/Cloudflare cannot reach OpenSky directly; read the global
+        // snapshot that the GitHub Actions relay refreshes into D1. Retry once
+        // so a transient 503/cold edge does not immediately degrade the page.
+        let lastError = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            upstream = await fetchOpenSkyRelay(snapshotUrl, {
+              headers: { Accept: 'application/json' },
+            });
+            body = await upstream.text();
+            if (!upstream.ok) {
+              throw new Error(
+                `OpenSky snapshot relay HTTP ${upstream.status}: ${body.slice(0, 120)}`,
+              );
+            }
+            lastError = null;
+            break;
+          } catch (error) {
+            lastError = error;
+            upstream = null;
+            body = null;
+            if (attempt === 0) {
+              await new Promise((resolve) => setTimeout(resolve, 300));
+            }
+          }
         }
-      } else if (requestedMode === 'auto') {
-        const token = await getOpenSkyToken();
-        if (token) {
-          headers.Authorization = `Bearer ${token}`;
-          usedMode = 'oauth';
-          reason = 'oauth_token';
-        } else {
-          reason = 'missing_oauth_creds';
+        if (lastError) throw lastError;
+        usedMode = 'relay-snapshot';
+        reason = 'relay_snapshot_ok';
+      } else {
+        if (requestedMode === 'basic') {
+          // OpenSky no longer accepts a Basic header, so sending
+          // OPENSKY_USERNAME / OPENSKY_PASSWORD would only fail; ask
+          // anonymously and say once what to configure instead.
+          warnOpenSkyBasicRetiredOnce();
+          reason = 'basic_retired';
+        } else if (requestedMode === 'oauth') {
+          const token = await getOpenSkyToken();
+          if (token) {
+            headers.Authorization = `Bearer ${token}`;
+            usedMode = 'oauth';
+            reason = 'oauth_token';
+          } else {
+            reason = 'oauth_invalid_or_missing';
+          }
+        } else if (requestedMode === 'auto') {
+          const token = await getOpenSkyToken();
+          if (token) {
+            headers.Authorization = `Bearer ${token}`;
+            usedMode = 'oauth';
+            reason = 'oauth_token';
+          } else {
+            reason = 'missing_oauth_creds';
+          }
         }
+        const direct = await fetchOpenSkyStates(headers, view?.url, cacheKey);
+        upstream = direct.upstream;
+        body = direct.body;
       }
-
-      const { upstream, body } = await fetchOpenSkyStates(
-        headers,
-        view?.url,
-        cacheKey,
-      );
       const upstreamMs = Date.now() - startedAt;
 
       const sourceEpochMs = upstream.ok ? openSkySourceEpochMs(body) : null;
       // Refine the reason string to reflect the actual outcome
-      if (upstream.ok && reason === 'forced_anonymous') {
+      if (upstream.ok && !snapshotUrl && reason === 'forced_anonymous') {
         reason = 'anonymous_ok';
       } else if (
         upstream.ok &&
+        !snapshotUrl &&
         usedMode === 'oauth' &&
         reason === 'oauth_token'
       ) {

@@ -9,6 +9,7 @@
  * keeps talking to OpenSky directly unless OPENSKY_PROXY_URL is set.
  */
 import https from 'node:https';
+import { brotliDecompressSync, gunzipSync, inflateSync } from 'node:zlib';
 
 export const OPENSKY_DIRECT_TOKEN_URL =
   'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token';
@@ -61,6 +62,17 @@ export function isOpenSkyRelayUrl(url, env = process.env) {
   return !!base && String(url).startsWith(`${base}/`);
 }
 
+/** Cached OpenSky global snapshot URL on the relay, or '' for direct mode. */
+export function openSkySnapshotUrl(env = process.env) {
+  const base = openSkyProxyBase(env);
+  return base ? `${base}/snapshot` : '';
+}
+
+/** True when OpenSky global snapshots should come from the relay cache. */
+export function openSkySnapshotRelayEnabled(env = process.env) {
+  return !!openSkySnapshotUrl(env);
+}
+
 /**
  * Fetch a relay URL through node:https with an explicit IPv4 socket.
  *
@@ -111,17 +123,27 @@ export async function fetchOpenSkyRelay(url, options = {}) {
         res.on('error', (error) => done(reject, error));
         res.on('end', () => {
           try {
+            let payload = Buffer.concat(chunks);
+            const encoding = String(res.headers['content-encoding'] || '')
+              .trim()
+              .toLowerCase();
+            if (encoding === 'gzip') payload = gunzipSync(payload);
+            else if (encoding === 'br') payload = brotliDecompressSync(payload);
+            else if (encoding === 'deflate') payload = inflateSync(payload);
             const responseHeaders = new Headers();
             for (const [name, value] of Object.entries(res.headers)) {
+              if (name === 'content-encoding' || name === 'content-length')
+                continue;
               if (Array.isArray(value)) {
                 for (const item of value) responseHeaders.append(name, item);
               } else if (value != null) {
                 responseHeaders.set(name, value);
               }
             }
+            responseHeaders.set('content-length', String(payload.length));
             done(
               resolve,
-              new Response(Buffer.concat(chunks), {
+              new Response(payload, {
                 status: res.statusCode || 502,
                 headers: responseHeaders,
               }),

@@ -32,6 +32,7 @@ import {
   openSkyBboxForRequest,
   openSkySourceIsStale,
 } from './openskyView.js';
+import { openSkySnapshotRelayEnabled } from './openskyUpstream.js';
 
 export { openSkyClientCredentials, getOpenSkyToken } from './openskyAuth.js';
 export {
@@ -171,8 +172,12 @@ export function openSkyProxy() {
           process.env.OPENSKY_AUTH_MODE,
         );
         // App viewport requests use OpenSky's official bbox; API callers without
-        // height keep the existing global snapshot semantics.
-        const view = openSkyBboxForRequest(req);
+        // height keep the existing global snapshot semantics. When serving the
+        // cached global snapshot relay, all views share the worldwide key so
+        // the page shows the full OpenSky global snapshot (not a 250 nm region).
+        const view = openSkySnapshotRelayEnabled()
+          ? null
+          : openSkyBboxForRequest(req);
         cacheKey = view?.key || 'global';
         res.setHeader(
           'X-Flight-Coverage',
