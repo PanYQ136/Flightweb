@@ -159,6 +159,37 @@ export default async function handler(req, res) {
     const mode = u.searchParams.get('mode') || 'token';
     const t0 = Date.now();
     try {
+      if (mode === 'relay-states') {
+        const relay =
+          'https://flightweb-opensky-proxy.yuq1an9-flightweb.workers.dev';
+        const r = await fetch(`${relay}/states?extended=1`, {
+          headers: {
+            Accept: 'application/json',
+            'x-flightweb-proxy': 'flightweb-v1',
+          },
+          signal: AbortSignal.timeout(15000),
+        });
+        let buf = null;
+        try {
+          buf = await r.arrayBuffer();
+        } catch {}
+        let count = null;
+        try {
+          count = JSON.parse(new TextDecoder().decode(buf))?.states?.length;
+        } catch {}
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            mode,
+            ok: r.ok,
+            status: r.status,
+            ms: Date.now() - t0,
+            bytes: buf?.byteLength || 0,
+            states: count,
+          }),
+        );
+        return;
+      }
       if (mode === 'token') {
         const body = new URLSearchParams({
           grant_type: 'client_credentials',
