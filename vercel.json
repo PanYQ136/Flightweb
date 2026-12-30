@@ -4,7 +4,7 @@
   "installCommand": "npm ci --no-audit --no-fund",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "regions": ["cdg1"],
+  "regions": ["lhr1"],
   "functions": {
     "api/*.js": {
       "maxDuration": 60,
