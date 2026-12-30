@@ -12,8 +12,14 @@
  */
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { setDefaultResultOrder } from 'node:dns';
 import { createApiProxyPlugins } from '../server/providers/index.js';
 import { applySecurityHeaders } from '../server/security-headers.mjs';
+
+// Some Serverless egress networks have no working IPv6 route; prefer A
+// records so upstream providers such as OpenSky's auth host do not stall on
+// an unreachable AAAA address before falling back to IPv4.
+setDefaultResultOrder('ipv4first');
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
