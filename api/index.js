@@ -120,9 +120,17 @@ function normalizeRequestUrl(req) {
   const raw = String(req.url || '/');
   let normalized = raw;
   let pathname = pathnameOf(raw);
-  // Vercel 的 catch-all 路由可能把 req.url 规范化成 /api/[...path]；
-  // 保留旧路径时直接使用，被改写成函数名时从查询串恢复原始 API 路径。
-  if (pathname === '/api/[...path]' || pathname === '/api/[...path].js') {
+  // Vercel 的 api/[...path].js catch-all 当前只会匹配单段路径（/api/flights 可以，
+  // /api/terrain/heights、/api/adsbdb/type/:icao 会直接 404 NOT_FOUND）。
+  // 因此入口改成普通 api/index.js，由 vercel.json rewrite 把 /api/(.*) 转到
+  // /api/index?__path=$1，这里从查询串恢复原始 API 路径与其余查询参数。
+  if (
+    pathname === '/api/index' ||
+    pathname === '/api/index.js' ||
+    pathname === '/api' ||
+    pathname === '/api/[...path]' ||
+    pathname === '/api/[...path].js'
+  ) {
     const url = new URL(raw, 'http://localhost');
     const original = url.searchParams.get('__path');
     if (original) {
