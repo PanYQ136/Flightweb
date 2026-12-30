@@ -4,6 +4,7 @@
   "installCommand": "npm ci --no-audit --no-fund",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "regions": ["fra1"],
   "functions": {
     "api/*.js": {
       "maxDuration": 60,
