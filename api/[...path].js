@@ -152,5 +152,78 @@ function normalizeRequestUrl(req) {
 export default async function handler(req, res) {
   applySecurityHeaders(res);
   req.url = normalizeRequestUrl(req);
+  // TEMPORARY diagnostic endpoint for region connectivity testing; removed
+  // before final delivery. Never returns credentials or tokens.
+  if (pathnameOf(req.url) === '/api/__diag') {
+    const u = new URL(req.url, 'http://localhost');
+    const mode = u.searchParams.get('mode') || 'token';
+    const t0 = Date.now();
+    try {
+      if (mode === 'token') {
+        const body = new URLSearchParams({
+          grant_type: 'client_credentials',
+          client_id: process.env.OPENSKY_CLIENT_ID || '',
+          client_secret: process.env.OPENSKY_CLIENT_SECRET || '',
+        });
+        const r = await fetch(
+          'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body,
+            signal: AbortSignal.timeout(15000),
+          },
+        );
+        let data = null;
+        try {
+          data = await r.json();
+        } catch {}
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            mode,
+            ok: r.ok,
+            status: r.status,
+            ms: Date.now() - t0,
+            hasToken: !!data?.access_token,
+            error: r.ok ? null : data?.error_description || data?.error || null,
+          }),
+        );
+        return;
+      }
+      const r = await fetch(
+        'https://opensky-network.org/api/states/all?extended=1',
+        {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(15000),
+        },
+      );
+      await r.body?.cancel().catch(() => {});
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          mode,
+          ok: r.ok,
+          status: r.status,
+          ms: Date.now() - t0,
+          length: r.headers.get('content-length'),
+        }),
+      );
+      return;
+    } catch (e) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          mode,
+          ok: false,
+          ms: Date.now() - t0,
+          error: e?.message || String(e),
+          name: e?.name || null,
+          cause: e?.cause?.code || e?.cause?.message || null,
+        }),
+      );
+      return;
+    }
+  }
   getProxies().handle(req, res);
 }
