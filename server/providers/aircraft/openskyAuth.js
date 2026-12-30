@@ -9,6 +9,7 @@ import { OPENSKY_TOKEN_TIMEOUT_MS } from '../common/timeouts.js';
 import {
   OPENSKY_PROXY_HEADER,
   OPENSKY_PROXY_HEADER_VALUE,
+  fetchOpenSkyRelay,
   isOpenSkyRelayUrl,
   openSkyTokenUrl,
 } from './openskyUpstream.js';
@@ -141,12 +142,15 @@ export async function getOpenSkyToken(options = {}) {
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const signal = AbortSignal.timeout(OPENSKY_TOKEN_TIMEOUT_MS);
-          res = await fetch(tokenUrl, {
+          const request = {
             method: 'POST',
             headers: requestHeaders,
             signal,
             body: requestBody,
-          });
+          };
+          res = relayed
+            ? await fetchOpenSkyRelay(tokenUrl, request)
+            : await fetch(tokenUrl, request);
           try {
             data = await readResponseJsonCapped(res, TOKEN_MAX_BYTES, signal);
           } catch {
