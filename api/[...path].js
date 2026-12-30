@@ -13,13 +13,11 @@
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { setDefaultResultOrder } from 'node:dns';
-import https from 'node:https';
 import { createApiProxyPlugins } from '../server/providers/index.js';
 import { applySecurityHeaders } from '../server/security-headers.mjs';
 
 // Some Serverless egress networks have no working IPv6 route; prefer A
-// records so upstream providers such as OpenSky's auth host do not stall on
-// an unreachable AAAA address before falling back to IPv4.
+// records so upstream providers do not stall on an unreachable AAAA address.
 setDefaultResultOrder('ipv4first');
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -135,8 +133,8 @@ function normalizeRequestUrl(req) {
     }
   }
   // Bare `/api/flights` probes (no viewport) still need an anchor for the
-  // adsb.lol regional fallback when the OpenSky OAuth host is unreachable
-  // from this egress network. The browser app always sends its own lat/lon.
+  // adsb.lol regional fallback if the OpenSky snapshot is unavailable. The
+  // browser app always sends its own lat/lon.
   const parsed = new URL(normalized, 'http://localhost');
   if (
     parsed.pathname === '/api/flights' &&
@@ -153,225 +151,5 @@ function normalizeRequestUrl(req) {
 export default async function handler(req, res) {
   applySecurityHeaders(res);
   req.url = normalizeRequestUrl(req);
-  // TEMPORARY diagnostic endpoint for region connectivity testing; removed
-  // before final delivery. Never returns credentials or tokens.
-  if (pathnameOf(req.url) === '/api/__diag') {
-    const u = new URL(req.url, 'http://localhost');
-    const mode = u.searchParams.get('mode') || 'token';
-    const t0 = Date.now();
-    try {
-      if (mode === 'probe') {
-        const probe = (opts) =>
-          new Promise((resolve) => {
-            const started = Date.now();
-            const req = https.request(
-              {
-                method: 'GET',
-                family: 4,
-                timeout: 10000,
-                ...opts,
-              },
-              (r) => {
-                let len = 0;
-                r.on('data', (c) => {
-                  len += c.length;
-                });
-                r.on('end', () =>
-                  resolve({
-                    status: r.statusCode,
-                    bytes: len,
-                    ms: Date.now() - started,
-                  }),
-                );
-              },
-            );
-            req.on('timeout', () => req.destroy(new Error('timeout')));
-            req.on('error', (e) =>
-              resolve({
-                error: e.message,
-                code: e.code || null,
-                ms: Date.now() - started,
-              }),
-            );
-            req.end();
-          });
-        const worker = 'flightweb-opensky-proxy.yuq1an9-flightweb.workers.dev';
-        const tests = {
-          worker: await probe({
-            hostname: worker,
-            path: '/?check=1',
-            headers: { Host: worker, 'x-flightweb-proxy': 'flightweb-v1' },
-          }),
-          workerIp10421: await probe({
-            hostname: '104.21.52.107',
-            servername: worker,
-            path: '/?check=2',
-            headers: { Host: worker, 'x-flightweb-proxy': 'flightweb-v1' },
-          }),
-          workerIp10416: await probe({
-            hostname: '104.16.132.229',
-            servername: worker,
-            path: '/?check=3',
-            headers: { Host: worker, 'x-flightweb-proxy': 'flightweb-v1' },
-          }),
-          workersApex: await probe({ hostname: 'workers.dev', path: '/' }),
-          example: await probe({ hostname: 'example.com', path: '/' }),
-        };
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ mode, tests }));
-        return;
-      }
-      if (mode === 'cf') {
-        const r = await fetch('https://www.cloudflare.com/', {
-          signal: AbortSignal.timeout(12000),
-        });
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            mode,
-            ok: r.ok,
-            status: r.status,
-            ms: Date.now() - t0,
-          }),
-        );
-        return;
-      }
-      if (mode === 'relay4') {
-        const outcome = await new Promise((resolve) => {
-          const req = https.get(
-            'https://flightweb-opensky-proxy.yuq1an9-flightweb.workers.dev/states?extended=1',
-            {
-              family: 4,
-              headers: {
-                'x-flightweb-proxy': 'flightweb-v1',
-                accept: 'application/json',
-              },
-            },
-            (r) => {
-              let len = 0;
-              r.on('data', (c) => {
-                len += c.length;
-              });
-              r.on('end', () =>
-                resolve({
-                  ok: r.statusCode === 200,
-                  status: r.statusCode,
-                  bytes: len,
-                  ms: Date.now() - t0,
-                }),
-              );
-            },
-          );
-          req.setTimeout(15000, () => req.destroy(new Error('socket timeout')));
-          req.on('error', (e) =>
-            resolve({
-              ok: false,
-              ms: Date.now() - t0,
-              error: e.message,
-              code: e.code || null,
-            }),
-          );
-        });
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ mode, ...outcome }));
-        return;
-      }
-      if (mode === 'relay-states') {
-        const relay =
-          'https://flightweb-opensky-proxy.yuq1an9-flightweb.workers.dev';
-        const r = await fetch(`${relay}/states?extended=1`, {
-          headers: {
-            Accept: 'application/json',
-            'x-flightweb-proxy': 'flightweb-v1',
-          },
-          signal: AbortSignal.timeout(15000),
-        });
-        let buf = null;
-        try {
-          buf = await r.arrayBuffer();
-        } catch {}
-        let count = null;
-        try {
-          count = JSON.parse(new TextDecoder().decode(buf))?.states?.length;
-        } catch {}
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            mode,
-            ok: r.ok,
-            status: r.status,
-            ms: Date.now() - t0,
-            bytes: buf?.byteLength || 0,
-            states: count,
-          }),
-        );
-        return;
-      }
-      if (mode === 'token') {
-        const body = new URLSearchParams({
-          grant_type: 'client_credentials',
-          client_id: process.env.OPENSKY_CLIENT_ID || '',
-          client_secret: process.env.OPENSKY_CLIENT_SECRET || '',
-        });
-        const r = await fetch(
-          'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token',
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body,
-            signal: AbortSignal.timeout(15000),
-          },
-        );
-        let data = null;
-        try {
-          data = await r.json();
-        } catch {}
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            mode,
-            ok: r.ok,
-            status: r.status,
-            ms: Date.now() - t0,
-            hasToken: !!data?.access_token,
-            error: r.ok ? null : data?.error_description || data?.error || null,
-          }),
-        );
-        return;
-      }
-      const r = await fetch(
-        'https://opensky-network.org/api/states/all?extended=1',
-        {
-          headers: { Accept: 'application/json' },
-          signal: AbortSignal.timeout(15000),
-        },
-      );
-      await r.body?.cancel().catch(() => {});
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          mode,
-          ok: r.ok,
-          status: r.status,
-          ms: Date.now() - t0,
-          length: r.headers.get('content-length'),
-        }),
-      );
-      return;
-    } catch (e) {
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          mode,
-          ok: false,
-          ms: Date.now() - t0,
-          error: e?.message || String(e),
-          name: e?.name || null,
-          cause: e?.cause?.code || e?.cause?.message || null,
-        }),
-      );
-      return;
-    }
-  }
   getProxies().handle(req, res);
 }

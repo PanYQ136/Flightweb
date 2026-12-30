@@ -6,13 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { readResponseJsonCapped } from '../common/http.js';
 import { OPENSKY_TOKEN_TIMEOUT_MS } from '../common/timeouts.js';
-import {
-  OPENSKY_PROXY_HEADER,
-  OPENSKY_PROXY_HEADER_VALUE,
-  fetchOpenSkyRelay,
-  isOpenSkyRelayUrl,
-  openSkyTokenUrl,
-} from './openskyUpstream.js';
+const OPENSKY_TOKEN_URL =
+  'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token';
 
 /** @type {string|null} Current OAuth2 bearer token. */
 let _openskyToken = null;
@@ -123,34 +118,26 @@ export async function getOpenSkyToken(options = {}) {
   const TOKEN_MAX_BYTES = 64 * 1024;
   _openskyTokenPromise = (async () => {
     try {
-      const tokenUrl = openSkyTokenUrl();
-      const relayed = isOpenSkyRelayUrl(tokenUrl);
       const requestHeaders = {
         'Content-Type': 'application/x-www-form-urlencoded',
       };
-      if (relayed)
-        requestHeaders[OPENSKY_PROXY_HEADER] = OPENSKY_PROXY_HEADER_VALUE;
       const requestBody = `grant_type=client_credentials&client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}`;
 
-      // One retry for transient transport failures (the relay itself is
-      // idempotent and OpenSky token issuance is safe to repeat). Each
-      // attempt gets its own 15 s budget so one aborted fetch cannot poison
-      // the retry's signal.
+      // One retry for transient transport failures (token issuance is safe to
+      // repeat). Each attempt gets its own 15 s budget so one aborted fetch
+      // cannot poison the retry's signal.
       let res = null;
       let data = null;
       let lastError = null;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const signal = AbortSignal.timeout(OPENSKY_TOKEN_TIMEOUT_MS);
-          const request = {
+          res = await fetch(OPENSKY_TOKEN_URL, {
             method: 'POST',
             headers: requestHeaders,
             signal,
             body: requestBody,
-          };
-          res = relayed
-            ? await fetchOpenSkyRelay(tokenUrl, request)
-            : await fetch(tokenUrl, request);
+          });
           try {
             data = await readResponseJsonCapped(res, TOKEN_MAX_BYTES, signal);
           } catch {
