@@ -13,6 +13,7 @@
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { setDefaultResultOrder } from 'node:dns';
+import https from 'node:https';
 import { createApiProxyPlugins } from '../server/providers/index.js';
 import { applySecurityHeaders } from '../server/security-headers.mjs';
 
@@ -159,6 +160,61 @@ export default async function handler(req, res) {
     const mode = u.searchParams.get('mode') || 'token';
     const t0 = Date.now();
     try {
+      if (mode === 'cf') {
+        const r = await fetch('https://www.cloudflare.com/', {
+          signal: AbortSignal.timeout(12000),
+        });
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            mode,
+            ok: r.ok,
+            status: r.status,
+            ms: Date.now() - t0,
+          }),
+        );
+        return;
+      }
+      if (mode === 'relay4') {
+        const outcome = await new Promise((resolve) => {
+          const req = https.get(
+            'https://flightweb-opensky-proxy.yuq1an9-flightweb.workers.dev/states?extended=1',
+            {
+              family: 4,
+              headers: {
+                'x-flightweb-proxy': 'flightweb-v1',
+                accept: 'application/json',
+              },
+            },
+            (r) => {
+              let len = 0;
+              r.on('data', (c) => {
+                len += c.length;
+              });
+              r.on('end', () =>
+                resolve({
+                  ok: r.statusCode === 200,
+                  status: r.statusCode,
+                  bytes: len,
+                  ms: Date.now() - t0,
+                }),
+              );
+            },
+          );
+          req.setTimeout(15000, () => req.destroy(new Error('socket timeout')));
+          req.on('error', (e) =>
+            resolve({
+              ok: false,
+              ms: Date.now() - t0,
+              error: e.message,
+              code: e.code || null,
+            }),
+          );
+        });
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ mode, ...outcome }));
+        return;
+      }
       if (mode === 'relay-states') {
         const relay =
           'https://flightweb-opensky-proxy.yuq1an9-flightweb.workers.dev';
