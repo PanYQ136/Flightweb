@@ -1,48 +1,123 @@
 /**
- * FlightWeb OpenSky 免费 Serverless 代理出口（Cloudflare Workers 免费层）。
+ * FlightWeb OpenSky 免费缓存出口（Cloudflare Workers + D1 免费层）。
  *
- * 仅转发两个合法请求，不作为通用开放代理：
- *   POST /token   -> https://auth.opensky-network.org/.../openid-connect/token
- *   GET  /states  -> https://opensky-network.org/api/states/all?extended=1&...
- *
- * Vercel 函数出口到 194.209.200.34 的 TCP 连接超时（UND_ERR_CONNECT_TIMEOUT），
- * 因此由本 Worker 从 Cloudflare 边缘网络访问 OpenSky，再把响应原样流式返回。
- * 不含任何密钥；OAuth client_id/secret 仍只存在于 Vercel 环境变量并随每次请求转发。
+ * 背景：OpenSky 的源站 194.209.200.34 对 Vercel（全部测试区域）与 Cloudflare
+ * Workers 出网都直接丢包超时（UND_ERR_CONNECT_TIMEOUT / fetch timeout），因此
+ * Cloudflare 边缘无法直接回源 OpenSky。GitHub Actions 公共 runner 出网实测
+ * 200/1.1s 可取全球快照，所以采用：
+ *   GitHub Actions（每约 80s 拉取 OpenSky 全球快照，带 OAuth token）
+ *     -> POST /snapshot（Bearer RELAY_WRITE_SECRET）
+ *     -> D1 snapshot 表（单行 JSON）
+ *     -> FlightWeb Vercel API 读取 GET /snapshot
+ * 本 Worker 不含任何 OpenSky 密钥；写入密钥只存在 Cloudflare Secret 与
+ * GitHub Actions Secret。
  */
-const AUTH_TOKEN_URL =
-  'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token';
-const STATES_URL = 'https://opensky-network.org/api/states/all';
 const REQUIRED_HEADER = 'x-flightweb-proxy';
 const REQUIRED_VALUE = 'flightweb-v1';
 
+function allowed(request, url) {
+  return (
+    request.headers.get(REQUIRED_HEADER) === REQUIRED_VALUE ||
+    url.searchParams.get('k') === REQUIRED_VALUE
+  );
+}
+
 export default {
-  async fetch(request) {
-    if (request.headers.get(REQUIRED_HEADER) !== REQUIRED_VALUE) {
-      return new Response('Forbidden', { status: 403 });
-    }
+  async fetch(request, env) {
     const url = new URL(request.url);
-
-    if (request.method === 'POST' && url.pathname === '/token') {
-      const headers = new Headers({
-        'content-type':
-          request.headers.get('content-type') ||
-          'application/x-www-form-urlencoded',
-        accept: 'application/json',
-      });
-      return fetch(AUTH_TOKEN_URL, {
-        method: 'POST',
-        headers,
-        body: await request.arrayBuffer(),
-      });
+    if (url.pathname === '/health') {
+      return Response.json({ ok: true, service: 'flightweb-opensky-snapshot' });
     }
 
-    if (request.method === 'GET' && url.pathname === '/states') {
-      const target = new URL(STATES_URL);
-      target.search = url.search;
-      const headers = new Headers({ accept: 'application/json' });
-      const auth = request.headers.get('authorization');
-      if (auth) headers.set('authorization', auth);
-      return fetch(target.toString(), { method: 'GET', headers });
+    if (request.method === 'POST' && url.pathname === '/snapshot') {
+      const expected = env.RELAY_WRITE_SECRET;
+      const auth = request.headers.get('authorization') || '';
+      if (!expected || auth !== `Bearer ${expected}`) {
+        return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+      }
+      let body;
+      try {
+        body = await request.text();
+        const parsed = JSON.parse(body);
+        if (!parsed || !Array.isArray(parsed.states)) {
+          return Response.json({ ok: false, error: 'states array required' }, { status: 400 });
+        }
+      } catch {
+        return Response.json({ ok: false, error: 'invalid json' }, { status: 400 });
+      }
+      if (!env.OPENSKY_DB) {
+        return Response.json({ ok: false, error: 'D1 binding missing' }, { status: 500 });
+      }
+      const now = Date.now();
+      const count = JSON.parse(body).states.length;
+      await env.OPENSKY_DB.prepare(
+        'CREATE TABLE IF NOT EXISTS snapshot (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, updated_at INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 0)',
+      ).run();
+      await env.OPENSKY_DB.prepare(
+        'INSERT INTO snapshot (id, body, updated_at, count) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at, count = excluded.count',
+      )
+        .bind(body, now, count)
+        .run();
+      return Response.json({ ok: true, states: count, updatedAt: now });
+    }
+
+    if (request.method === 'GET' && url.pathname === '/status') {
+      if (!allowed(request, url)) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      if (!env.OPENSKY_DB) {
+        return Response.json({ ok: false, error: 'D1 binding missing' }, { status: 500 });
+      }
+      try {
+        const row = await env.OPENSKY_DB.prepare(
+          'SELECT updated_at, count, length(body) AS bytes FROM snapshot WHERE id = 1',
+        ).first();
+        if (!row) {
+          return Response.json({ ok: false, error: 'no snapshot yet' }, { status: 503 });
+        }
+        return Response.json({
+          ok: true,
+          updatedAt: row.updated_at,
+          ageMs: Date.now() - row.updated_at,
+          states: row.count,
+          bytes: row.bytes,
+        });
+      } catch (e) {
+        return Response.json(
+          { ok: false, error: e?.message || 'status read failed' },
+          { status: 500 },
+        );
+      }
+    }
+
+    if (request.method === 'GET' && url.pathname === '/snapshot') {
+      if (!allowed(request, url)) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      if (!env.OPENSKY_DB) {
+        return Response.json({ ok: false, error: 'D1 binding missing' }, { status: 500 });
+      }
+      try {
+        const row = await env.OPENSKY_DB.prepare(
+          'SELECT body, updated_at FROM snapshot WHERE id = 1',
+        ).first();
+        if (!row || !row.body) {
+          return Response.json({ ok: false, error: 'no snapshot yet' }, { status: 503 });
+        }
+        return new Response(row.body, {
+          status: 200,
+          headers: {
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'no-store',
+            'x-snapshot-updated-at': String(row.updated_at),
+          },
+        });
+      } catch (e) {
+        return Response.json(
+          { ok: false, error: e?.message || 'snapshot read failed' },
+          { status: 500 },
+        );
+      }
     }
 
     return new Response('Not found', { status: 404 });

@@ -1,0 +1,30 @@
+name: opensky-snapshot-relay
+
+on:
+  schedule:
+    - cron: '0 */4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: opensky-snapshot-relay
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Relay OpenSky global snapshot to Cloudflare D1
+        env:
+          OPENSKY_CLIENT_ID: ${{ secrets.OPENSKY_CLIENT_ID }}
+          OPENSKY_CLIENT_SECRET: ${{ secrets.OPENSKY_CLIENT_SECRET }}
+          RELAY_WRITE_URL: ${{ secrets.RELAY_WRITE_URL }}
+          RELAY_WRITE_SECRET: ${{ secrets.RELAY_WRITE_SECRET }}
+        run: node scripts/opensky-snapshot-relay.mjs
