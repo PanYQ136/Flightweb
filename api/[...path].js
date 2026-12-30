@@ -119,6 +119,7 @@ function getProxies() {
 
 function normalizeRequestUrl(req) {
   const raw = String(req.url || '/');
+  let normalized = raw;
   let pathname = pathnameOf(raw);
   // Vercel 的 catch-all 路由可能把 req.url 规范化成 /api/[...path]；
   // 保留旧路径时直接使用，被改写成函数名时从查询串恢复原始 API 路径。
@@ -129,10 +130,23 @@ function normalizeRequestUrl(req) {
       url.searchParams.delete('__path');
       const suffix = url.searchParams.toString();
       const restored = `/api/${original.replace(/^\/+/, '')}`;
-      return `${restored}${suffix ? `?${suffix}` : ''}`;
+      normalized = `${restored}${suffix ? `?${suffix}` : ''}`;
     }
   }
-  return raw;
+  // Bare `/api/flights` probes (no viewport) still need an anchor for the
+  // adsb.lol regional fallback when the OpenSky OAuth host is unreachable
+  // from this egress network. The browser app always sends its own lat/lon.
+  const parsed = new URL(normalized, 'http://localhost');
+  if (
+    parsed.pathname === '/api/flights' &&
+    !parsed.searchParams.has('lat') &&
+    !parsed.searchParams.has('lon')
+  ) {
+    parsed.searchParams.set('lat', '26.0745');
+    parsed.searchParams.set('lon', '119.2965');
+    return `${parsed.pathname}?${parsed.searchParams.toString()}`;
+  }
+  return normalized;
 }
 
 export default async function handler(req, res) {
