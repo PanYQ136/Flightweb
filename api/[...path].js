@@ -160,6 +160,67 @@ export default async function handler(req, res) {
     const mode = u.searchParams.get('mode') || 'token';
     const t0 = Date.now();
     try {
+      if (mode === 'probe') {
+        const probe = (opts) =>
+          new Promise((resolve) => {
+            const started = Date.now();
+            const req = https.request(
+              {
+                method: 'GET',
+                family: 4,
+                timeout: 10000,
+                ...opts,
+              },
+              (r) => {
+                let len = 0;
+                r.on('data', (c) => {
+                  len += c.length;
+                });
+                r.on('end', () =>
+                  resolve({
+                    status: r.statusCode,
+                    bytes: len,
+                    ms: Date.now() - started,
+                  }),
+                );
+              },
+            );
+            req.on('timeout', () => req.destroy(new Error('timeout')));
+            req.on('error', (e) =>
+              resolve({
+                error: e.message,
+                code: e.code || null,
+                ms: Date.now() - started,
+              }),
+            );
+            req.end();
+          });
+        const worker = 'flightweb-opensky-proxy.yuq1an9-flightweb.workers.dev';
+        const tests = {
+          worker: await probe({
+            hostname: worker,
+            path: '/?check=1',
+            headers: { Host: worker, 'x-flightweb-proxy': 'flightweb-v1' },
+          }),
+          workerIp10421: await probe({
+            hostname: '104.21.52.107',
+            servername: worker,
+            path: '/?check=2',
+            headers: { Host: worker, 'x-flightweb-proxy': 'flightweb-v1' },
+          }),
+          workerIp10416: await probe({
+            hostname: '104.16.132.229',
+            servername: worker,
+            path: '/?check=3',
+            headers: { Host: worker, 'x-flightweb-proxy': 'flightweb-v1' },
+          }),
+          workersApex: await probe({ hostname: 'workers.dev', path: '/' }),
+          example: await probe({ hostname: 'example.com', path: '/' }),
+        };
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ mode, tests }));
+        return;
+      }
       if (mode === 'cf') {
         const r = await fetch('https://www.cloudflare.com/', {
           signal: AbortSignal.timeout(12000),
