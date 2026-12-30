@@ -38,6 +38,8 @@ const OPENSKY_MAX_STALE_MS = 10 * 60_000;
  * Overridable for tuning/tests.
  */
 const OPENSKY_COLD_START_BUDGET_DEFAULT_MS = 2_500;
+/** Serverless OpenSky relay round-trips need more than the 2.5 s local race budget. */
+const OPENSKY_COLD_START_BUDGET_VERCEL_MS = 12_000;
 
 /**
  * Mutable credit-governor state shared by the refresh worker and the route.
@@ -55,8 +57,9 @@ export const openSkyPolicyState = {
 
 export function openSkyColdStartBudgetMs() {
   const raw = Number(process.env.OPENSKY_COLD_START_BUDGET_MS);
-  return Number.isFinite(raw) && raw >= 0
-    ? raw
+  if (Number.isFinite(raw) && raw >= 0) return raw;
+  return process.env.VERCEL
+    ? OPENSKY_COLD_START_BUDGET_VERCEL_MS
     : OPENSKY_COLD_START_BUDGET_DEFAULT_MS;
 }
 

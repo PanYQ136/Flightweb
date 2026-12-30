@@ -10,6 +10,12 @@ import {
   OPENSKY_TIMEOUT_COOLDOWN_MS,
 } from '../common/timeouts.js';
 import { getOpenSkyToken, warnOpenSkyBasicRetiredOnce } from './openskyAuth.js';
+import {
+  OPENSKY_PROXY_HEADER,
+  OPENSKY_PROXY_HEADER_VALUE,
+  isOpenSkyRelayUrl,
+  openSkyStatesFetchUrl,
+} from './openskyUpstream.js';
 import { openskyAdaptiveTtlMs, openSkyPolicyState } from './openskyPolicy.js';
 import { openSkySnapshotState } from './openskySnapshotState.js';
 import {
@@ -37,7 +43,15 @@ async function fetchOpenSkyStates(
   for (let attempt = 1; ; attempt++) {
     try {
       const signal = AbortSignal.timeout(OPENSKY_SNAPSHOT_TIMEOUT_MS);
-      const upstream = await fetch(url, { headers, signal });
+      const targetUrl = openSkyStatesFetchUrl(url);
+      const requestHeaders = { ...headers };
+      if (isOpenSkyRelayUrl(targetUrl)) {
+        requestHeaders[OPENSKY_PROXY_HEADER] = OPENSKY_PROXY_HEADER_VALUE;
+      }
+      const upstream = await fetch(targetUrl, {
+        headers: requestHeaders,
+        signal,
+      });
       if (upstream.status === 429 || upstream.status >= 500) {
         // Start the cooldown from the headers and drop the rejected body
         // unread, so a stalled or oversized 429 body cannot skip it.
