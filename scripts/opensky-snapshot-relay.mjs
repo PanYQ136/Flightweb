@@ -14,7 +14,9 @@
 const TOKEN_URL =
   'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token';
 const STATES_URL = 'https://opensky-network.org/api/states/all?extended=1';
-const MAX_RUNTIME_MS = Number(process.env.RELAY_MAX_RUNTIME_MS || 350 * 60 * 1000);
+const MAX_RUNTIME_MS = Number(
+  process.env.RELAY_MAX_RUNTIME_MS || 350 * 60 * 1000,
+);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -48,13 +50,18 @@ async function getToken() {
     try {
       const res = await fetch(TOKEN_URL, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+        },
         body: `grant_type=client_credentials&client_id=${encodeURIComponent(process.env.OPENSKY_CLIENT_ID || '')}&client_secret=${encodeURIComponent(process.env.OPENSKY_CLIENT_SECRET || '')}`,
         signal: AbortSignal.timeout(20_000),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.access_token) {
-        throw new Error(`OAuth HTTP ${res.status}: ${data?.error_description || data?.error || 'no token'}`);
+        throw new Error(
+          `OAuth HTTP ${res.status}: ${data?.error_description || data?.error || 'no token'}`,
+        );
       }
       token = data.access_token;
       tokenExpiry = Date.now() + (Number(data.expires_in) || 1800) * 1000;
@@ -69,8 +76,15 @@ async function getToken() {
 async function main() {
   const relayUrl = String(process.env.RELAY_WRITE_URL || '').trim();
   const relaySecret = String(process.env.RELAY_WRITE_SECRET || '').trim();
-  if (!process.env.OPENSKY_CLIENT_ID || !process.env.OPENSKY_CLIENT_SECRET || !relayUrl || !relaySecret) {
-    throw new Error('missing required secrets/env (OPENSKY_CLIENT_ID/SECRET, RELAY_WRITE_URL/SECRET)');
+  if (
+    !process.env.OPENSKY_CLIENT_ID ||
+    !process.env.OPENSKY_CLIENT_SECRET ||
+    !relayUrl ||
+    !relaySecret
+  ) {
+    throw new Error(
+      'missing required secrets/env (OPENSKY_CLIENT_ID/SECRET, RELAY_WRITE_URL/SECRET)',
+    );
   }
   const startedAt = Date.now();
   let cycles = 0;
@@ -78,7 +92,10 @@ async function main() {
     try {
       const accessToken = await getToken();
       const res = await fetch(STATES_URL, {
-        headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
         signal: AbortSignal.timeout(30_000),
       });
       const remaining = res.headers.get('x-rate-limit-remaining');
@@ -88,14 +105,32 @@ async function main() {
         throw new Error('OpenSky HTTP 401; refreshing token');
       }
       if (res.status === 429) {
-        const retryAfter = Number(res.headers.get('retry-after') || res.headers.get('x-rate-limit-retry-after-seconds')) || 90;
-        console.log(JSON.stringify({ at: new Date().toISOString(), openSkyStatus: 429, remaining, sleepSec: retryAfter }));
+        const retryAfter =
+          Number(
+            res.headers.get('retry-after') ||
+              res.headers.get('x-rate-limit-retry-after-seconds'),
+          ) || 90;
+        console.log(
+          JSON.stringify({
+            at: new Date().toISOString(),
+            openSkyStatus: 429,
+            remaining,
+            sleepSec: retryAfter,
+          }),
+        );
         await sleep(Math.min(110, Math.max(15, retryAfter)) * 1000);
         continue;
       }
       if (!res.ok) {
         const detail = (await res.text().catch(() => '')).slice(0, 200);
-        console.log(JSON.stringify({ at: new Date().toISOString(), openSkyStatus: res.status, remaining, error: detail }));
+        console.log(
+          JSON.stringify({
+            at: new Date().toISOString(),
+            openSkyStatus: res.status,
+            remaining,
+            error: detail,
+          }),
+        );
         await sleep(8000);
         continue;
       }
@@ -106,11 +141,15 @@ async function main() {
       } catch {
         throw new Error(`OpenSky body not JSON (${body.length} bytes)`);
       }
-      if (!Array.isArray(parsed.states)) throw new Error('OpenSky body has no states array');
+      if (!Array.isArray(parsed.states))
+        throw new Error('OpenSky body has no states array');
 
       const write = await fetch(relayUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${relaySecret}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${relaySecret}`,
+        },
         body,
         signal: AbortSignal.timeout(30_000),
       });
@@ -127,7 +166,9 @@ async function main() {
           openSkyStatus: res.status,
           states: parsed.states.length,
           sourceAgeSec,
-          remaining: Number.isFinite(Number(remaining)) ? Number(remaining) : null,
+          remaining: Number.isFinite(Number(remaining))
+            ? Number(remaining)
+            : null,
           writeStatus: write.status,
           writeOk: write.ok,
           sleepSec: intervalSec,
@@ -147,7 +188,14 @@ async function main() {
       await sleep(5000);
     }
   }
-  console.log(JSON.stringify({ at: new Date().toISOString(), done: true, cycles, runtimeMs: Date.now() - startedAt }));
+  console.log(
+    JSON.stringify({
+      at: new Date().toISOString(),
+      done: true,
+      cycles,
+      runtimeMs: Date.now() - startedAt,
+    }),
+  );
 }
 
 main().catch((error) => {

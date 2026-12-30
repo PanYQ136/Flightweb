@@ -33,20 +33,32 @@ export default {
       const expected = env.RELAY_WRITE_SECRET;
       const auth = request.headers.get('authorization') || '';
       if (!expected || auth !== `Bearer ${expected}`) {
-        return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+        return Response.json(
+          { ok: false, error: 'unauthorized' },
+          { status: 401 },
+        );
       }
       let body;
       try {
         body = await request.text();
         const parsed = JSON.parse(body);
         if (!parsed || !Array.isArray(parsed.states)) {
-          return Response.json({ ok: false, error: 'states array required' }, { status: 400 });
+          return Response.json(
+            { ok: false, error: 'states array required' },
+            { status: 400 },
+          );
         }
       } catch {
-        return Response.json({ ok: false, error: 'invalid json' }, { status: 400 });
+        return Response.json(
+          { ok: false, error: 'invalid json' },
+          { status: 400 },
+        );
       }
       if (!env.OPENSKY_DB) {
-        return Response.json({ ok: false, error: 'D1 binding missing' }, { status: 500 });
+        return Response.json(
+          { ok: false, error: 'D1 binding missing' },
+          { status: 500 },
+        );
       }
       const now = Date.now();
       const count = JSON.parse(body).states.length;
@@ -66,14 +78,20 @@ export default {
         return new Response('Forbidden', { status: 403 });
       }
       if (!env.OPENSKY_DB) {
-        return Response.json({ ok: false, error: 'D1 binding missing' }, { status: 500 });
+        return Response.json(
+          { ok: false, error: 'D1 binding missing' },
+          { status: 500 },
+        );
       }
       try {
         const row = await env.OPENSKY_DB.prepare(
           'SELECT updated_at, count, length(body) AS bytes FROM snapshot WHERE id = 1',
         ).first();
         if (!row) {
-          return Response.json({ ok: false, error: 'no snapshot yet' }, { status: 503 });
+          return Response.json(
+            { ok: false, error: 'no snapshot yet' },
+            { status: 503 },
+          );
         }
         return Response.json({
           ok: true,
@@ -95,14 +113,20 @@ export default {
         return new Response('Forbidden', { status: 403 });
       }
       if (!env.OPENSKY_DB) {
-        return Response.json({ ok: false, error: 'D1 binding missing' }, { status: 500 });
+        return Response.json(
+          { ok: false, error: 'D1 binding missing' },
+          { status: 500 },
+        );
       }
       try {
         const row = await env.OPENSKY_DB.prepare(
           'SELECT body, updated_at FROM snapshot WHERE id = 1',
         ).first();
         if (!row || !row.body) {
-          return Response.json({ ok: false, error: 'no snapshot yet' }, { status: 503 });
+          return Response.json(
+            { ok: false, error: 'no snapshot yet' },
+            { status: 503 },
+          );
         }
         return new Response(row.body, {
           status: 200,
