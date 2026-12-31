@@ -7,6 +7,14 @@
   "regions": ["sin1"],
   "rewrites": [
     {
+      "source": "/models/:path*",
+      "destination": "https://pub-21cb5fea361b43a99c6a4643a96adf4a.r2.dev/models/:path*"
+    },
+    {
+      "source": "/terrain/:path*",
+      "destination": "https://pub-21cb5fea361b43a99c6a4643a96adf4a.r2.dev/terrain/:path*"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index?__path=$1"
     }
