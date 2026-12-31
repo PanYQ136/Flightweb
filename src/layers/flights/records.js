@@ -218,7 +218,13 @@ export class FlightRecords {
     // airline without any network call, so the card and the livery router work
     // for cargo/charter/regional flights adsbdb has no route for.
     const prefixAirline = airlineFromCallsign(callsign);
-    const paintAirline = airlineLiveryCode(callsign);
+    const rawPaintAirline = String(observation.airlineIcao || '')
+      .trim()
+      .toUpperCase();
+    const explicitPaintAirline = /^[A-Z0-9]{3}$/.test(rawPaintAirline)
+      ? rawPaintAirline
+      : null;
+    const paintAirline = explicitPaintAirline || airlineLiveryCode(callsign);
     const hasCallsign = String(callsign || '').trim() !== '';
     // Store flight metadata for click-to-track labels
     const cat = stickyNumber(category, prevMeta?.category, null);

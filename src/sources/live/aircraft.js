@@ -78,6 +78,9 @@ function normalizeReadsbAircraft(row, snapshotTimeMs) {
     typeCode: cleanText(row.t),
     registration: cleanText(row.r),
     operator: cleanText(row.ownOp),
+    // Demo probes may pin a formal FSLTL livery when their synthetic callsign
+    // has no airline registry entry (e.g. XTR1 / ATT1).
+    airlineIcao: cleanText(row.airlineIcao).toUpperCase() || null,
     squawk: normalizeSquawk(row.squawk),
     emergency: cleanText(row.emergency).toLowerCase() || null,
     // Offline demo only: scripted maneuvering probes opt into the wider
