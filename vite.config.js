@@ -397,5 +397,20 @@ export default defineConfig({
     // public/models is served from ROOT/public at runtime; do not duplicate
     // 4.1 GB into dist. copySmallPublicAssets() copies the rest.
     copyPublicDir: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          // 详情卡 3D 机模：three 只被 viewer 的懒加载块引用，合并时单 chunk
+          // 607 kB 逼近 600 KiB 预算；把 three 的 core 拆成独立共享 chunk，
+          // addons + viewer 留在原动态块，两块都远离上限。
+          if (
+            /[\\/]node_modules[\\/]three[\\/]build[\\/]three\.core\.js$/.test(id)
+          ) {
+            return 'three-core';
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

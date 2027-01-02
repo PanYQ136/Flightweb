@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" href="data:," />
+<title>详情卡 3D 机模验证</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b1016;font:12px/1.5 system-ui;color:#dbe6f2}
+  #wrap{display:flex;align-items:center;justify-content:center;height:100%}
+  #stage{width:420px;height:420px;border-radius:16px;overflow:hidden;position:relative;
+         background:radial-gradient(circle at 30% 20%,#253244,#0d1219 70%)}
+  #hud{position:absolute;left:8px;bottom:8px;white-space:pre-wrap;font-family:ui-monospace,monospace;
+       font-size:11px;opacity:.85;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage"><div id="hud">loading…</div></div></div>
+<script type="module">
+import { createFlightCardModelViewer } from '/src/three/flightCardModel/viewer.js';
+
+const q = new URLSearchParams(location.search);
+const stage = document.getElementById('stage');
+const hud = document.getElementById('hud');
+if (q.get('w')) stage.style.width = `${Number(q.get('w')) || 420}px`;
+if (q.get('h')) stage.style.height = `${Number(q.get('h')) || 420}px`;
+
+const state = {
+  ready: false,
+  error: null,
+  viewer: null,
+  summary: null,
+  apply: null,
+  dispose: null,
+};
+window.__cardModel = state;
+
+try {
+  const viewer = createFlightCardModelViewer({
+    container: stage,
+    autoRotate: q.get('spin') !== '0',
+    pixelRatioCap: q.get('cap') ? Number(q.get('cap')) : undefined,
+  });
+  state.viewer = viewer;
+  state.dispose = () => viewer.dispose();
+  const posesUrl = q.get('poses');
+  const poses = posesUrl ? await (await fetch(posesUrl)).json() : null;
+  const url = q.get('url') || '/models/a320.glb';
+  const summary = await viewer.loadModel({
+    url,
+    scale: Number(q.get('scale') || 1),
+    poses,
+  });
+  state.summary = summary;
+  const anim = q.get('anim');
+  if (anim) state.apply = viewer.applyPose(anim, Number(q.get('value') || 1));
+  await new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  });
+  hud.textContent = JSON.stringify(
+    {
+      bounds: summary && summary.bounds,
+      radiusM: summary && summary.radiusM,
+      triangles: summary && summary.triangles,
+      retarget: summary && summary.retarget,
+      apply: state.apply,
+    },
+    null,
+    1,
+  );
+  state.ready = true;
+} catch (err) {
+  state.error = String((err && (err.stack || err.message)) || err);
+  hud.textContent = state.error;
+}
+</script>
+</body>
+</html>

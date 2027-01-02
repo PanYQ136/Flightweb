@@ -42,6 +42,7 @@ export function createFlightDetailCardPaint(ctx) {
   } = ctx;
   const GROUP_KEY = 'gev:flight-detail-open-group';
   const BLOCK_KEYS = [
+    'model',
     'ident',
     'flightlog',
     'variflight-ops',

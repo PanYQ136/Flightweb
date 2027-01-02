@@ -68,6 +68,13 @@ export const DETAIL_CARD_HTML = `
       <div class="fd-history-shares"></div>
     </div>
     <section class="fd-more" id="fd-more" hidden>
+      <details class="fd-block fd-block-model" data-block="model">
+        <summary class="fd-block-title" data-l="model3d"></summary>
+        <div class="fd-model">
+          <div class="fd-model-stage" aria-hidden="true"></div>
+          <span class="fd-model-status" role="status" aria-live="polite" hidden></span>
+        </div>
+      </details>
       <details class="fd-block fd-block-ident" data-block="ident">
         <summary class="fd-block-title" data-l="identity"></summary>
         <div class="fd-hero">
@@ -224,6 +231,7 @@ export const LABELS = {
   meal: 'Meal',
   seatInfo: 'Seat information',
   identity: 'Aircraft identity',
+  model3d: '3D model',
   position: 'Position',
   weatherBlock: 'Weather & airports',
   diagnostics: 'Data & diagnostics',

@@ -18,6 +18,10 @@ import { createFlightDetailCardSheet } from './flightDetailCardSheet.js';
 import { createFlightDetailCardPaint } from './flightDetailCardPaint.js';
 import { createFlightDetailSources } from './flightDetailCardSources.js';
 import { createFlightDetailPanels } from './flightDetailCardPanels.js';
+import {
+  cardModelSpecFor,
+  createFlightCardModelStage,
+} from '../three/flightCardModel/stage.js';
 
 // Variflight's server-side default date is Asia/Shanghai. Keep the browser
 // lookup on the same calendar day instead of the device's local timezone.
@@ -317,6 +321,85 @@ export function createFlightDetailCard({
   const paint = paintCtl.paint;
   paintCtl.bindGroups();
 
+  /* ── 3D 机模：独立 three.js 舞台，只在「3D 机模」块打开时懒加载 ──
+     three 不在详情卡主 chunk 里：createFlightCardModelStage 只在第一次
+     show() 时动态 import('./viewer.js')；块收起/卡片折叠只 pause，销毁才 dispose。 */
+  const modelDetails = $('.fd-block-model');
+  let modelState = 'idle';
+  const modelStage = modelDetails
+    ? createFlightCardModelStage({
+        container: $('.fd-model-stage'),
+        reducedMotion: prefersReducedMotion(),
+        onState: (state, info) => {
+          modelState = state;
+          paintModelStatus();
+          // 轻量观测点：验证脚本 / 其它 UI 可监听 3D 机模状态变化，不暴露内部对象。
+          root.dispatchEvent(
+            new CustomEvent('flight-detail-model', {
+              detail: {
+                state,
+                url: info?.url || null,
+                pose: info?.pose || null,
+                error: info?.error
+                  ? String(info.error.message || info.error)
+                  : null,
+              },
+              bubbles: true,
+            }),
+          );
+        },
+        onPose: (pose) => {
+          root.dispatchEvent(
+            new CustomEvent('flight-detail-model-pose', {
+              detail: {
+                gear: pose?.gear ?? null,
+                flaps: pose?.flaps ?? null,
+                anims: pose?.anims ?? 0,
+              },
+              bubbles: true,
+            }),
+          );
+        },
+      })
+    : null;
+
+  function prefersReducedMotion() {
+    try {
+      return (
+        globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ===
+        true
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function paintModelStatus() {
+    const status = $('.fd-model-status');
+    if (!status) return;
+    const text =
+      modelState === 'loading'
+        ? t('Loading 3D model…')
+        : modelState === 'error' || modelState === 'contextlost'
+          ? t('3D preview unavailable')
+          : '';
+    status.textContent = text;
+    status.hidden = !text;
+  }
+
+  /** 只有卡片可见、展开、未折叠且「3D 机模」块打开时才加载/恢复渲染。 */
+  function syncModelStage() {
+    if (!modelStage || !modelDetails) return;
+    const active = !root.hidden && expanded && !folded && modelDetails.open;
+    if (!active) {
+      modelStage.hide();
+      return;
+    }
+    if (last) void modelStage.show(cardModelSpecFor(last));
+  }
+
+  modelDetails?.addEventListener('toggle', () => syncModelStage());
+
   $('.fd-block-flightlog')?.addEventListener('toggle', () => {
     if (!last) return;
     const block = $('.fd-block-flightlog');
@@ -352,6 +435,7 @@ export function createFlightDetailCard({
       disarmSkeleton();
       sources.resetProfileLookup();
     }
+    syncModelStage();
   });
   $('.fd-close').addEventListener('click', () => onClose());
   $('.fd-action-focus').addEventListener('click', () => {
@@ -390,7 +474,10 @@ export function createFlightDetailCard({
     paintCtl.paintHistory();
   });
 
-  const stopLocale = onLocaleChange(() => paint());
+  const stopLocale = onLocaleChange(() => {
+    paint();
+    paintModelStatus();
+  });
 
   const sheet = createFlightDetailCardSheet({
     doc,
@@ -432,6 +519,7 @@ export function createFlightDetailCard({
         bubbles: true,
       }),
     );
+    syncModelStage();
   };
 
   const clearFoldTimer = () => {
@@ -560,6 +648,7 @@ export function createFlightDetailCard({
       if (!last) {
         sources.clearWeatherState();
         groupFlightId = null;
+        syncModelStage();
         return;
       }
       if (groupFlightId !== last.icao24) {
@@ -594,6 +683,7 @@ export function createFlightDetailCard({
         lockRowHeights();
         armSkeleton();
       }
+      syncModelStage();
     },
     setOnClose(fn) {
       onClose = typeof fn === 'function' ? fn : () => {};
@@ -619,6 +709,7 @@ export function createFlightDetailCard({
       sheet.dispose();
       lightboxCtl.dispose();
       lightbox.remove();
+      modelStage?.dispose();
       root.remove();
     },
   };
