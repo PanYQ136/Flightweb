@@ -63,26 +63,60 @@ export function createSourceMenu({
     if (!rect || !view) return;
     const margin = 8;
     const gap = 6;
+    const host = anchor?.closest?.('#flight-status');
+    const hostRect = host?.getBoundingClientRect?.();
     // R2：先把高度上限写死再量——手机上授权脚注会把菜单顶出视口底部。
     // 上限取「视口 60% 与 320px 的较小值」，超出后菜单内部滚动，不撑破页面。
-    const maxH = Math.min(Math.round(view.innerHeight * 0.6), 320);
-    node.style.maxHeight = `${maxH}px`;
+    const baseMaxH = Math.min(Math.round(view.innerHeight * 0.6), 320);
+    node.style.maxHeight = `${baseMaxH}px`;
     const box = node.getBoundingClientRect();
     const width = box.width || 200;
-    const height = Math.min(box.height || 0, maxH);
-    const left = Math.max(
-      margin,
-      Math.min(rect.left, view.innerWidth - width - margin),
-    );
-    // 默认贴在触发按钮下方；下方放不下就向上翻转；两边都放不下则夹在视口内。
+    const height = Math.min(box.height || 0, baseMaxH);
+    const clampLeft = (left) =>
+      Math.max(margin, Math.min(left, view.innerWidth - width - margin));
+    const clampTop = (top) =>
+      Math.max(margin, Math.min(top, view.innerHeight - height - margin));
+    let left = clampLeft(rect.left);
     let top = rect.bottom + gap;
-    if (top + height > view.innerHeight - margin) {
-      const above = rect.top - height - gap;
-      top =
-        above >= margin
-          ? above
-          : Math.max(margin, view.innerHeight - height - margin);
+    let placed = false;
+    // 锚点位于状态卡内：状态卡展开后若仍贴按钮下方，菜单会压在自家卡片上
+    // （桌面 65×185px、320/390 底边 3px）并伸到演示面板/地图工具列上。
+    // 改为相对整张状态卡定位：下方 → 上方 → 右侧（矮横屏）依次尝试。
+    if (hostRect) {
+      const hostLeft = clampLeft(hostRect.left);
+      const below = hostRect.bottom + gap;
+      const above = hostRect.top - gap - height;
+      const rightLeft = hostRect.right + gap;
+      if (below + height <= view.innerHeight - margin) {
+        left = hostLeft;
+        top = below;
+        placed = true;
+      } else if (above >= margin) {
+        left = hostLeft;
+        top = above;
+        placed = true;
+      } else if (
+        rightLeft + width <= view.innerWidth - margin &&
+        height <= view.innerHeight - margin * 2
+      ) {
+        left = rightLeft;
+        top = clampTop(hostRect.top);
+        placed = true;
+      }
     }
+    if (!placed) {
+      // 默认贴在触发按钮下方；下方放不下就向上翻转；两边都放不下则夹在视口内。
+      if (top + height > view.innerHeight - margin) {
+        const above = rect.top - height - gap;
+        top =
+          above >= margin
+            ? above
+            : Math.max(margin, view.innerHeight - height - margin);
+      }
+    }
+    // 所选位置下方空间不足时收缩高度上限，菜单内部滚动而不是溢出视口。
+    const available = Math.max(0, Math.floor(view.innerHeight - margin - top));
+    node.style.maxHeight = `${Math.min(baseMaxH, available)}px`;
     node.style.left = `${left}px`;
     node.style.top = `${top}px`;
   }

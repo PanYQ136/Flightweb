@@ -2,7 +2,9 @@
 #airport-search {
   position: absolute;
   top: 274px;
-  right: var(--hud-edge);
+  /* 让出右侧地图工具列（40px）+ 相机高度条（50px）的 64px 通道；
+     旧值 16px 会让面板右缘压住桌面地图工具列 40×18px。 */
+  right: calc(64px + env(safe-area-inset-right, 0px));
   z-index: 28;
   display: flex;
   flex-direction: column;
@@ -254,6 +256,10 @@
   }
   #airport-search {
     top: 244px;
+    /* 矮横屏右侧工具列 + 相机高度条占 x≥756；面板右缘让到 748，
+       宽度从 300 收到 240（左缘 508）后也避开居中命令坞右缘 499。 */
+    right: calc(64px + env(safe-area-inset-right, 0px));
+    width: min(240px, calc(100vw - 164px));
     max-height: calc(100vh - 256px);
   }
 }
@@ -281,5 +287,18 @@
     right: 12px;
     width: min(300px, calc(100vw - 64px));
     max-height: calc(100vh - 290px);
+  }
+}
+
+/* 320 窄竖屏：右上 GPU 徽章（底 128）与右侧工具列（x≥264）之间只剩
+   x8–256、y132–354 的空带；把机场搜索面板收进这条空带，避免压住左下
+   状态摘要/演示面板与右下相机高度条。 */
+@media (max-width: 340px) and (orientation: portrait) {
+  #airport-search {
+    top: 132px;
+    left: 8px;
+    right: auto;
+    width: calc(100vw - 72px);
+    max-height: calc(100vh - 346px);
   }
 }

@@ -13,7 +13,7 @@
  *   - 所有可见 HUD 区域（状态栏 / 源菜单 / 各面板 / dock / dock extras / 地图工具 /
  *     天气按钮 / 相机高度 / GPU 徽章 / 署名 / 详情卡）都在视口内；
  *   - 任意两块可见区域不得 rect 相交（父子包含关系跳过）。
- * 已知缺陷白名单：390 宽下搜索浮层与状态栏相交（F-06，既有缺陷）只记录不判失败。
+ * 零白名单：任意两块可见 HUD 区域 rect 相交都会判失败（2027-01-02 UI 基线清零后）。
  * 报告：_logs/ui-review.json。
  */
 import { resolveChromeExecutable } from './chrome-exec.mjs';
@@ -171,146 +171,7 @@ const SNAPSHOT = `(() => {
   };
 })()`;
 
-/**
- * 已登记的既有 rect 相交基线（非本轮详情卡 3D 机模引入；2027-01-02 审查实测）。
- * 只登记“视口宽 + 状态 + 区域对”精确组合：新状态或新区域组合一旦相交仍会失败。
- */
-const KNOWN_PREEXISTING_OVERLAPS = [
-  {
-    viewport: 320,
-    states: ['search', 'workbench', 'replay', 'settings', 'weather'],
-    pairs: [
-      ['commandDock', 'cameraAlt'],
-      ['weatherButton', 'cameraAlt'],
-    ],
-    reason:
-      '320 窄屏打开坞面板时命令坞临时加宽到 37–283px，与右下相机高度条（264–314px）重叠 19×46px；既有布局缺陷',
-  },
-  {
-    viewport: 320,
-    states: ['source-menu'],
-    pairs: [
-      ['status', 'sourceMenu'],
-      ['sourceMenu', 'demoPanel'],
-      ['sourceMenu', 'mapTools'],
-    ],
-    reason:
-      '来源菜单浮层向上弹出覆盖状态栏底边 3px、演示面板与右侧地图工具列；既有浮层叠放',
-  },
-  {
-    viewport: 320,
-    states: ['airport-search'],
-    pairs: [
-      ['status', 'airportSearch'],
-      ['demoPanel', 'airportSearch'],
-      ['airportSearch', 'cameraAlt'],
-    ],
-    reason:
-      '320 窄屏机场搜索抽屉（274–495px 高）覆盖左下状态栏/演示面板与相机高度条；既有缺陷',
-  },
-  {
-    viewport: 320,
-    states: ['detail-model'],
-    pairs: [['gpuBadge', 'detailCard']],
-    reason:
-      '320×568 详情卡点“展开”后受 70vh 上限（398px）约束顶边 82px，盖住右上 GPU 徽章（84–128px）；未开 3D 机模同样重叠，属既有卡片布局',
-  },
-  {
-    viewport: 390,
-    states: ['source-menu'],
-    pairs: [
-      ['status', 'sourceMenu'],
-      ['sourceMenu', 'demoPanel'],
-    ],
-    reason: '390 来源菜单浮层覆盖状态栏底边 3px 与演示面板；既有浮层叠放',
-  },
-  {
-    viewport: 812,
-    states: ['source-menu'],
-    pairs: [
-      ['status', 'sourceMenu'],
-      ['sourceMenu', 'demoPanel'],
-    ],
-    reason:
-      '812×375 矮横屏来源菜单浮层覆盖左上状态栏（65×108px）与演示面板；既有浮层叠放',
-  },
-  {
-    viewport: 812,
-    states: ['search', 'workbench'],
-    pairs: [
-      ['search', 'creditStack'],
-      ['workbench', 'creditStack'],
-    ],
-    reason: '812×375 矮横屏搜索/工作台浮层底缘压住左下底图署名 12px；既有缺陷',
-  },
-  {
-    viewport: 812,
-    states: ['demo-panel'],
-    pairs: [['status', 'demoPanel']],
-    reason: '812×375 演示面板展开后顶边越过左上状态栏 37px；既有矮横屏缺陷',
-  },
-  {
-    viewport: 812,
-    states: ['airport-search'],
-    pairs: [
-      ['airportSearch', 'commandDock'],
-      ['airportSearch', 'cameraAlt'],
-    ],
-    reason:
-      '812×375 机场搜索抽屉下沿压命令坞 3px、压右下相机高度条 40×64px；既有矮横屏缺陷',
-  },
-  {
-    viewport: 812,
-    states: ['detail-expanded', 'detail-model'],
-    pairs: [['gpuBadge', 'detailCard']],
-    reason:
-      '812×375 中窄矮横屏详情卡 max-height 58vh=218px、顶边 74px 盖住右上 GPU 徽章（82–126px）；仅展开（未开 3D 机模）即重叠，属既有卡片布局',
-  },
-  {
-    viewport: 1280,
-    states: ['source-menu'],
-    pairs: [['status', 'sourceMenu']],
-    reason: '桌面来源菜单浮层覆盖展开态状态栏右下 65×185px；既有浮层叠放',
-  },
-  {
-    viewport: 1280,
-    states: ['airport-search'],
-    pairs: [['airportSearch', 'mapTools']],
-    reason: '桌面机场搜索抽屉右缘压右侧地图工具列 40×18px；既有缺陷',
-  },
-  {
-    viewport: 1440,
-    states: ['source-menu'],
-    pairs: [['status', 'sourceMenu']],
-    reason: '桌面来源菜单浮层覆盖展开态状态栏右下 65×185px；既有浮层叠放',
-  },
-  {
-    viewport: 1440,
-    states: ['airport-search'],
-    pairs: [['airportSearch', 'mapTools']],
-    reason: '桌面机场搜索抽屉右缘压右侧地图工具列 40×18px；既有缺陷',
-  },
-];
-
-function isKnownOverlap(viewport, state, pair) {
-  const names = [pair.a, pair.b];
-  // F-06：390 宽下搜索浮层遮状态栏（既有缺陷，2026-12-25 审查已登记）
-  if (
-    viewport.width <= 390 &&
-    state === 'search' &&
-    names.includes('search') &&
-    names.includes('status')
-  ) {
-    return 'F-06 既有缺陷：390 搜索浮层遮状态栏';
-  }
-  for (const rule of KNOWN_PREEXISTING_OVERLAPS) {
-    if (rule.viewport !== viewport.width) continue;
-    if (!rule.states.includes(state)) continue;
-    const hit = rule.pairs.some(
-      ([a, b]) => names.includes(a) && names.includes(b),
-    );
-    if (hit) return rule.reason;
-  }
+function isKnownOverlap() {
   return null;
 }
 

@@ -82,6 +82,55 @@
   }
 }
 
+/* 窄屏浮层互斥：
+   - 详情卡点“展开更多”(.is-expanded) 后受 70vh 上限约束，≤400 宽且 ≤700 高时
+     顶边约 82–112px 会盖住右上 GPU 徽章（84–128px）；未展开的 308px 态不重叠，
+     390×844 等竖屏高机身也不重叠，故只在展开态且矮屏隐藏徽章。
+   - 打开任一底部坞面板时命令坞临时加宽到 (视口+246)/2，右侧天气按钮同步外扩；
+     视口 ≤357px 时右缘会压住右下相机高度条（left=视口-56），面板打开期间临时隐藏高度条。 */
+@media (max-width: 400px) and (max-height: 700px) {
+  body:has(#flight-detail.is-expanded) #gpu-badge {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 357px) {
+  body:has(#command-dock .cd-search.is-open) #camera-altitude,
+  body:has(#cd-workbench:not([hidden])) #camera-altitude,
+  body:has(#cd-replay-panel:not([hidden])) #camera-altitude,
+  body:has(#settings-panel:not([hidden])) #camera-altitude,
+  body:has(#weather-suite:not([hidden])) #camera-altitude {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+/* 矮横屏（812×375 等）：
+   - 详情卡展开（非折叠）顶边 74px 会盖住右上 GPU 徽章（82–126px）；
+   - 演示面板展开顶边 42px 会压住左上状态栏（16–79px）；
+   - 底图署名抬到底部 4px，避免贴坞展开的搜索/工作台浮层底缘盖住署名。 */
+@media (orientation: landscape) and (max-height: 640px) {
+  body:has(#flight-detail:not([hidden]):not(.is-folded)) #gpu-badge,
+  body:has(#demo-scenario-panel .dsp-body:not([hidden])) #flight-status {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+/* 来源菜单浮层在 ≤720 宽或矮屏上展开时必然盖住演示面板；
+   两者互斥，菜单打开期间临时隐藏演示面板（桌面宽屏位置错开，不隐藏）。 */
+@media (max-width: 720px), (max-height: 640px) {
+  body:has(#source-menu:not([hidden])) #demo-scenario-panel {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
 /* 481–720px 竖屏：机场抽屉仍按桌面 320px 宽，但下移到右上工具带之下，
    底边停在状态摘要上方 8px，避免压住右上工具列和摘要。 */
 @media (min-width: 481px) and (max-width: 720px) and (orientation: portrait) {
@@ -685,4 +734,12 @@
 #cd-workbench .wb-row input:focus-visible ~ .wb-switch {
   outline: 2px solid rgba(88, 166, 255, 0.8);
   outline-offset: 2px;
+}
+
+/* 矮横屏（812×375 等）：底图署名贴底 4px，避开贴坞浮层底缘（旧 38px 让署名顶边 313px，
+   被止于 325px 的搜索/工作台浮层盖住 12px）。置于文件末尾确保覆盖基样式 bottom:38px。 */
+@media (max-height: 480px) {
+  #credit-stack {
+    bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+  }
 }
