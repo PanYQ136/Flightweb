@@ -1,8 +1,11 @@
 /**
- * 五视口 × 13 状态 UI 浮层矩形审查（?demo=1&verify=1，生产构建 + server.mjs）。
+ * 六视口 × 13 状态 UI 浮层矩形审查（?demo=1&verify=1，生产构建 + server.mjs）。
  *
  * 用法：node scripts/verify-ui-review.mjs [baseUrl]
  * 前置：`SKIP_PUBLIC=1 npx vite build` 后运行 `node server.mjs`（默认 127.0.0.1:4325）。
+ * 第六视口 iphone17pro-402 通过 CDP Emulation.setSafeAreaInsetsOverride 注入
+ * 402×874 + 安全区 top 62 / bottom 34（iPhone 17 Pro 逻辑视口），审查顶部 HUD 避让灵动岛、
+ * 底部卡片避让 Home Indicator 与详情卡展开后的 max-height 收敛。
  *
  * 13 个状态（每视口一个全新页面，顺序执行并复位）：
  *   1 base / 2 status-expanded / 3 source-menu / 4 search / 5 workbench / 6 replay /
@@ -34,6 +37,12 @@ mkdirSync(OUT, { recursive: true });
 const VIEWPORTS = [
   { name: 'narrow-320', width: 320, height: 568 },
   { name: 'phone-390', width: 390, height: 844 },
+  {
+    name: 'iphone17pro-402',
+    width: 402,
+    height: 874,
+    safeArea: { top: 62, bottom: 34, left: 0, right: 0 },
+  },
   { name: 'landscape-812', width: 812, height: 375 },
   { name: 'desktop-1280', width: 1280, height: 800 },
   { name: 'desktop-1440', width: 1440, height: 900 },
@@ -218,6 +227,12 @@ async function preparePage(browser, viewport) {
     height: viewport.height,
     deviceScaleFactor: 1,
   });
+  if (viewport.safeArea) {
+    const client = await page.createCDPSession();
+    await client.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: viewport.safeArea,
+    });
+  }
   // 不启用 prefers-reduced-motion（它会切到 dockPanelMorph 的另一条布局分支），
   // 改为把 CSS 过渡/动画时长压到 0：fd-fold 的 420ms 过渡立即到终态，同时保留
   // JS 的常规布局路径，无头软件渲染低帧率下采样到的都是终态矩形。
@@ -517,7 +532,7 @@ try {
     ],
   });
   for (const viewport of VIEWPORTS) {
-    const label = `${viewport.width}×${viewport.height}`;
+    const label = `${viewport.name} ${viewport.width}×${viewport.height}`;
     let res;
     try {
       res = await reviewViewport(browser, viewport);

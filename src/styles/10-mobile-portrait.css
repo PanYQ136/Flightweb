@@ -1,0 +1,69 @@
+/* 2026-01 手机竖屏布局舒展化（重点 iPhone 17 Pro：402×874，安全区 top 62 / bottom 34）。
+   顶部 HUD 用 max(原基线, safe-top + 间距) 跟随灵动岛下移；安全区为 0 的旧视口几何不变。
+   底部命令坞 / 相机高度上提 8px，让底图署名不再贴住坞底；≥390 竖屏折叠态演示条与状态
+   迷你卡并排到同一行，释放原来独占一行的纵向空间。 */
+
+@media (max-width: 720px) and (orientation: portrait) {
+  /* 顶部三件套 + GPU 徽章整组跟随安全区：controls 顶 = safe-top+12（底 +40），
+     GPU 顶 = controls 底 +4px；工具列比 GPU 顶低 8px，机场搜索再让 8px。 */
+  #map-controls {
+    top: max(40px, calc(env(safe-area-inset-top, 0px) + 12px));
+  }
+  /* 08-gpu-badge 的竖屏规则带 [data-expanded] 属性选择器（权重更高），这里必须同权重覆盖。 */
+  #gpu-badge[data-expanded='false'],
+  #gpu-badge[data-expanded='true'] {
+    top: max(84px, calc(env(safe-area-inset-top, 0px) + 56px));
+  }
+  #map-tools {
+    top: max(92px, calc(env(safe-area-inset-top, 0px) + 64px));
+  }
+  #map-controls-toast {
+    top: max(12px, calc(env(safe-area-inset-top, 0px) + 8px));
+  }
+  #weather-suite,
+  #settings-panel {
+    top: max(84px, calc(env(safe-area-inset-top, 0px) + 56px));
+  }
+
+  /* 底坞与相机高度块一起上提 8px：坞底到署名 8px 呼吸区，坞顶到状态摘要仍留 18px。 */
+  #command-dock {
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+  #camera-altitude {
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* 机场搜索：保持在竖排工具列下沿约 8px 处并随安全区整体下移（≤340 的窄屏特判在 04d）。 */
+@media (min-width: 341px) and (max-width: 480px) and (orientation: portrait) {
+  #airport-search {
+    top: max(274px, calc(env(safe-area-inset-top, 0px) + 248px));
+  }
+}
+
+/* 详情卡展开后顶部不撞已下移的 GPU 徽章：按安全区收紧最大高度上限；
+   安全区为 0 时与 70dvh 取小仍保持旧视口结果不变。 */
+@media (min-width: 360px) and (max-width: 480px) and (orientation: portrait) {
+  #flight-detail.is-expanded {
+    max-height: min(
+      70dvh,
+      calc(
+        100dvh - env(safe-area-inset-top, 0px) -
+          env(safe-area-inset-bottom, 0px) - 200px
+      )
+    );
+  }
+}
+
+/* ≥390 竖屏且状态摘要折叠：折叠演示条并到状态迷你卡右侧同一行（上下各缩 5px 居中对齐），
+   地图下沿多释放 62px；状态展开、演示条展开或详情/来源菜单互斥隐藏时自动回到原布局。 */
+@media (min-width: 390px) and (max-width: 720px) and (orientation: portrait) {
+  body:has(#flight-status[data-collapsed='true'])
+    #demo-scenario-panel:has(.dsp-body[hidden]) {
+    left: 146px;
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    bottom: calc(93px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-height: none;
+  }
+}
