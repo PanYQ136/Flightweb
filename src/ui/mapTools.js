@@ -68,6 +68,7 @@ export function createMapTools({
   t,
   doc = globalThis.document,
   onAirportToggle = null,
+  onThreeLabToggle = null,
 }) {
   if (!viewer || !host?.appendChild) return { element: null, dispose() {} };
   const root = doc.createElement('div');
@@ -91,12 +92,15 @@ export function createMapTools({
   const airports = onAirportToggle
     ? mk('mt-airports', t('Airports & search'), '✈')
     : null;
+  const threeLab = onThreeLabToggle ? mk('mt-three', t('3D Lab'), '◈') : null;
+  if (threeLab) threeLab.setAttribute('aria-pressed', 'false');
   const fullscreen = mk('mt-fullscreen', t('Fullscreen'), '⛶');
   root.append(
     zoomIn,
     zoomOut,
     measure,
     ...(airports ? [airports] : []),
+    ...(threeLab ? [threeLab] : []),
     fullscreen,
   );
   host.appendChild(root);
@@ -256,17 +260,28 @@ export function createMapTools({
     const active = onAirportToggle?.();
     setAirportActive(active === true);
   };
+  const setThreeLabActive = (active) => {
+    if (!threeLab) return;
+    threeLab.dataset.active = active ? 'true' : 'false';
+    threeLab.setAttribute('aria-pressed', active ? 'true' : 'false');
+  };
+  const onThreeLab = () => {
+    const active = onThreeLabToggle?.();
+    setThreeLabActive(active === true);
+  };
 
   zoomIn.addEventListener('click', onZoomIn);
   zoomOut.addEventListener('click', onZoomOut);
   measure.addEventListener('click', onMeasure);
   airports?.addEventListener('click', onAirports);
+  threeLab?.addEventListener('click', onThreeLab);
   fullscreen.addEventListener('click', onFullscreen);
   doc.addEventListener?.('fullscreenchange', syncFullscreen);
 
   return {
     element: root,
     setAirportActive,
+    setThreeLabActive,
     refresh() {
       root.setAttribute('aria-label', t('Map tools'));
       zoomIn.title = t('Zoom in');
@@ -279,6 +294,10 @@ export function createMapTools({
         airports.title = t('Airports & search');
         airports.setAttribute('aria-label', t('Airports & search'));
       }
+      if (threeLab) {
+        threeLab.title = t('3D Lab');
+        threeLab.setAttribute('aria-label', t('3D Lab'));
+      }
       setMeasureActive(measureActive);
       fullscreen.title = t('Fullscreen');
       fullscreen.setAttribute('aria-label', t('Fullscreen'));
@@ -290,6 +309,7 @@ export function createMapTools({
       zoomOut.removeEventListener('click', onZoomOut);
       measure.removeEventListener('click', onMeasure);
       airports?.removeEventListener('click', onAirports);
+      threeLab?.removeEventListener('click', onThreeLab);
       fullscreen.removeEventListener('click', onFullscreen);
       doc.removeEventListener?.('fullscreenchange', syncFullscreen);
       root.remove();

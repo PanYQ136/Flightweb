@@ -34,10 +34,18 @@
   }
 }
 
-/* 机场搜索：保持在竖排工具列下沿约 8px 处并随安全区整体下移（≤340 的窄屏特判在 04d）。 */
+/* 机场搜索：保持在竖排工具列下沿约 8px 处并随安全区整体下移（≤340 的窄屏特判在 04d）。
+   6 键工具列高度 210：top = 92 + 210 + 8 = 310；安全区下移版 = safe-top + 64 + 210 + 8。 */
 @media (min-width: 341px) and (max-width: 480px) and (orientation: portrait) {
   #airport-search {
-    top: max(274px, calc(env(safe-area-inset-top, 0px) + 248px));
+    top: max(310px, calc(env(safe-area-inset-top, 0px) + 282px));
+    max-height: min(
+      calc(100vh - 322px),
+      calc(
+        100vh - 294px - env(safe-area-inset-top, 0px) -
+          env(safe-area-inset-bottom, 0px)
+      )
+    );
   }
 }
 

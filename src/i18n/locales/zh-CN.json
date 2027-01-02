@@ -841,5 +841,6 @@
   "Check that the local server is running and try again.": "请检查本地服务是否运行后重试。",
   "GPU badge": "GPU 徽标",
   "Live GPU telemetry card": "实时 GPU 遥测卡片",
-  "Last 60 seconds": "最近 60 秒"
+  "Last 60 seconds": "最近 60 秒",
+  "3D Lab": "3D 实验室"
 }

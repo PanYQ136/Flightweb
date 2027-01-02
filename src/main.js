@@ -177,6 +177,7 @@ async function boot() {
     airportScene,
     airportLayer,
     dockExtras,
+    threeLabPanel,
     dockTabMotion,
     dockPanelMorph,
   } = ui;
@@ -282,6 +283,7 @@ async function boot() {
     dockTabMotion.dispose();
     dockPanelMorph.dispose();
     dockExtras.dispose();
+    threeLabPanel?.dispose();
     location.dispose();
     demoScenarioPanel?.dispose();
     viewer.__cityBuildings?.destroy?.();

@@ -282,11 +282,12 @@
     max-height: none;
     transform: none;
   }
+  /* map-tools 增至 6 键后高度 210px：搜索面板下移到工具列底部 + 8px。 */
   #airport-search {
-    top: calc(92px + 174px + 8px);
+    top: calc(92px + 210px + 8px);
     right: 12px;
     width: min(300px, calc(100vw - 64px));
-    max-height: calc(100vh - 290px);
+    max-height: calc(100vh - 322px);
   }
 }
 

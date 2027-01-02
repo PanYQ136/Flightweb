@@ -27,6 +27,7 @@ import { createAirportDetail } from './airportDetail.js';
 import { createAirportScene } from '../view/airportScene.js';
 import { createAirportLayer } from './airportLayer.js';
 import { createDockExtras } from './dockExtras.js';
+import { createThreeLabPanel } from './threeLabPanel.js';
 import { installDockTabMotion } from './dockTabMotion.js';
 import { installDockPanelMorph } from './dockPanelMorph.js';
 
@@ -82,11 +83,17 @@ export function mountBootUi({
   // R14：Variflight 对标功能套件（右侧工具 / 天气六层 / 机场详情 / 底部扩展），
   // 全部 additive、独立容器、默认关闭、boot 零请求；不碰 3 键/3 按钮门禁断言。
   let airportLayer = null;
+  let threeLabPanel = null;
   const mapTools = createMapTools({
     viewer,
     host,
     t,
     onAirportToggle: () => airportLayer?.toggle() === true,
+    onThreeLabToggle: () => threeLabPanel?.toggle('airport') === true,
+  });
+  threeLabPanel = createThreeLabPanel({
+    doc,
+    onOpenChange: (open) => mapTools.setThreeLabActive(open),
   });
   // 右下角镜头高度读数：独立小卡，放在详情卡右侧留白，默认常显。
   const cameraAltitude = createCameraAltitude({
@@ -152,6 +159,7 @@ export function mountBootUi({
     airportScene,
     airportLayer,
     dockExtras,
+    threeLabPanel,
     dockTabMotion,
     dockPanelMorph,
   };

@@ -1,0 +1,522 @@
+/* 2027-01 FlightWeb × three.js 3D 实验室（六场景统一模态面板）。
+   主地图仍由 Cesium 承担；three 只在面板打开时按场景动态加载，关闭即释放。 */
+
+#mt-three::before {
+  --lucide: var(--lucide-globe);
+}
+
+body.three-lab-open
+  :is(
+    #flight-status,
+    #map-controls,
+    #map-tools,
+    #gpu-badge,
+    #weather-suite,
+    #settings-panel,
+    #airport-detail,
+    #airport-search,
+    #flight-detail,
+    #fd-lightbox,
+    #demo-scenario-panel,
+    #command-dock,
+    #camera-altitude,
+    #credit-stack,
+    #source-menu,
+    #map-controls-toast
+  ) {
+  visibility: hidden !important;
+}
+
+.tl-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(3, 7, 12, 0.7);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.tl-backdrop[hidden],
+.tl-panel[hidden],
+.tl-badge[hidden],
+.tl-empty[hidden] {
+  display: none !important;
+}
+
+.tl-panel {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 71;
+  width: min(600px, calc(100vw - 24px));
+  max-height: min(800px, calc(100dvh - 24px));
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--hud-border, rgba(255, 255, 255, 0.16));
+  border-radius: 16px;
+  background: #0d151f;
+  color: #dfe8ef;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.58);
+  font:
+    12px/1.45 system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+.tl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.tl-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tl-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.2;
+  color: #fff;
+}
+.tl-subtitle {
+  color: #8fa5b8;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-close {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #dfe8ef;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tl-close:hover,
+.tl-close:focus-visible {
+  border-color: rgba(88, 166, 255, 0.7);
+  color: #fff;
+  outline: none;
+}
+.tl-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.tl-tab {
+  flex: 1 0 auto;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #c9d7e4;
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tl-tab:hover,
+.tl-tab:focus-visible {
+  border-color: rgba(88, 166, 255, 0.5);
+  color: #fff;
+  outline: none;
+}
+.tl-tab.is-active {
+  background: rgba(44, 102, 168, 0.92);
+  border-color: rgba(88, 166, 255, 0.65);
+  color: #fff;
+}
+.tl-tab-glyph {
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.9;
+}
+.tl-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px 12px 12px;
+  overflow: auto;
+}
+.tl-stage-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  height: clamp(210px, 38dvh, 340px);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: radial-gradient(circle at 30% 20%, #1b2c3f, #080f17 72%);
+}
+.tl-stage {
+  position: absolute;
+  inset: 0;
+}
+.tl-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tl-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  max-width: calc(100% - 16px);
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(18, 28, 40, 0.92);
+  color: #d6e4f0;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.tl-badge[data-source='live'] {
+  background: rgba(8, 42, 62, 0.94);
+  border-color: rgba(89, 210, 255, 0.65);
+  color: #c7f0ff;
+}
+.tl-badge[data-source='demo'] {
+  background: rgba(64, 44, 8, 0.94);
+  border-color: rgba(255, 193, 107, 0.78);
+  color: #ffe2a8;
+}
+.tl-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(6, 11, 18, 0.62);
+  color: #c4d4e3;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+}
+.tl-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tl-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #b9cadb;
+  font-size: 11px;
+}
+.tl-field-label {
+  color: #9fb4c8;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.tl-select {
+  height: 34px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 9px;
+  background: #131e2b;
+  color: #e4eff8;
+  font: inherit;
+  font-size: 11px;
+}
+.tl-btn,
+.tl-seg {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 9px;
+  background: rgba(24, 36, 50, 0.94);
+  color: #dfe8ef;
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tl-btn:hover,
+.tl-seg:hover,
+.tl-btn:focus-visible,
+.tl-seg:focus-visible {
+  border-color: rgba(88, 166, 255, 0.65);
+  color: #fff;
+  outline: none;
+}
+.tl-seg.is-active,
+.tl-seg[aria-pressed='true'].is-active {
+  background: rgba(44, 102, 168, 0.92);
+  border-color: rgba(88, 166, 255, 0.7);
+  color: #fff;
+}
+.tl-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.tl-btn-small {
+  min-height: 34px;
+  padding: 0 8px;
+  font-size: 10.5px;
+}
+.tl-slider {
+  display: flex;
+  flex: 1 1 190px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+}
+.tl-slider-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tl-slider-value {
+  color: #9ecbff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.tl-range {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  accent-color: #58a6ff;
+  cursor: pointer;
+}
+.tl-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tl-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tl-fields .tl-row {
+  grid-column: 1 / -1;
+}
+.tl-note {
+  margin: 0;
+  color: #8ea3b6;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.tl-info {
+  min-height: 16px;
+  color: #b9d3e8;
+  font-size: 10.5px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.tl-readout {
+  color: #a9c3d8;
+  font-size: 10.5px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.tl-metrics {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #a9c3d8;
+  font:
+    10px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  word-break: break-word;
+}
+
+/* ── 姿态仪表 HUD（叠加在 three 画布上）────────────────────────── */
+.tl-att-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  color: #eaf4ff;
+  font:
+    600 10px/1.2 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  pointer-events: none;
+}
+.tl-att-tape {
+  position: absolute;
+  top: 34px;
+  left: 7%;
+  right: 7%;
+  height: 22px;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.45);
+}
+.tl-att-tick {
+  position: absolute;
+  bottom: 0;
+  width: 24px;
+  height: 18px;
+  margin-left: -12px;
+  padding-left: 2px;
+  border-left: 1px solid rgba(255, 255, 255, 0.55);
+  color: #eaf4ff;
+  font-size: 9px;
+  line-height: 18px;
+  text-align: left;
+  white-space: nowrap;
+}
+.tl-att-tick.is-major {
+  border-left-color: #fff;
+  color: #fff;
+  font-weight: 700;
+}
+.tl-att-hdg {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 6px;
+  background: rgba(5, 12, 20, 0.66);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.tl-att-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52%;
+  max-width: 260px;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+.tl-att-vs {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 5px;
+  border-radius: 8px;
+  background: rgba(5, 12, 20, 0.58);
+  font-size: 9px;
+}
+.tl-att-vs b {
+  color: #9ecbff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.tl-att-vs-needle {
+  display: block;
+  width: 2px;
+  height: 22px;
+  background: #ffc163;
+  transform-origin: 50% 100%;
+}
+.tl-att-readout {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 130px);
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(5, 12, 20, 0.62);
+  color: #d7e9fa;
+  font-size: 9.5px;
+  line-height: 1.35;
+}
+.tl-att-mode {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  max-width: 62%;
+  padding: 3px 7px;
+  border: 1px solid rgba(255, 193, 107, 0.65);
+  border-radius: 999px;
+  background: rgba(64, 44, 8, 0.92);
+  color: #ffe2a8;
+  font-size: 9px;
+  line-height: 1.3;
+  text-align: center;
+}
+.tl-att-mode[data-mode='reported'] {
+  background: rgba(8, 42, 62, 0.92);
+  border-color: rgba(89, 210, 255, 0.6);
+  color: #c7f0ff;
+}
+
+@media (max-width: 720px) and (orientation: portrait) {
+  .tl-panel {
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    left: 50%;
+    width: calc(100vw - 12px);
+    max-height: none;
+    height: auto;
+    transform: translateX(-50%);
+  }
+  .tl-stage-wrap {
+    height: clamp(190px, 31dvh, 280px);
+  }
+  .tl-subtitle {
+    display: none;
+  }
+  .tl-grid-2,
+  .tl-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 460px) and (orientation: landscape) {
+  .tl-stage-wrap {
+    height: clamp(140px, 36dvh, 200px);
+  }
+  .tl-body {
+    gap: 6px;
+    padding-top: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tl-panel,
+  .tl-backdrop,
+  .tl-tab,
+  .tl-btn,
+  .tl-seg {
+    transition-duration: 1ms !important;
+  }
+}

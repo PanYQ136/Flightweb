@@ -229,13 +229,20 @@ export function createFlightCardModelViewer(options = {}) {
     if (changed && !disposed) schedule();
   }
 
-  function fitCameraToModel({ resetDirection = false } = {}) {
+  function fitCameraToModel({
+    resetDirection = false,
+    marginOverride = 0,
+  } = {}) {
     if (!modelInfo || !camera) return;
+    const margin =
+      Number.isFinite(marginOverride) && marginOverride > 0
+        ? marginOverride
+        : fitMargin;
     const fit = fitView({
       radiusM: modelInfo.radiusM,
       fovDeg,
       aspect: camera.aspect,
-      margin: fitMargin,
+      margin,
     });
     modelInfo.fitDistance = fit.distance;
     camera.near = fit.near;
@@ -693,6 +700,75 @@ export function createFlightCardModelViewer(options = {}) {
     win.addEventListener('resize', onWindowResize);
   }
 
+  /**
+   * 离屏预览导出：临时按目标尺寸/像素比 1 渲染，留边默认 1.22，返回 PNG dataURL。
+   * 渲染完立即恢复原尺寸、像素比与相机；任何异常都会走 finally 恢复。
+   */
+  async function captureImage({
+    width: outW = 1200,
+    height: outH = 675,
+    margin = 1.22,
+    mimeType = 'image/png',
+  } = {}) {
+    if (disposed) throw new Error('captureImage: viewer 已 dispose');
+    if (!renderer || !camera || !scene || !modelInfo) {
+      throw new Error('captureImage: 模型未加载');
+    }
+    const w = Math.max(1, Math.round(Number(outW) || 1200));
+    const h = Math.max(1, Math.round(Number(outH) || 675));
+    const prevW = width;
+    const prevH = height;
+    const prevRatio = renderer.getPixelRatio();
+    const prevAspect = camera.aspect;
+    const prevNear = camera.near;
+    const prevFar = camera.far;
+    const prevCamPos = camera.position.clone();
+    const prevCamQuat = camera.quaternion.clone();
+    const prevTarget = controls ? controls.target.clone() : null;
+    const prevEnabled = controls ? controls.enabled : null;
+    let dataUrl = '';
+    try {
+      if (controls) controls.enabled = false;
+      renderer.setPixelRatio(1);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      const fit = fitView({
+        radiusM: modelInfo.radiusM,
+        fovDeg,
+        aspect: camera.aspect,
+        margin: Number.isFinite(margin) && margin > 0 ? margin : 1.22,
+      });
+      camera.near = fit.near;
+      camera.far = fit.far;
+      camera.updateProjectionMatrix();
+      const dir = camera.position.clone().sub(controls.target);
+      if (dir.lengthSq() < 1e-8) dir.copy(DEFAULT_VIEW_DIRECTION);
+      dir.normalize();
+      camera.position.copy(controls.target).addScaledVector(dir, fit.distance);
+      camera.lookAt(controls.target);
+      camera.updateMatrixWorld(true);
+      renderer.render(scene, camera);
+      dataUrl = canvas.toDataURL(mimeType);
+      if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+        throw new Error('captureImage: toDataURL 返回为空或被标记为不安全');
+      }
+    } finally {
+      renderer.setPixelRatio(prevRatio);
+      renderer.setSize(prevW, prevH, false);
+      camera.aspect = prevAspect;
+      camera.near = prevNear;
+      camera.far = prevFar;
+      camera.position.copy(prevCamPos);
+      camera.quaternion.copy(prevCamQuat);
+      if (controls && prevTarget) controls.target.copy(prevTarget);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
+      if (controls) controls.enabled = prevEnabled !== false;
+      renderer.render(scene, camera);
+    }
+    return { dataUrl, width: w, height: h, margin, mimeType };
+  }
+
   invalidate();
 
   return {
@@ -700,6 +776,7 @@ export function createFlightCardModelViewer(options = {}) {
     applyPose,
     getPoseAnimNames,
     setAutoRotate,
+    captureImage,
     getStats,
     resize,
     pause,
